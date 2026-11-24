@@ -23,4 +23,4 @@
 
 - [x] 4.1 Suite completa + lint + format-check + compileall.
 - [x] 4.2 Verificación in situ: corrida corta en `prueba` con `agent_browser` (o la decisión de retirarlo).
-- [ ] 4.3 CHANGELOG `[Sin publicar]`, `graphify update .`, log en Gantt, `openspec validate --changes`.
+- [x] 4.3 CHANGELOG `[Sin publicar]`, `graphify update .`, log en Gantt, `openspec validate --changes`.

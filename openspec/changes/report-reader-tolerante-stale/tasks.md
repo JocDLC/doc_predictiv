@@ -17,4 +17,4 @@
 
 - [x] 3.1 Suite completa + lint + format-check + compileall.
 - [x] 3.2 Verificación in situ: ciclo del monitor (o sonda del scan) contra la bandeja real post-refresh.
-- [ ] 3.3 CHANGELOG `[Sin publicar]`, `graphify update .`, log en Gantt, `openspec validate --changes`.
+- [x] 3.3 CHANGELOG `[Sin publicar]`, `graphify update .`, log en Gantt, `openspec validate --changes`.

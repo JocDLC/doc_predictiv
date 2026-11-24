@@ -835,6 +835,17 @@ const CLOSURE_STATUS_LABELS = {
   revision: "revisar",
   error: "error",
 };
+// Badge del resultado de cierre en la lista y en la cola: verde solo para
+// cierres confirmados; lo demás queda ámbar para revisar.
+function closeBadgeHtml(leadId) {
+  const status = lastClosureStatus[leadId];
+  if (!status) return "";
+  const cls = status === "cerrado_verificado" || status === "ya_cerrado" ? "bot" : "parcial";
+  return `<span class="badge st-${cls} close-badge">${CLOSURE_STATUS_LABELS[status] || status}</span>`;
+}
+function isClosedByBot(lead) {
+  return ["cerrado_verificado", "ya_cerrado"].includes(lastClosureStatus[lead.id]);
+}
 
 // ---------- País y campos de Salesforce ----------
 // Wolkvox entrega tandas homogéneas: todos los TEL1 de la base pertenecen al
@@ -1524,6 +1535,7 @@ const ACTIVE_QUEUE_SNAPSHOTS_NAME = "cola_activa.snapshots.json";
 const ACTIVE_QUEUE_METRICS_NAME = "cola_activa.metricas.json";
 const CLOSE_QUEUE_NAME = "cola_cierre_activa.json";
 const CLOSE_QUEUE_RESULT_NAME = "cola_cierre_activa.resultado.json";
+const CLOSE_QUEUE_METRICS_NAME = "cola_cierre_activa.metricas.json";
 // Cuando ui_server.py sirve esta página en http://127.0.0.1:8765 el servidor
 // inyecta el token y la UI opera por HTTP: no hace falta vincular ninguna carpeta.
 const SERVER_MODE = location.hostname === "127.0.0.1" && location.port === "8765";
@@ -1718,6 +1730,9 @@ async function readBotFile(dirName, fileName) {
       "queues/cola_activa.metricas.json": "/api/metrics",
       "ui_output/cola_activa.snapshots.json": "/api/snapshots",
       "queues/cola_cierre_activa.resultado.json": "/api/close-results",
+      "queues/cola_cierre_activa.metricas.json": "/api/close-metrics",
+      "queues/cola_distribucion_activa.metricas.json": "/api/distribucion-metrics",
+      "queues/cola_laboratorio_activa.metricas.json": "/api/laboratorio-metrics",
     }[`${dirName}/${fileName}`];
     return route ? botApi(route) : null;
   }
@@ -1762,9 +1777,26 @@ async function writeActiveQueue(queue = buildBotQueue(selectedIds)) {
   return written;
 }
 
+// Duración total de la corrida en texto corto: "45s" o "12m 34s".
+function formatElapsedTotal(seconds) {
+  const total = Math.round(Number(seconds) || 0);
+  if (total < 60) return `${total}s`;
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return minutes < 60 ? `${minutes}m ${rest}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m ${rest}s`;
+}
+
+// Línea opcional con el tiempo total del ciclo; ausente si la métrica no
+// llega (archivo viejo o corrida manual sin métricas).
+function cycleElapsedLine(metrics) {
+  return metrics && metrics.cycle_elapsed_seconds != null
+    ? `\nTiempo total: ${formatElapsedTotal(metrics.cycle_elapsed_seconds)}`
+    : "";
+}
+
 function productivityMessage(metrics) {
   const elapsed = metrics.saved_elapsed_seconds;
-  if (!elapsed) return `Bot finalizado: ${metrics.saved || 0} guardados, ${metrics.duplicates || 0} duplicados y ${metrics.errors || 0} errores.`;
+  if (!elapsed) return `Bot finalizado: ${metrics.saved || 0} guardados, ${metrics.duplicates || 0} duplicados y ${metrics.errors || 0} errores.${cycleElapsedLine(metrics)}`;
   const stages = metrics.stage_seconds_mean;
   const stageLine = stages
     ? `\nPor etapa: navegación ${stages.navigation ?? "?"}s · duplicado ${stages.comment_check ?? "?"}s · lectura ${stages.field_read ?? "?"}s · editor ${stages.editor ?? "?"}s · guardar ${stages.save_settle ?? "?"}s · verificar ${stages.verification ?? "?"}s · snapshot ${stages.snapshot ?? "?"}s`
@@ -1776,7 +1808,8 @@ function productivityMessage(metrics) {
     `Tiempo por Lead: promedio ${elapsed.mean}s · mediana ${elapsed.median}s\n` +
     `Rango: ${elapsed.min}s – ${elapsed.max}s\n` +
     `Capacidad efectiva: ${metrics.effective_leads_per_hour} Leads/hora` +
-    stageLine;
+    stageLine +
+    cycleElapsedLine(metrics);
 }
 
 async function notifyBotCompletion() {
@@ -3887,6 +3920,7 @@ function render() {
         <span class="name">${lead.nombre || "(sin nombre)"}</span>
         <span class="badge">${lead.attempts.length} intento${lead.attempts.length === 1 ? "" : "s"}</span>
         <span class="badge st-${status}">${statusLabels[status]}</span>
+        ${closeBadgeHtml(lead.id)}
         ${timeBadgeHtml(record)}
         <span class="meta">Tel: ${lead.tel} &middot; Agente: ${lead.agente} &middot; ${lead.id}</span>
         <span class="spacer"></span>
@@ -4652,6 +4686,7 @@ $("distDryRun").addEventListener("change", () => {
   $("distRun").textContent = prueba ? "Probar (sin guardar)" : "Ejecutar distribución";
 });
 $("distRefresh").addEventListener("click", loadDistribucionResults);
+$("distClearResults").addEventListener("click", clearDistribucionResults);
 
 // Se lee ANTES de la recuperación: loadCSVContent cambia la vista a
 // viewDocumentar y pisaría el valor guardado.

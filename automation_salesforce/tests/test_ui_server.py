@@ -101,6 +101,23 @@ class UiServerApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), [])
 
+    def test_metrics_endpoints_serve_cycle_elapsed(self):
+        """Las métricas de cierre/distribución/laboratorio se exponen a la UI."""
+        payload = {"cycle_elapsed_seconds": 62.4, "sample_size": 3}
+        routes = ["/api/close-metrics", "/api/distribucion-metrics", "/api/laboratorio-metrics"]
+        with (
+            TemporaryDirectory() as tmp,
+            patch(
+                "ui_server.API_FILES",
+                {route: Path(tmp) / f"{index}.json" for index, route in enumerate(routes)},
+            ),
+        ):
+            for index, route in enumerate(routes):
+                (Path(tmp) / f"{index}.json").write_text(json.dumps(payload), encoding="utf-8")
+                status, body = self._get(route, token="token-x")
+                self.assertEqual(status, 200, route)
+                self.assertEqual(json.loads(body)["cycle_elapsed_seconds"], 62.4, route)
+
     def test_put_queue_writes_only_whitelisted_file(self):
         body = json.dumps({"leads": [{"lead_id": "00Q1", "attempts": []}]}).encode()
         with TemporaryDirectory() as tmp, patch("ui_server.API_FILES", {"/api/queue": Path(tmp) / "q.json"}):

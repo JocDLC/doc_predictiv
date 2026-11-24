@@ -1,11 +1,14 @@
+import io
 import json
 import tempfile
+import time
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 import run_laboratory_queue as lab
-from laboratory_contracts import STATUS_APTO, STATUS_ENVIADO, STATUS_NO_ELEGIBLE
+from laboratory_contracts import STATUS_APTO, STATUS_ENVIADO, STATUS_ERROR, STATUS_NO_ELEGIBLE
 from laboratory_store import LaboratoryStore, STAGE_CLIC_RESERVADO, store_path_for
 
 LEAD = {
@@ -43,6 +46,7 @@ class FakeBrowser:
         self.writes = []
         self.wa_clicks = 0
         self.armed = 0
+        self.aborted = False
 
     def open_record(self, lead_id):
         self.lead_id = lead_id
@@ -102,6 +106,9 @@ class FakeBrowser:
 
     def release(self):
         pass
+
+    def abort(self):
+        self.aborted = True
 
 
 def ar_fields(pais="Argentina", pref="Vía WhatsApp", otra=""):
@@ -325,6 +332,7 @@ class RunQueueTests(unittest.TestCase):
             results_path = queues / "res.jsonl"
             metrics_path = queues / "met.json"
             browser = FakeBrowser(ar_fields())
+            output = io.StringIO()
             with (
                 patch.object(
                     lab,
@@ -337,6 +345,7 @@ class RunQueueTests(unittest.TestCase):
                 ),
                 patch.object(lab, "make_browser", return_value=browser),
                 patch.object(lab, "create_logger", return_value=__import__("logging").getLogger("t")),
+                redirect_stdout(output),
             ):
                 code = lab.run_queue(str(queue_path), "run_test", results_path, metrics_path)
             self.assertEqual(code, 0)
@@ -345,6 +354,113 @@ class RunQueueTests(unittest.TestCase):
             self.assertEqual(browser.wa_clicks, 0)
             self.assertEqual(browser.writes, [])
             self.assertTrue(metrics_path.exists())
+            # El resumen de consola y las métricas reportan el tiempo total.
+            self.assertIn("Tiempo total:", output.getvalue())
+            self.assertIn(
+                "cycle_elapsed_seconds",
+                json.loads(metrics_path.read_text(encoding="utf-8")),
+            )
+
+
+class HangingBrowser(FakeBrowser):
+    """Simula el hang del daemon: open_record no vuelve hasta que el
+    watchdog aborta (en producción, la llamada CLI es asesinada por árbol)."""
+
+    def open_record(self, lead_id):
+        while not self.aborted:
+            time.sleep(0.02)
+        raise TimeoutError("sesión abortada por el watchdog")
+
+
+class LeadWatchdogTests(unittest.TestCase):
+    def _write_queue(self, queues, leads):
+        queue_path = queues / "lab.json"
+        queue_path.write_text(
+            json.dumps(
+                {
+                    "operation": "laboratorio_whatsapp",
+                    "mode": "prueba",
+                    "engine": "selenium",
+                    "campaign_id": "camp_watchdog",
+                    "leads": leads,
+                }
+            ),
+            encoding="utf-8",
+        )
+        return queue_path
+
+    def test_lead_timeout_marks_error_and_continues(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            queues = tmp_path / "queues"
+            queues.mkdir()
+            leads = [
+                {"lead_id": "00Q000000000001AAA", "preferencia": "Vía WhatsApp"},
+                {"lead_id": "00Q000000000002AAA", "preferencia": "Vía WhatsApp"},
+            ]
+            queue_path = self._write_queue(queues, leads)
+            results_path = queues / "res.jsonl"
+            metrics_path = queues / "met.json"
+            hanging = HangingBrowser(ar_fields())
+            healthy = FakeBrowser(ar_fields())
+            with (
+                patch.object(
+                    lab,
+                    "load_config",
+                    return_value={
+                        **CONFIG,
+                        "queue_directory": str(queues),
+                        "ui_output_directory": str(tmp_path / "ui_output"),
+                    },
+                ),
+                patch.object(lab, "lead_timeout_seconds", return_value=0.5),
+                patch.object(lab, "make_browser", side_effect=[hanging, healthy]),
+                patch.object(lab, "create_logger", return_value=__import__("logging").getLogger("t")),
+                redirect_stdout(io.StringIO()),
+            ):
+                code = lab.run_queue(str(queue_path), "run_wd", results_path, metrics_path)
+
+            self.assertEqual(code, 0)
+            entries = lab.read_results(results_path)
+            self.assertEqual(len(entries), 2)
+            self.assertEqual(entries[0]["status"], STATUS_ERROR)
+            self.assertTrue(entries[0]["detail"].startswith("timeout:"))
+            self.assertTrue(hanging.aborted)
+            # El engine abortado se descarta: el segundo lead usa uno nuevo.
+            self.assertEqual(entries[1]["status"], STATUS_APTO)
+
+    def test_progress_file_records_heartbeat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            queues = tmp_path / "queues"
+            queues.mkdir()
+            queue_path = self._write_queue(queues, [{"lead_id": "00Q000000000001AAA", "preferencia": "Vía WhatsApp"}])
+            results_path = queues / "res.jsonl"
+            metrics_path = queues / "met.json"
+            browser = FakeBrowser(ar_fields())
+            with (
+                patch.object(
+                    lab,
+                    "load_config",
+                    return_value={
+                        **CONFIG,
+                        "queue_directory": str(queues),
+                        "ui_output_directory": str(tmp_path / "ui_output"),
+                    },
+                ),
+                patch.object(lab, "make_browser", return_value=browser),
+                patch.object(lab, "create_logger", return_value=__import__("logging").getLogger("t")),
+                redirect_stdout(io.StringIO()),
+            ):
+                lab.run_queue(str(queue_path), "run_hb", results_path, metrics_path)
+
+            progress_path = lab.progress_path_for(results_path)
+            progress = json.loads(progress_path.read_text(encoding="utf-8"))
+            self.assertEqual(progress["run_id"], "run_hb")
+            self.assertEqual(progress["state"], "completado")
+            self.assertTrue(progress["updated_at"])
+            # lead_id viaja enmascarado en el heartbeat, nunca crudo.
+            self.assertNotIn("00Q000000000001AAA", progress["lead_id"])
 
 
 if __name__ == "__main__":

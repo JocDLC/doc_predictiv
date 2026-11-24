@@ -17,9 +17,11 @@ comparación Selenium/agent-browser.
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from selenium.common.exceptions import WebDriverException
@@ -50,6 +52,8 @@ from laboratory_contracts import (
     STATUS_WA_ERROR,
     STATUS_WA_NO_CONFIRMADO,
     is_argentina,
+    lead_timeout_seconds,
+    progress_path_for,
     validate_laboratory_queue,
     wants_whatsapp,
     whatsapp_attempt_line,
@@ -452,11 +456,33 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
         if run_results_path != results_path:
             record_result(run_results_path, entry)
 
+    # Heartbeat: la UI detecta una corrida "sin progreso" cuando este archivo
+    # deja de actualizarse más allá del presupuesto por lead.
+    progress_path = progress_path_for(results_path)
+
+    def write_progress(index: int, lead: dict | None, engine: str, state: str) -> None:
+        payload = {
+            "run_id": run_id,
+            "mode": mode,
+            "index": index,
+            "total": len(leads),
+            "lead_id": mask_lead_id((lead or {}).get("lead_id", "")),
+            "engine": engine,
+            "state": state,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            progress_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+
     engines: dict[str, object] = {}
     unavailable_engines: set[str] = set()
     cycle_started = time.monotonic()
     stats: dict[str, int] = {}
     stopped = False
+    lead_budget = lead_timeout_seconds(config)
+    executors: list[concurrent.futures.ThreadPoolExecutor] = []
 
     def browser_for(engine: str):
         if engine not in engines:
@@ -464,10 +490,12 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
         return engines[engine]
 
     try:
-        for lead in leads:
+        for lead_index, lead in enumerate(leads):
             if store.stop_requested(run_id):
                 stopped = True
                 break
+            write_progress(lead_index, lead, ",".join(lead["engines"]), "procesando")
+            lead_deadline = time.monotonic() + lead_budget
             blocked, reason = store.is_blocked(campaign_id, lead["lead_id"])
             if mode == "real" and blocked:
                 entry = result_entry(
@@ -485,20 +513,37 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
                 if engine in unavailable_engines:
                     continue
                 started_at = time.monotonic()
-                try:
+                holder: dict[str, object] = {}
+
+                def compute():
                     browser = browser_for(engine)
+                    if holder.get("dead"):
+                        # El watchdog ya descartó el lead: el engine recién
+                        # creado se aborta para no tocar la ficha ni quedar
+                        # registrado como disponible para el próximo lead.
+                        engines.pop(engine, None)
+                        try:
+                            browser.abort()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        raise TimeoutError("lead descartado por el watchdog")
+                    holder["browser"] = browser
                     if mode == "auditoria":
-                        outcome = audit_lead(browser, lead, config, store)
-                    elif mode == "prueba":
-                        outcome = verify_lead(browser, lead, config)
-                    else:
-                        outcome = send_for_lead(
-                            browser,
-                            lead,
-                            config,
-                            store,
-                            campaign_id,
-                        )
+                        return audit_lead(browser, lead, config, store)
+                    if mode == "prueba":
+                        return verify_lead(browser, lead, config)
+                    return send_for_lead(browser, lead, config, store, campaign_id)
+
+                executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+                executors.append(executor)
+                future = executor.submit(compute)
+                try:
+                    # Presupuesto por lead: cada llamada consume lo que quede;
+                    # al vencer se aborta el engine para que el worker zombie
+                    # falle rápido y el próximo lead arranque con uno nuevo.
+                    remaining = max(1.0, lead_deadline - time.monotonic())
+                    outcome = future.result(timeout=remaining)
+                    browser = holder.get("browser")
                     entry = result_entry(
                         lead,
                         engine,
@@ -508,6 +553,30 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
                         detail=outcome.get("detail", ""),
                         stages=outcome.get("stages"),
                         attempt_line=outcome.get("attempt_line", ""),
+                    )
+                except concurrent.futures.TimeoutError:
+                    holder["dead"] = True
+                    browser = holder.get("browser") or engines.get(engine)
+                    engines.pop(engine, None)
+                    try:
+                        if browser is not None:
+                            browser.abort()
+                    except Exception:  # noqa: BLE001 — abort es best-effort
+                        pass
+                    stage = getattr(browser, "last_call", "") or "lead"
+                    logger.error(
+                        "Laboratorio timeout: lead=%s engine=%s etapa=%s",
+                        mask_lead_id(lead["lead_id"]),
+                        engine,
+                        stage,
+                    )
+                    entry = result_entry(
+                        lead,
+                        engine,
+                        STATUS_ERROR,
+                        run_id,
+                        started_at,
+                        detail=f"timeout:{stage}",
                     )
                 except AgentBrowserUnavailable as error:
                     unavailable_engines.add(engine)
@@ -547,6 +616,7 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
                     f"[laboratorio] {engine} lead {mask_lead_id(lead['lead_id'])} -> {entry['status']}",
                     flush=True,
                 )
+            write_progress(lead_index, lead, ",".join(lead["engines"]), "lead_completado")
             if store.stop_requested(run_id):
                 stopped = True
                 break
@@ -556,9 +626,12 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
                 browser.release()
             except Exception:  # noqa: BLE001
                 pass
+        for executor in executors:
+            executor.shutdown(wait=False)
 
     final_status = "detenido" if stopped else "completado"
     store.finish_run(run_id, final_status)
+    write_progress(len(leads), None, "", final_status)
     # Las métricas se computan sobre el archivo del run (no el alias activo):
     # corridas históricas nunca se mezclan ni se pisan.
     summary = summarize_laboratory_results(read_results(run_results_path), time.monotonic() - cycle_started)
@@ -568,6 +641,7 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
     print("\nResumen del laboratorio:")
     for status, count in sorted(stats.items()):
         print(f"  {status}: {count}")
+    print(f"Tiempo total: {summary.get('cycle_elapsed_seconds', 0)}s")
     print(f"Resultados: {results_path}")
     return 0
 

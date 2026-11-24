@@ -17,6 +17,45 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Tiempo total en los informes de fin de bot**: el resumen de cada
+  proceso (Documentar, Cierre, Distribuir, Laboratorio) muestra cuánto
+  demoró la corrida completa — en consola (`Tiempo total:`) y en el
+  informe de la UI. Distribución además escribe
+  `cola_distribucion_activa.metricas.json` con métricas de ciclo.
+  Tests de la regla: `test_productivity_metrics.py::SummarizeCycleTests`
+  y los casos de "Tiempo total" en `test_run_*_queue.py`.
+  Cambio OpenSpec: `tiempo-total-informes`.
+- **Laboratorio con watchdog por lead**: ningún lead puede consumir más
+  de `laboratory.lead_timeout_seconds` (default 600 s) — al vencer, el
+  engine se aborta (sesión agent-browser cerrada o driver marcado), el
+  lead queda `error` con motivo `timeout:<etapa>` y la corrida sigue.
+  Heartbeat `cola_laboratorio_activa.progreso.json` por lead; la UI
+  avisa "sin progreso reciente" si el heartbeat envejece más que el
+  presupuesto. Tests de la regla: `test_run_laboratory_queue.py::LeadWatchdogTests`
+  y `test_laboratory_contracts.py::WatchdogContractTests`.
+  Cambio OpenSpec: `laboratorio-agent-browser-hang`.
+- **Lectura de bandeja materializada tolerante a stale**: el scan del
+  reporte extrae los datos de cada fila dentro de la misma evaluación JS
+  que la localiza (sin handles de `WebElement` que mueren en Edge 158),
+  con reintento acotado (3 intentos) ante elementos/frames muertos.
+  `bandeja_error` ahora reporta la excepción real y los intentos.
+  Tests de la regla: `test_report_reader.py::MaterializedCaptureTests` y
+  `test_lead_monitor.py` (`test_bandeja_error_carries_scan_context`).
+  Cambio OpenSpec: `report-reader-tolerante-stale`.
+
+### Corregido
+
+- **Hang del laboratorio con `agent_browser` (causa raíz)**: en Windows
+  la CLI corre bajo `cmd /c`; `subprocess.run(timeout=)` mataba solo al
+  padre y el nieto (node) retenía los pipes, así `communicate()` nunca
+  volvía — una corrida quedó congelada ~70 min. Ahora el transporte usa
+  `Popen` + `communicate(timeout)` y mata el árbol completo
+  (`taskkill /T /F`) al vencer. Test de la regla:
+  `test_agent_browser.py::TransportTimeoutTests`.
+
+
 ## [1.6.1] — 2026-11-23
 
 > Primer paquete con la corrección de Edge/EdgeDriver 158. El zip `v1.6.0` que

@@ -1,13 +1,15 @@
 import unittest
 
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
 from selenium.webdriver.common.by import By
 
 from report_reader import (
     HEADER_FALLBACK_SELECTOR,
     REPORT_CANDIDATE_SELECTOR,
     ReportEmptyError,
+    ReportScanError,
     VisibleLead,
+    capture_visible_row_fragments,
     aligned_values,
     clean_header_text,
     column_offset,
@@ -833,6 +835,154 @@ class FakeEmptyReportDriver:
         if script == "return document.body ? document.body.innerText : ''":
             return self.body_texts.get(self.context, "")
         return []
+
+
+class FakePayloadDriver:
+    """Driver con JS real: la captura materializada llega como dict, los
+    elementos llegan por el deep-selector (camino de elementos vigente)."""
+
+    def __init__(self, table, payload, stale_failures=0):
+        self.table = table
+        self.payload = payload
+        self.stale_failures = stale_failures
+        self.capture_calls = 0
+        self.context = "main"
+        self.switch_to = FakeSwitchTo(self)
+
+    def find_elements(self, by, selector):
+        if selector == "iframe, frame":
+            return []
+        if selector == REPORT_CANDIDATE_SELECTOR:
+            return [self.table]
+        return []
+
+    def execute_script(self, script, *args):
+        if len(args) == 2 and isinstance(args[1], dict):
+            # Captura materializada: args[1] es el dict de opciones.
+            self.capture_calls += 1
+            if self.stale_failures:
+                self.stale_failures -= 1
+                raise StaleElementReferenceException("row died mid-marshal")
+            return self.payload
+        if len(args) == 2 and isinstance(args[1], bool):
+            return {"moved": False}
+        if len(args) == 2 and isinstance(args[1], str):
+            root, selector = args
+            return (root or self).find_elements(By.CSS_SELECTOR, selector)
+        if not args:
+            return ""
+        return {"moved": False}
+
+
+MATERIALIZED_PAYLOAD = {
+    "headers": ["Fecha de creación", "Propietario del candidato", "Nombre"],
+    "rows": [
+        {
+            "cells": ["5/11/2026", "AR_LEAD_QUALIF", "Juan Perez"],
+            "text": "5/11/2026\nAR_LEAD_QUALIF\nJuan Perez",
+            "visible": True,
+            "attrs": {"data-row-key-value": "row-1"},
+            "recordEls": [
+                {"attrs": {}, "href": ""},
+                {"attrs": {"data-recordid": "00Q000000000001AAA"}, "href": ""},
+            ],
+            "links": [],
+        },
+        {
+            "cells": ["6/11/2026", "Auxiliar X", "Ana Lopez"],
+            "text": "6/11/2026\nAuxiliar X\nAna Lopez",
+            "visible": False,
+            "attrs": {},
+            "recordEls": [{"attrs": {}, "href": ""}],
+            "links": ["/lightning/r/Lead/00Q000000000002AAA/view"],
+        },
+    ],
+}
+
+
+class MaterializedCaptureTests(unittest.TestCase):
+    def test_capture_materializes_rows_inside_one_evaluation(self):
+        table = FakeTable(["Propietario del candidato"], 0)
+        driver = FakePayloadDriver(table, MATERIALIZED_PAYLOAD)
+
+        visible, fragments = capture_visible_row_fragments(driver, table, "Lead", None, [], "AR_LEAD_QUALIF")
+
+        self.assertEqual(visible, 1)
+        self.assertEqual(len(fragments), 1)
+        fragment = fragments[0]
+        self.assertTrue(fragment.owner_found)
+        self.assertEqual(fragment.lead_id, "00Q000000000001AAA")
+        self.assertEqual(fragment.row_key, "data-row-key-value:row-1")
+        self.assertEqual(fragment.created_at, "5/11/2026")
+
+    def test_lead_id_from_materialized_link(self):
+        row = dict(MATERIALIZED_PAYLOAD["rows"][1])
+        row["visible"] = True
+        payload = {"headers": MATERIALIZED_PAYLOAD["headers"], "rows": [row]}
+        table = FakeTable(["Propietario del candidato"], 0)
+        driver = FakePayloadDriver(table, payload)
+
+        _, fragments = capture_visible_row_fragments(driver, table, "Lead", None, None, "OTRA")
+
+        self.assertEqual(fragments[0].lead_id, "00Q000000000002AAA")
+
+    def test_driver_without_payload_keeps_the_element_path(self):
+        """Un driver cuya captura no devuelve filas cae al camino de elementos."""
+        passes = [
+            {
+                "headers": ["Propietario del candidato"],
+                "rows": [
+                    FakeRow(
+                        cells=[FakeCell("AR_LEAD_QUALIF"), FakeCell("Juan")],
+                        links=[FakeLink("/Lead/00Q000000000009AAA/view")],
+                        attributes={"data-row-key-value": "row-9"},
+                    )
+                ],
+            }
+        ]
+        driver = FakeHorizontalDriver(passes)
+
+        visible, fragments = capture_visible_row_fragments(driver, driver.table, "Lead", None, None, "AR_LEAD_QUALIF")
+
+        self.assertEqual(visible, 1)
+        self.assertEqual(fragments[0].lead_id, "00Q000000000009AAA")
+
+    def test_scan_retries_a_dead_row_and_recovers(self):
+        table = FakeTable(["Propietario del candidato"], 1)
+        driver = FakePayloadDriver(table, MATERIALIZED_PAYLOAD, stale_failures=1)
+
+        _, leads = read_report_horizontal(driver, 5, unassigned_owner="AR_LEAD_QUALIF")
+
+        self.assertEqual(driver.capture_calls, 2)
+        self.assertEqual(leads[0].lead_id, "00Q000000000001AAA")
+
+    def test_scan_error_reports_attempts_and_cause(self):
+        table = FakeTable(["Propietario del candidato"], 1)
+        driver = FakePayloadDriver(table, MATERIALIZED_PAYLOAD, stale_failures=99)
+        diagnostics = []
+
+        with self.assertRaises(ReportScanError) as raised:
+            read_report_horizontal(driver, 5, diagnostics=diagnostics, unassigned_owner="AR_LEAD_QUALIF")
+
+        self.assertEqual(raised.exception.scan_attempts, 3)
+        self.assertEqual(raised.exception.cause_type, "StaleElementReferenceException")
+        self.assertEqual(driver.capture_calls, 3)
+        self.assertTrue(any(d.get("scan_error") == "StaleElementReferenceException" for d in diagnostics))
+
+    def test_dead_frame_does_not_block_the_next_one(self):
+        """Un iframe que muere al cambiar de contexto no frena a los demás."""
+        good_table = FakeTable(["Propietario del candidato"], 1)
+        driver = FakeFrameDriver([], [[FakeTable(["Otro"], 1)], [good_table]])
+
+        class DeadFirstFrameSwitchTo(FakeSwitchTo):
+            def frame(self, frame):
+                if frame.index == 0:
+                    raise StaleElementReferenceException("frame detached")
+                super().frame(frame)
+
+        driver.switch_to = DeadFirstFrameSwitchTo(driver)
+
+        self.assertIs(find_report_table(driver, 2), good_table)
 
 
 if __name__ == "__main__":

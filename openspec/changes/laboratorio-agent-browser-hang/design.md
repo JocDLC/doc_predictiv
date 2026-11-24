@@ -22,6 +22,25 @@ recomendado hasta resolver esto.
   estado).
 - No se cambia la semántica de `prueba`/`real` ni la documentación.
 
+## Diagnóstico (resultado — 24/11)
+
+**Causa raíz reproducida:** no es el daemon ni CDP — es `subprocess.run`
+con `timeout=` en Windows. La CLI corre bajo `cmd /c` (shim npm). Al
+vencer el timeout, CPython mata solo al `cmd` padre; el nieto
+(`agent-browser` / node) sobrevive **reteniendo los pipes** de
+stdout/stderr → el `communicate()` post-kill espera EOF que nunca llega →
+`run()` nunca vuelve.
+
+Sonda mínima (sin navegador): `cmd /c node <sleep 60s>` con
+`timeout=3` — `run()` no volvió en 3 s sino recién a los 60 s, cuando el
+nieto murió solo. Con un daemon que no muere nunca, el freeze es
+indefinido: exactamente los 70 min observados. Restos del incidente:
+procesos `agent-browser-win32-x64.exe` huérfanos sin padre `cmd`.
+
+**Decisión:** arreglar el motor (no retirarlo). El fix es `Popen` +
+`communicate(timeout)` + `taskkill /T /F` del árbol completo al vencer —
+hace real el timeout de 45 s que el código ya prometía.
+
 ## Decisions
 
 1. **Timeout por lead con presupuesto por etapa**, no un solo timeout

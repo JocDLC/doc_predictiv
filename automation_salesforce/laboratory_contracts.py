@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from comment_reader import SALESFORCE_ID_PATTERN
 
@@ -24,6 +25,13 @@ LAB_ENGINES = ("selenium", "agent_browser")
 LAB_MODES = ("prueba", "real", "auditoria")
 LAB_MODE_DEFAULT = "prueba"
 LAB_BATCH_SIZE_DEFAULT = 10
+
+# Watchdog por lead: ningún lead puede consumir más que este presupuesto de
+# reloj (cubre la suma de etapas nav/leer/documentar/enviar). Configurable por
+# ``laboratory.lead_timeout_seconds`` en config.json. Cuando el progreso de la
+# corrida supera este tiempo sin actualizarse, la UI la reporta "sin progreso".
+LEAD_TIMEOUT_SECONDS = 600
+LAB_PROGRESS_FILE_SUFFIX = ".progreso.json"
 
 # Zona explícita del intento documentado: la convención de los auxiliares es la
 # hora de Argentina y no debe depender de la zona configurada en Windows.
@@ -54,6 +62,43 @@ BLOCK_CAMPO_ILEGIBLE = "campo_ilegible"
 BLOCK_ID_INVALIDO = "id_invalido"
 BLOCK_SESION = "sesion_vencida"
 BLOCK_YA_ENVIADO = "ya_enviado_o_ambiguo"
+
+
+def lead_timeout_seconds(config: dict) -> int:
+    """Presupuesto de reloj por lead (config ``laboratory.lead_timeout_seconds``)."""
+    lab_config = config.get("laboratory") or {}
+    try:
+        value = int(lab_config.get("lead_timeout_seconds", LEAD_TIMEOUT_SECONDS))
+    except (TypeError, ValueError):
+        return LEAD_TIMEOUT_SECONDS
+    return value if value > 0 else LEAD_TIMEOUT_SECONDS
+
+
+def progress_path_for(results_path) -> Path:
+    """Archivo heartbeat de la corrida junto al archivo de resultados."""
+    results = Path(results_path)
+    name = results.name
+    if name.endswith(".resultado.json"):
+        name = name[: -len(".resultado.json")] + LAB_PROGRESS_FILE_SUFFIX
+    else:
+        name += LAB_PROGRESS_FILE_SUFFIX
+    return results.with_name(name)
+
+
+def is_progress_stale(
+    updated_at: str, now: datetime | None = None, timeout_seconds: int = LEAD_TIMEOUT_SECONDS
+) -> bool:
+    """La corrida sigue marcada activa pero sin heartbeat reciente."""
+    try:
+        moment = datetime.fromisoformat(str(updated_at).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return True
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    return (current - moment).total_seconds() > timeout_seconds
 
 
 def normalize_whitespace(value: object) -> str:

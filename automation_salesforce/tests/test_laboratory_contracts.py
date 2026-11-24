@@ -1,12 +1,17 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from laboratory_contracts import (
     LAB_OPERATION,
+    LEAD_TIMEOUT_SECONDS,
     argentina_now,
     build_queue,
     canonical_lead_id,
     is_argentina,
+    is_progress_stale,
+    lead_timeout_seconds,
+    progress_path_for,
     validate_laboratory_queue,
     wants_whatsapp,
     whatsapp_attempt_line,
@@ -117,3 +122,26 @@ class AuditAndComparisonTests(unittest.TestCase):
         )
         self.assertEqual(queue["leads"][0]["engines"], ["selenium", "agent_browser"])
         self.assertEqual(queue["leads"][1]["engines"], ["agent_browser", "selenium"])
+
+
+class WatchdogContractTests(unittest.TestCase):
+    def test_lead_timeout_seconds_defaults_and_overrides(self):
+        self.assertEqual(lead_timeout_seconds({}), LEAD_TIMEOUT_SECONDS)
+        self.assertEqual(lead_timeout_seconds({"laboratory": {"lead_timeout_seconds": 120}}), 120)
+        # Valores inválidos caen al default, nunca a cero (mataría todo lead).
+        self.assertEqual(lead_timeout_seconds({"laboratory": {"lead_timeout_seconds": -5}}), LEAD_TIMEOUT_SECONDS)
+        self.assertEqual(lead_timeout_seconds({"laboratory": {"lead_timeout_seconds": "x"}}), LEAD_TIMEOUT_SECONDS)
+
+    def test_progress_path_for_derives_name(self):
+        path = progress_path_for(Path("queues/cola_laboratorio_activa.resultado.json"))
+        self.assertEqual(path.name, "cola_laboratorio_activa.progreso.json")
+        path = progress_path_for(Path("queues/otro.json"))
+        self.assertEqual(path.name, "otro.json.progreso.json")
+
+    def test_is_progress_stale(self):
+        fresh = datetime.now(timezone.utc).isoformat()
+        old = (datetime.now(timezone.utc) - timedelta(seconds=999)).isoformat()
+        self.assertFalse(is_progress_stale(fresh, timeout_seconds=600))
+        self.assertTrue(is_progress_stale(old, timeout_seconds=600))
+        self.assertTrue(is_progress_stale(""))
+        self.assertTrue(is_progress_stale(None))

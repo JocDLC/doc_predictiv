@@ -50,7 +50,12 @@ from apertura_store import (
     ESTADO_TOMADO_POR_OTRO,
 )
 from distribucion_loader import mezclar_apertura, parse_archivo, validate_distribucion_queue
-from laboratory_contracts import validate_laboratory_queue
+from laboratory_contracts import (
+    is_progress_stale,
+    lead_timeout_seconds,
+    progress_path_for,
+    validate_laboratory_queue,
+)
 from laboratory_store import LaboratoryStore, store_path_for
 from lead_monitor import (
     _encargada_activa,
@@ -130,10 +135,13 @@ API_FILES = {
     "/api/snapshots": ROOT / "ui_output" / "cola_activa.snapshots.json",
     "/api/close-queue": ROOT / "queues" / "cola_cierre_activa.json",
     "/api/close-results": ROOT / "queues" / "cola_cierre_activa.resultado.json",
+    "/api/close-metrics": ROOT / "queues" / "cola_cierre_activa.metricas.json",
     "/api/distribucion-queue": ROOT / "queues" / "cola_distribucion_activa.json",
     "/api/distribucion-results": ROOT / "queues" / "cola_distribucion_activa.resultado.json",
+    "/api/distribucion-metrics": ROOT / "queues" / "cola_distribucion_activa.metricas.json",
     "/api/laboratorio-queue": ROOT / "queues" / "cola_laboratorio_activa.json",
     "/api/laboratorio-results": ROOT / "queues" / "cola_laboratorio_activa.resultado.json",
+    "/api/laboratorio-metrics": ROOT / "queues" / "cola_laboratorio_activa.metricas.json",
 }
 WRITABLE_API = {"/api/queue", "/api/close-queue", "/api/distribucion-queue", "/api/laboratorio-queue"}
 
@@ -1427,6 +1435,22 @@ def make_handler(token: str, config: dict | None = None):
                     "latest_run": latest,
                     "runs": store.recent_runs(20),
                 }
+                # Heartbeat del worker: sin progreso > presupuesto por lead =
+                # corrida colgada aunque el proceso siga vivo (watchdog caído
+                # o hang fuera del presupuesto).
+                progress_path = progress_path_for(
+                    ROOT / cfg["queue_directory"] / "cola_laboratorio_activa.resultado.json"
+                )
+                progress = {}
+                try:
+                    progress = json.loads(progress_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    pass
+                if running and progress:
+                    payload["progreso"] = progress
+                    payload["sin_progreso"] = is_progress_stale(
+                        progress.get("updated_at", ""), timeout_seconds=lead_timeout_seconds(cfg)
+                    )
                 campaign_id = str((latest or {}).get("campaign_id") or "")
                 if campaign_id:
                     payload["operations"] = store.counts_for_campaign(campaign_id)

@@ -91,6 +91,39 @@ def summarize_results(results: list[dict], cycle_elapsed_seconds: float) -> dict
     return summary
 
 
+def summarize_cycle_results(results: list[dict], cycle_elapsed_seconds: float) -> dict:
+    """Resumen genérico por estado: sirve para colas sin taxonomía propia.
+
+    ``summarize_results`` está atado a los estados de documentación
+    (``guardado``/``duplicado``/…). Esta variante cuenta los estados reales
+    de la cola (distribución, laboratorio u otra) y agrega la misma métrica
+    de ciclo — ``cycle_elapsed_seconds`` es la llave que la UI consume en
+    todos los procesos.
+    """
+    status_counts: dict[str, int] = {}
+    durations: list[float] = []
+    for item in results:
+        status = str(item.get("status") or "desconocido")
+        status_counts[status] = status_counts.get(status, 0) + 1
+        elapsed = item.get("elapsed_seconds")
+        if isinstance(elapsed, (int, float)):
+            durations.append(float(elapsed))
+    summary = {
+        "sample_size": len(results),
+        "status_counts": status_counts,
+        "cycle_elapsed_seconds": round_elapsed_seconds(cycle_elapsed_seconds),
+        "elapsed_seconds": None,
+    }
+    if durations:
+        summary["elapsed_seconds"] = {
+            "mean": round_elapsed_seconds(sum(durations) / len(durations)),
+            "median": round_elapsed_seconds(median(durations)),
+            "min": round_elapsed_seconds(min(durations)),
+            "max": round_elapsed_seconds(max(durations)),
+        }
+    return summary
+
+
 def write_metrics(metrics_path: Path, summary: dict) -> None:
     """Persiste el resumen agregado localmente, sin resultados individuales."""
     metrics_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

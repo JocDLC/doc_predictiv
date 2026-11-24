@@ -634,16 +634,18 @@ def main(argv: list[str] | None = None) -> int:
         release_driver(driver)
 
     metrics_path = metrics_path or metrics_path_for(results_path)
+    cycle_elapsed = round_elapsed_seconds(time.monotonic() - batch_started_at)
     if auto_mode:
         write_metrics(
             metrics_path,
-            summarize_results(batch_results, time.monotonic() - batch_started_at),
+            summarize_results(batch_results, cycle_elapsed),
         )
     print(
         f"\nResumen: {stats['guardado']} guardados, {stats['parcial']} parciales, "
         f"{stats['ya_documentado']} ya documentados, {stats['revision']} en revisión, "
         f"{stats['duplicado']} duplicados, {stats['preparado']} preparados, "
-        f"{stats['omitido']} omitidos, {stats['error']} errores."
+        f"{stats['omitido']} omitidos, {stats['error']} errores. "
+        f"Tiempo total: {cycle_elapsed}s."
     )
     print(f"Resultados: {results_path}")
     if auto_mode:

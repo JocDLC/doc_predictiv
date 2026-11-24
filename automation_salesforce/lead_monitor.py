@@ -1557,13 +1557,20 @@ def run_cycle(
         try:
             bandeja_events = run_bandeja_cycle(driver, config, bandeja, state, timeout_seconds, diag_dir=diag_dir)
         except Exception as error:  # noqa: BLE001 — una bandeja caída no frena a las demás
-            events.append(
-                {
-                    "type": "bandeja_error",
-                    "bandeja": bandeja["code"],
-                    "error": type(error).__name__,
-                }
-            )
+            event = {
+                "type": "bandeja_error",
+                "bandeja": bandeja["code"],
+                "error": type(error).__name__,
+            }
+            # ReportScanError lleva contexto del reintento agotado: intentos
+            # y la excepción real que mató el scan (ej. stale persistente).
+            attempts = getattr(error, "scan_attempts", None)
+            if attempts:
+                event["attempts"] = attempts
+            cause_type = getattr(error, "cause_type", None)
+            if cause_type:
+                event["detalle"] = cause_type
+            events.append(event)
             continue
         events.extend(bandeja_events)
         if any(event["type"] == PAUSE_SESSION_LOST for event in bandeja_events):

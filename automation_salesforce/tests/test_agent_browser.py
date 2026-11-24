@@ -174,3 +174,82 @@ class NodeConfirmationProbes(unittest.TestCase):
             "if (!/modificar otra informacion/.test(normalize(value)))"
             "  throw 'A04: línea legítima borrada';"
         )
+
+
+class _FakePopen:
+    """Simula el Popen: la primera communicate cuelga (timeout), la segunda
+    devuelve (tras el kill del árbol los pipes cierran)."""
+
+    def __init__(self, timeout_on_first=True, returncode=0, stdout="ok"):
+        self.pid = 4321
+        self.returncode = returncode
+        self._stdout = stdout
+        self._timeout_on_first = timeout_on_first
+        self.communicate_calls = 0
+
+    def communicate(self, input=None, timeout=None):
+        import subprocess as _sp
+
+        self.communicate_calls += 1
+        if self._timeout_on_first and self.communicate_calls == 1:
+            raise _sp.TimeoutExpired("agent-browser", timeout)
+        self.returncode = 0 if self.returncode is None else self.returncode
+        return self._stdout, ""
+
+
+class TransportTimeoutTests(unittest.TestCase):
+    def test_timeout_kills_process_tree_and_raises(self):
+        """La raíz del hang de 70 min: subprocess.run dejaba nietos reteniendo
+        los pipes. Ahora el timeout mata el árbol y devuelve control."""
+        transport = ab.AgentBrowserTransport(["agent-browser"], "127.0.0.1:9222")
+        fake = _FakePopen()
+        with (
+            patch.object(ab.subprocess, "Popen", return_value=fake),
+            patch.object(ab, "_kill_process_tree") as kill,
+            self.assertRaises(TimeoutError),
+        ):
+            transport.run("eval", "--stdin", timeout_seconds=5)
+        kill.assert_called_once_with(4321)
+        self.assertEqual(fake.communicate_calls, 2)
+
+    def test_successful_run_returns_stdout(self):
+        transport = ab.AgentBrowserTransport(["agent-browser"], "127.0.0.1:9222")
+        fake = _FakePopen(timeout_on_first=False, stdout="salida")
+        with patch.object(ab.subprocess, "Popen", return_value=fake):
+            self.assertEqual(transport.run("eval", "--stdin"), "salida")
+        self.assertEqual(transport.last_call, "eval --stdin")
+
+    def test_nonzero_exit_raises_runtime_error(self):
+        transport = ab.AgentBrowserTransport(["agent-browser"], "127.0.0.1:9222")
+        fake = _FakePopen(timeout_on_first=False)
+        fake.returncode = 3
+        with (
+            patch.object(ab.subprocess, "Popen", return_value=fake),
+            self.assertRaises(RuntimeError),
+        ):
+            transport.run("open", "https://x")
+
+    def test_aborted_transport_fails_fast_without_spawning(self):
+        transport = ab.AgentBrowserTransport(["agent-browser"], "127.0.0.1:9222")
+        transport.aborted = True
+        with (
+            patch.object(ab.subprocess, "Popen") as popen,
+            self.assertRaises(TimeoutError),
+        ):
+            transport.run("eval", "--stdin")
+        popen.assert_not_called()
+
+    def test_abort_attempts_close_then_flags(self):
+        """abort cierra la sesión ANTES de marcar: si la marca fuera primero,
+        close_session caería en el guard y la pestaña lab quedaría viva."""
+        transport = ab.AgentBrowserTransport(["agent-browser"], "127.0.0.1:9222")
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append((args, transport.aborted))
+
+        with patch.object(transport, "run", side_effect=record):
+            transport.abort()
+        self.assertTrue(transport.aborted)
+        self.assertIn((("tab", "close", "lab"), False), calls)
+        self.assertIn((("session", "stop", "laboratorio"), False), calls)

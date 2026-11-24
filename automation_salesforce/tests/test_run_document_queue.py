@@ -70,13 +70,16 @@ class RunDocumentQueueTests(unittest.TestCase):
                     "save_edit_form": Mock(),
                     "ask_lead_action": Mock(),
                 }
+                output = io.StringIO()
                 with (
                     patch.object(run_document_queue, "ROOT", root),
                     patch.multiple(run_document_queue, **mocks),
-                    redirect_stdout(io.StringIO()),
+                    redirect_stdout(output),
                 ):
                     result = run_document_queue.main((["--auto"] if auto else []) + [str(queue_path)])
                 self.assertEqual(result, 0)
+                # El resumen de consola reporta el tiempo total del ciclo.
+                self.assertIn("Tiempo total:", output.getvalue())
                 mocks["find_field_value"].assert_called_once_with(
                     mocks["create_driver"].return_value, 5, ("comentario",)
                 )

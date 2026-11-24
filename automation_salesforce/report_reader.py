@@ -5,7 +5,12 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 
-from selenium.common.exceptions import TimeoutException, WebDriverException
+from selenium.common.exceptions import (
+    NoSuchFrameException,
+    StaleElementReferenceException,
+    TimeoutException,
+    WebDriverException,
+)
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -133,6 +138,122 @@ const before = window.scrollY;
 window.scrollBy(0, Math.max(window.innerHeight - 80, 100));
 return {moved: window.scrollY > before};
 """
+
+# Helper de búsqueda profunda (documento + shadow DOM) compartido por los
+# scripts de captura materializada.
+_DEEP_SELECT_FN = """
+function deepSelect(start, selector) {
+    const scopes = new Set();
+    const seen = new Set();
+    const matches = [];
+    function collect(scope) {
+        if (!scope || scopes.has(scope)) {
+            return;
+        }
+        scopes.add(scope);
+        for (const element of scope.querySelectorAll(selector)) {
+            if (!seen.has(element)) {
+                seen.add(element);
+                matches.push(element);
+            }
+        }
+        for (const host of scope.querySelectorAll('*')) {
+            if (host.shadowRoot) {
+                collect(host.shadowRoot);
+            }
+        }
+    }
+    collect(start);
+    if (start && start.shadowRoot) {
+        collect(start.shadowRoot);
+    }
+    return matches;
+}
+function isVisibleNode(element) {
+    let node = element;
+    while (node && node.nodeType === 1) {
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.visibility !== 'visible') {
+            return false;
+        }
+        const root = node.getRootNode ? node.getRootNode() : null;
+        node = node.parentElement || (root && root.host) || null;
+    }
+    return element.getClientRects().length > 0;
+}
+"""
+
+# Captura materializada: con Edge/EdgeDriver 158 los WebElement devueltos por
+# JS mueren entre llamadas, así que encabezados y filas se extraen como texto
+# dentro de la MISMA evaluación — ningún handle cruza hacia Python.
+CAPTURE_ROWS_SCRIPT = (
+    _DEEP_SELECT_FN
+    + """
+const table = arguments[0];
+const opts = arguments[1];
+
+let rows = deepSelect(table, opts.htmlRowSelector);
+if (!rows.length) {
+    const aria = deepSelect(table, opts.ariaRowSelector);
+    rows = aria.filter(candidate => !aria.some(
+        other => other !== candidate && candidate.contains(other)
+    ));
+}
+
+let headers = deepSelect(table, opts.headerSelector);
+if (!headers.length) {
+    headers = deepSelect(table, opts.headerFallbackSelector);
+}
+
+return {
+    headers: headers.map(header => header.textContent || ''),
+    rows: rows.map(row => {
+        const attrs = {};
+        for (const name of opts.keyAttrs) {
+            const value = row.getAttribute(name);
+            if (value) {
+                attrs[name] = value;
+            }
+        }
+        const recordEls = [row].concat(deepSelect(row, opts.recordSelector)).map(element => {
+            const elementAttrs = {};
+            for (const name of opts.idAttrs) {
+                const value = element.getAttribute(name);
+                if (value) {
+                    elementAttrs[name] = value;
+                }
+            }
+            return {attrs: elementAttrs, href: element.getAttribute('href') || ''};
+        });
+        return {
+            cells: deepSelect(row, opts.cellSelector).map(
+                cell => (cell.textContent || '').trim()
+            ),
+            text: (row.textContent || '').trim(),
+            visible: isVisibleNode(row),
+            attrs: attrs,
+            recordEls: recordEls,
+            links: deepSelect(row, 'a[href]').map(link => link.getAttribute('href') || ''),
+        };
+    }),
+};
+"""
+)
+
+# Encabezados a nivel documento: Lightning a veces renderiza los encabezados
+# fuera de la grilla (misma captura materializada, raíz = documento).
+DOCUMENT_HEADERS_SCRIPT = (
+    _DEEP_SELECT_FN
+    + """
+const selector = arguments[0];
+const fallback = arguments[1];
+let headers = deepSelect(document, selector);
+if (!headers.length) {
+    headers = deepSelect(document, fallback);
+}
+return headers.map(header => header.textContent || '');
+"""
+)
 
 
 @dataclass(frozen=True)
@@ -287,6 +408,40 @@ def scroll_table_down(driver, table_element) -> bool:
     return bool(result.get("moved"))
 
 
+class ReportScanError(RuntimeError):
+    """El scan de la bandeja agotó sus reintentos por elementos/frames muertos.
+
+    ``scan_attempts`` y ``cause_type`` viajan hacia ``bandeja_error`` para
+    distinguir un stale persistente de un fallo de la página.
+    """
+
+    def __init__(self, cause: BaseException, attempts: int):
+        super().__init__(f"scan falló tras {attempts} intentos: {type(cause).__name__}")
+        self.cause = cause
+        self.scan_attempts = attempts
+        self.cause_type = type(cause).__name__
+
+
+# Fallos de serialización de Edge 158: elementos o frames que mueren entre
+# llamadas. La página sigue sana — amerita reintento, no error inmediato.
+STALE_SCAN_EXCEPTIONS = (StaleElementReferenceException, NoSuchFrameException)
+SCAN_RETRY_ATTEMPTS = 3
+SCAN_RETRY_DELAY_SECONDS = 0.8
+
+
+def _run_scan_with_retries(scan, attempts: int = SCAN_RETRY_ATTEMPTS):
+    """Reintenta el scan ante elementos/frames muertos; agota → ReportScanError."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return scan()
+        except ReportEmptyError:
+            raise
+        except STALE_SCAN_EXCEPTIONS as error:
+            if attempt == attempts:
+                raise ReportScanError(error, attempts) from error
+            time.sleep(SCAN_RETRY_DELAY_SECONDS)
+
+
 def read_full_report(
     driver,
     timeout_seconds: int,
@@ -296,6 +451,38 @@ def read_full_report(
     max_vertical_passes: int = 80,
     max_horizontal_passes: int = 20,
     unassigned_owner: str = UNASSIGNED_OWNER,
+) -> tuple[int, list[VisibleLead]]:
+    """Recorre la bandeja con reintento acotado ante re-render de Lightning."""
+
+    def scan():
+        return _read_full_report_scan(
+            driver,
+            timeout_seconds,
+            record_object_api_name,
+            field_aliases,
+            diagnostics,
+            max_vertical_passes,
+            max_horizontal_passes,
+            unassigned_owner,
+        )
+
+    try:
+        return _run_scan_with_retries(scan)
+    except ReportScanError as error:
+        if diagnostics is not None:
+            diagnostics.append({"scan_attempts": error.scan_attempts, "scan_error": error.cause_type})
+        raise
+
+
+def _read_full_report_scan(
+    driver,
+    timeout_seconds: int,
+    record_object_api_name: str,
+    field_aliases: dict[str, list[str]],
+    diagnostics: list[dict[str, object]],
+    max_vertical_passes: int,
+    max_horizontal_passes: int,
+    unassigned_owner: str,
 ) -> tuple[int, list[VisibleLead]]:
     """Recorre la bandeja de arriba hacia abajo y de izquierda a derecha, sin abrir Leads.
 
@@ -377,6 +564,36 @@ def read_report_horizontal(
     diagnostics: list[dict[str, object]] | None = None,
     unassigned_owner: str = UNASSIGNED_OWNER,
     max_horizontal_passes: int = 20,
+) -> tuple[int, list[VisibleLead]]:
+    """Barrido horizontal con reintento acotado ante re-render de Lightning."""
+
+    def scan():
+        return _read_report_horizontal_scan(
+            driver,
+            timeout_seconds,
+            record_object_api_name,
+            field_aliases,
+            diagnostics,
+            unassigned_owner,
+            max_horizontal_passes,
+        )
+
+    try:
+        return _run_scan_with_retries(scan)
+    except ReportScanError as error:
+        if diagnostics is not None:
+            diagnostics.append({"scan_attempts": error.scan_attempts, "scan_error": error.cause_type})
+        raise
+
+
+def _read_report_horizontal_scan(
+    driver,
+    timeout_seconds: int,
+    record_object_api_name: str,
+    field_aliases: dict[str, list[str]] | None,
+    diagnostics: list[dict[str, object]] | None,
+    unassigned_owner: str,
+    max_horizontal_passes: int,
 ) -> tuple[int, list[VisibleLead]]:
     """Barrido horizontal acotado del reporte, sin scroll vertical.
 
@@ -744,14 +961,19 @@ def max_row_cell_count(driver, rows: list, sample: int = 30) -> int:
 def select_report_table(driver, require_owner_header: bool):
     ranked_candidates = []
     for table in find_elements(driver, driver, REPORT_CANDIDATE_SELECTOR):
-        headers = header_labels(table, driver)
-        owner_header_found = find_owner_header_index(headers) is not None
-        if require_owner_header and not owner_header_found:
+        try:
+            headers = header_labels(table, driver)
+            owner_header_found = find_owner_header_index(headers) is not None
+            if require_owner_header and not owner_header_found:
+                continue
+            rows = find_report_rows(driver, table)
+            if not owner_header_found and not rows:
+                continue
+            ranked_candidates.append((max_row_cell_count(driver, rows), len(rows), table))
+        except WebDriverException:
+            # Un candidato que muere al leerlo (re-render de Lightning en Edge
+            # 158) no frena a los demás: se descarta y se sigue.
             continue
-        rows = find_report_rows(driver, table)
-        if not owner_header_found and not rows:
-            continue
-        ranked_candidates.append((max_row_cell_count(driver, rows), len(rows), table))
     if not ranked_candidates:
         return None
     return max(ranked_candidates, key=lambda candidate: (candidate[0], candidate[1]))[2]
@@ -813,18 +1035,25 @@ def find_report_table(driver, timeout_seconds: int):
 
         frames = current_driver.find_elements(By.CSS_SELECTOR, "iframe, frame")
         for index in range(len(frames)):
-            current_driver.switch_to.default_content()
-            current_frames = current_driver.find_elements(By.CSS_SELECTOR, "iframe, frame")
-            current_driver.switch_to.frame(current_frames[index])
-            table = select_report_table(current_driver, require_owner_header=True)
+            try:
+                current_driver.switch_to.default_content()
+                current_frames = current_driver.find_elements(By.CSS_SELECTOR, "iframe, frame")
+                current_driver.switch_to.frame(current_frames[index])
+                table = select_report_table(current_driver, require_owner_header=True)
+            except WebDriverException:
+                # Frame que muere al cambiar de contexto: no frena a los demás.
+                continue
             if table is not None:
                 return table
 
         for index in range(len(frames)):
-            current_driver.switch_to.default_content()
-            current_frames = current_driver.find_elements(By.CSS_SELECTOR, "iframe, frame")
-            current_driver.switch_to.frame(current_frames[index])
-            table = select_report_table(current_driver, require_owner_header=False)
+            try:
+                current_driver.switch_to.default_content()
+                current_frames = current_driver.find_elements(By.CSS_SELECTOR, "iframe, frame")
+                current_driver.switch_to.frame(current_frames[index])
+                table = select_report_table(current_driver, require_owner_header=False)
+            except WebDriverException:
+                continue
             if table is not None:
                 return table
 
@@ -841,15 +1070,119 @@ def find_report_table(driver, timeout_seconds: int):
     return WebDriverWait(driver, timeout_seconds).until(table_with_owner_header)
 
 
-def capture_visible_row_fragments(
-    driver,
-    table,
-    record_object_api_name: str,
+def _capture_rows_payload(driver, table) -> dict | None:
+    """Captura materializada de la grilla en una sola evaluación.
+
+    Devuelve ``None`` cuando el driver no corre JavaScript (fakes de test o
+    backends sin ``execute_script``): el llamador usa entonces el camino de
+    elementos. Una excepción de serialización (stale en Edge 158) propaga —
+    la decide el reintento del scan, no un fallback silencioso.
+    """
+    if not hasattr(driver, "execute_script"):
+        return None
+    payload = driver.execute_script(
+        CAPTURE_ROWS_SCRIPT,
+        table,
+        {
+            "htmlRowSelector": HTML_ROW_SELECTOR,
+            "ariaRowSelector": ARIA_ROW_SELECTOR,
+            "cellSelector": ROW_CELL_SELECTOR,
+            "headerSelector": HEADER_SELECTOR,
+            "headerFallbackSelector": HEADER_FALLBACK_SELECTOR,
+            "keyAttrs": [*LEAD_ID_ATTRIBUTE_NAMES, *ROW_POSITION_ATTRIBUTE_NAMES],
+            "idAttrs": list(LEAD_ID_ATTRIBUTE_NAMES),
+            "recordSelector": RECORD_ATTRIBUTE_SELECTOR,
+        },
+    )
+    if not isinstance(payload, dict) or "rows" not in payload:
+        return None
+    return payload
+
+
+def _document_header_labels(driver) -> list[str]:
+    """Encabezados del reporte a nivel documento (grilla separada de Lightning)."""
+    try:
+        texts = driver.execute_script(DOCUMENT_HEADERS_SCRIPT, HEADER_SELECTOR, HEADER_FALLBACK_SELECTOR)
+    except (WebDriverException, AttributeError):
+        return []
+    return [label for label in (clean_header_text(text) for text in texts or []) if label]
+
+
+def _payload_header_labels(driver, payload: dict) -> list[str]:
+    headers = [label for label in (clean_header_text(text) for text in payload.get("headers") or []) if label]
+    return headers or _document_header_labels(driver)
+
+
+def _payload_row_key(row: dict) -> str:
+    """Identidad estructural de una fila materializada (atributos, nunca texto)."""
+    attrs = row.get("attrs") or {}
+    for name in (*LEAD_ID_ATTRIBUTE_NAMES, *ROW_POSITION_ATTRIBUTE_NAMES):
+        value = str(attrs.get(name) or "").strip()
+        if value:
+            return f"{name}:{value}"
+    for element in (row.get("recordEls") or [])[1:]:
+        element_attrs = element.get("attrs") or {}
+        for name in LEAD_ID_ATTRIBUTE_NAMES:
+            value = str(element_attrs.get(name) or "").strip()
+            if value:
+                return f"{name}:{value}"
+    return ""
+
+
+def _payload_lead_id(row: dict, record_object_api_name: str) -> str:
+    """lead_id desde enlaces/atributos materializados de la fila."""
+    route_pattern = record_route_pattern(record_object_api_name)
+    for href in row.get("links") or []:
+        match = route_pattern.search(href or "")
+        if match:
+            return match.group(1)
+
+    expected = record_object_api_name or DEFAULT_RECORD_OBJECT_API_NAME
+    for element in row.get("recordEls") or []:
+        href_match = ANY_RECORD_ROUTE_PATTERN.search(element.get("href") or "")
+        if href_match and href_match.group("object").casefold() != expected.casefold():
+            continue
+        element_attrs = element.get("attrs") or {}
+        for name in LEAD_ID_ATTRIBUTE_NAMES:
+            match = SALESFORCE_ID_PATTERN.search(element_attrs.get(name) or "")
+            if match:
+                return match.group(1)
+    return ""
+
+
+def _element_row_view(row, driver, record_object_api_name: str) -> dict:
+    """Vista uniforme de una fila WebElement (camino de elementos)."""
+    values = row_values(row, driver)
+    return {
+        "values": values,
+        "text": str(row.text or ""),
+        "key": extract_row_key(row, driver),
+        "lead_id": extract_lead_id(row, driver, record_object_api_name),
+        "cell_count": len(values),
+        "text_length": len(str(row.text or "")),
+    }
+
+
+def _payload_row_view(row: dict, record_object_api_name: str) -> dict:
+    """Vista uniforme de una fila materializada en una sola evaluación JS."""
+    return {
+        "values": list(row.get("cells") or []),
+        "text": str(row.get("text") or ""),
+        "key": _payload_row_key(row),
+        "lead_id": _payload_lead_id(row, record_object_api_name),
+        "cell_count": len(row.get("cells") or []),
+        "text_length": len(str(row.get("text") or "")),
+    }
+
+
+def _fragments_from_views(
+    headers: list[str],
+    views: list[dict],
     field_aliases: dict[str, list[str]] | None,
     diagnostics: list[dict[str, object]] | None,
     unassigned_owner: str,
 ) -> tuple[int, list[RowFragment]]:
-    headers = report_header_labels(table, driver)
+    """Core compartido: arma fragmentos desde vistas de fila (elementos o payload)."""
     date_index = find_header_index(headers, DATE_HEADER)
     field_indexes = resolve_field_indexes(headers, field_aliases or {})
     lead_id_index = field_indexes.get("lead_id")
@@ -862,18 +1195,12 @@ def capture_visible_row_fragments(
     else:
         summary = None
 
-    row_elements = find_report_rows(driver, table)
-    data_rows = [
-        row
-        for row in row_elements
-        if is_visible_element(row) and (row_values(row, driver) or str(row.text or "").strip())
-    ]
     owner_index = find_owner_header_index(headers)
     owner_values: dict[str, int] = {}
     fragments: list[RowFragment] = []
-    for grid_position, row in enumerate(data_rows, start=1):
-        raw_values = row_values(row, driver)
-        owner_found = row_has_unassigned_owner(raw_values, row.text, unassigned_owner)
+    for grid_position, view in enumerate(views, start=1):
+        raw_values = view["values"]
+        owner_found = row_has_unassigned_owner(raw_values, view["text"], unassigned_owner)
         values = (
             aligned_values(raw_values, column_offset(headers, raw_values, unassigned_owner), len(headers))
             if headers
@@ -884,7 +1211,7 @@ def capture_visible_row_fragments(
             if owner_text:
                 owner_values[owner_text] = owner_values.get(owner_text, 0) + 1
 
-        lead_id = extract_lead_id(row, driver, record_object_api_name)
+        lead_id = view["lead_id"]
         if not lead_id:
             lead_id = lead_id_from_values(values, lead_id_index) or lead_id_from_values(raw_values, None)
         created_at = extract_created_at(values, date_index)
@@ -899,7 +1226,7 @@ def capture_visible_row_fragments(
             details.update(unmapped_columns(headers, values, field_indexes))
         fragments.append(
             RowFragment(
-                row_key=extract_row_key(row, driver),
+                row_key=view["key"],
                 sequence_position=grid_position,
                 owner_found=owner_found,
                 lead_id=lead_id,
@@ -908,11 +1235,47 @@ def capture_visible_row_fragments(
             )
         )
         if diagnostics is not None:
-            diagnostics.append(row_diagnostics(row, owner_found, bool(lead_id)))
+            diagnostics.append(
+                {
+                    "cell_count": view["cell_count"],
+                    "text_length": view["text_length"],
+                    "owner_found": owner_found,
+                    "lead_id_found": bool(lead_id),
+                }
+            )
 
     if summary is not None:
         summary["owners_seen"] = sorted(owner_values, key=owner_values.get, reverse=True)[:8]
-    return len(data_rows), fragments
+    return len(views), fragments
+
+
+def capture_visible_row_fragments(
+    driver,
+    table,
+    record_object_api_name: str,
+    field_aliases: dict[str, list[str]] | None,
+    diagnostics: list[dict[str, object]] | None,
+    unassigned_owner: str,
+) -> tuple[int, list[RowFragment]]:
+    payload = _capture_rows_payload(driver, table)
+    if payload is not None:
+        headers = _payload_header_labels(driver, payload)
+        data_rows = [
+            row
+            for row in payload["rows"]
+            if row.get("visible", True) and (row.get("cells") or str(row.get("text") or "").strip())
+        ]
+        views = [_payload_row_view(row, record_object_api_name) for row in data_rows]
+    else:
+        headers = report_header_labels(table, driver)
+        row_elements = find_report_rows(driver, table)
+        data_rows = [
+            row
+            for row in row_elements
+            if is_visible_element(row) and (row_values(row, driver) or str(row.text or "").strip())
+        ]
+        views = [_element_row_view(row, driver, record_object_api_name) for row in data_rows]
+    return _fragments_from_views(headers, views, field_aliases, diagnostics, unassigned_owner)
 
 
 def read_visible_unassigned_leads(
@@ -923,16 +1286,19 @@ def read_visible_unassigned_leads(
     diagnostics: list[dict[str, object]] | None = None,
     unassigned_owner: str = UNASSIGNED_OWNER,
 ) -> tuple[int, list[VisibleLead]]:
-    try:
-        table = find_report_table(driver, timeout_seconds)
-    except ReportEmptyError:
-        return 0, []
-    visible_rows, fragments = capture_visible_row_fragments(
-        driver,
-        table,
-        record_object_api_name,
-        field_aliases,
-        diagnostics,
-        unassigned_owner,
-    )
-    return visible_rows, merge_row_fragments([fragments]).leads
+    def scan():
+        try:
+            table = find_report_table(driver, timeout_seconds)
+        except ReportEmptyError:
+            return 0, []
+        visible_rows, fragments = capture_visible_row_fragments(
+            driver,
+            table,
+            record_object_api_name,
+            field_aliases,
+            diagnostics,
+            unassigned_owner,
+        )
+        return visible_rows, merge_row_fragments([fragments]).leads
+
+    return _run_scan_with_retries(scan)

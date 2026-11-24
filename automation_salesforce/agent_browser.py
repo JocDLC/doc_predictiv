@@ -45,6 +45,26 @@ class AgentBrowserUnavailable(RuntimeError):
     """El binario no está instalado o no responde."""
 
 
+def _kill_process_tree(pid: int) -> None:
+    """Mata el proceso y todos sus descendientes (best-effort).
+
+    En Windows la CLI corre bajo ``cmd /c``: matar solo al padre deja al
+    nieto (node) reteniendo los pipes y ``communicate()`` nunca vuelve.
+    ``taskkill /T`` recorre el árbol completo.
+    """
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(pid)],
+                capture_output=True,
+                timeout=10,
+            )
+        else:  # POSIX: el grupo de proceso se crea con start_new_session.
+            os.killpg(pid, 9)
+    except Exception:  # noqa: BLE001 — best-effort
+        pass
+
+
 def resolve_command(configured: str = "") -> list[str]:
     """Ejecutable de agent-browser: config explícita o PATH."""
     command = str(configured or "").strip()
@@ -82,6 +102,21 @@ class AgentBrowserTransport:
         port = str(debugger_address or "").rsplit(":", 1)[-1]
         self.cdp_port = port
         self.connected = False
+        # `aborted` corta el lead en curso (watchdog): toda llamada posterior
+        # falla rápido en vez de reconectar y revivir la sesión zombie.
+        self.aborted = False
+        # Última sub-llamada en vuelo (p. ej. "eval --stdin"): alimenta el
+        # motivo `timeout:<etapa>` del resultado.
+        self.last_call = ""
+
+    def abort(self) -> None:
+        """Cierra la sesión y luego la marca como muerta.
+
+        El orden importa: ``close_session`` llama a ``run()``, que falla
+        rápido si ya está marcada — la pestaña ``lab`` quedaría viva.
+        """
+        self.close_session()
+        self.aborted = True
 
     def _argv(self, *args: str) -> list[str]:
         # --pin-tab: la sesión queda atada a su pestaña 'lab'. Si el foco del
@@ -95,6 +130,9 @@ class AgentBrowserTransport:
         timeout_seconds: float = COMMAND_TIMEOUT_SECONDS,
     ) -> str:
         """Ejecuta la CLI; devuelve stdout. Nunca loguea el input."""
+        if self.aborted:
+            raise TimeoutError("sesión agent-browser abortada por el watchdog")
+        self.last_call = " ".join(args[:2])
         argv: list[str] | str = self._argv(*args)
         executable = str(argv[0]).lower()
         if os.name == "nt" and executable.endswith((".cmd", ".bat")):
@@ -104,25 +142,37 @@ class AgentBrowserTransport:
             # '&' y cmd cortaría la URL/argumentos ahí.
             quoted = " ".join('"' + a.replace('"', '""') + '"' for a in argv)
             argv = f'cmd /c "{quoted}"'
+        # Popen + communicate: subprocess.run con timeout mata al padre pero
+        # los nietos (node bajo cmd /c) retienen los pipes y el segundo
+        # communicate nunca vuelve — el run quedó colgado 70 min por eso.
+        # Acá se mata el árbol completo y el timeout es real.
         try:
-            completed = subprocess.run(
+            process = subprocess.Popen(
                 argv,
-                input=input_text,
-                capture_output=True,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=timeout_seconds,
                 shell=False,
+                start_new_session=(os.name != "nt"),
             )
         except FileNotFoundError as error:
             raise AgentBrowserUnavailable(str(error)) from error
+        try:
+            stdout, stderr = process.communicate(input=input_text, timeout=timeout_seconds)
         except subprocess.TimeoutExpired as error:
+            _kill_process_tree(process.pid)
+            try:
+                process.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
             raise TimeoutError(f"agent-browser no respondió en {timeout_seconds:.0f}s: {' '.join(args[:2])}") from error
-        if completed.returncode != 0:
-            stderr = (completed.stderr or completed.stdout or "").strip()
+        if process.returncode != 0:
+            stderr = (stderr or stdout or "").strip()
             raise RuntimeError(f"agent-browser falló ({' '.join(args[:2])}): {stderr[:300]}")
-        return completed.stdout
+        return stdout
 
     def connect(self, timeout_seconds: float = 15.0) -> None:
         self.run("connect", self.cdp_port, timeout_seconds=timeout_seconds)
@@ -940,6 +990,15 @@ class AgentLabBrowser:
             self._wa_eval(JS_WA_DISPOSE)
         except Exception:  # noqa: BLE001
             pass
+
+    def abort(self) -> None:
+        """Corta el lead colgado: toda llamada posterior del worker zombie
+        falla en el transporte y la sesión/pestaña queda liberada."""
+        self.transport.abort()
+
+    @property
+    def last_call(self) -> str:
+        return self.transport.last_call
 
     def release(self) -> None:
         self.transport.close_session()

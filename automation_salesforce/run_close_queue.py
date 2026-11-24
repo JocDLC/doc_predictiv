@@ -65,7 +65,12 @@ from lead_closure import (
     verify_persisted_fields,
 )
 from local_audit import capture_failure, create_logger, mask_lead_id
-from productivity_metrics import metrics_path_for, summarize_results, write_metrics
+from productivity_metrics import (
+    metrics_path_for,
+    round_elapsed_seconds,
+    summarize_results,
+    write_metrics,
+)
 from run_document_queue import new_run_id, output_override, parse_queue_args, queue_directory_from_config
 from salesforce_session import (
     ROOT,
@@ -642,11 +647,13 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         release_driver(driver)
 
+    cycle_elapsed = round_elapsed_seconds(time.monotonic() - batch_started_at)
     if auto_mode:
-        write_metrics(metrics_path, summarize_results(batch_results, time.monotonic() - batch_started_at))
+        write_metrics(metrics_path, summarize_results(batch_results, cycle_elapsed))
     print("\nResumen de cierre:")
     for status, count in sorted(stats.items()):
         print(f"  {status}: {count}")
+    print(f"Tiempo total: {cycle_elapsed}s")
     print(f"Resultados: {results_path}")
     return 0
 

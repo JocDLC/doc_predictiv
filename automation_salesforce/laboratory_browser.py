@@ -341,6 +341,10 @@ class LabBrowser(Protocol):
 
     def release(self) -> None: ...
 
+    def abort(self) -> None:
+        """Corta la operación en curso de un worker colgado (watchdog)."""
+        ...
+
 
 class SeleniumLabBrowser:
     """Adaptador del contrato sobre las primitivas ya probadas en producción."""
@@ -348,8 +352,22 @@ class SeleniumLabBrowser:
     engine = "selenium"
 
     def __init__(self, driver, config: dict):
-        self.driver = driver
+        self._driver = driver
         self.config = config
+        # `aborted` corta el lead en curso (watchdog): cualquier uso posterior
+        # del driver desde el worker zombie falla rápido en vez de seguir
+        # tocando la ficha compartida.
+        self.aborted = False
+
+    @property
+    def driver(self):
+        if self.aborted:
+            raise TimeoutError("sesión selenium del laboratorio abortada por el watchdog")
+        return self._driver
+
+    def abort(self) -> None:
+        """Marca el navegador como muerto para el worker zombie."""
+        self.aborted = True
 
     def open_record(self, lead_id: str) -> None:
         timeout = int(self.config.get("timeouts", {}).get("page_load_seconds", 30))

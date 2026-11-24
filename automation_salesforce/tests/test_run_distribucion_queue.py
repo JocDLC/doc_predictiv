@@ -1,5 +1,7 @@
+import io
 import json
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -402,6 +404,68 @@ class ConsumirAperturaTests(unittest.TestCase):
 
         _consumir_apertura(self.config, "00Q1", "error", "real", "run_1")
         self.assertEqual(sorted(self._disponibles()), ["00Q1", "00Q2"])
+
+
+class MainCycleMetricsTests(unittest.TestCase):
+    """La corrida escribe métricas de ciclo y reporta el tiempo total."""
+
+    def _run_main(self, root: Path):
+        queue_directory = root / "queues"
+        queue_directory.mkdir()
+        queue_path = queue_directory / "cola_distribucion_activa.json"
+        results_path = queue_directory / "cola_distribucion_activa.resultado.json"
+        config = {
+            **CONFIG,
+            "browser": "edge",
+            "log_directory": str(root / "logs"),
+            "screenshot_directory": str(root / "capturas"),
+            "profile_directory": str(root / "perfil"),
+            "queue_directory": "queues",
+        }
+        queue_payload = {
+            "leads": [LEAD],
+            "modo": "real",
+            "run_id": "test-run",
+        }
+        entry = {
+            "lead_id": LEAD["lead_id"],
+            "persona": LEAD["persona"],
+            "status": "ya_asignado",
+            "run_id": "test-run",
+            "elapsed_seconds": 1.0,
+        }
+        output = io.StringIO()
+        with (
+            patch.object(run_distribucion_queue, "ROOT", root),
+            patch.multiple(
+                run_distribucion_queue,
+                load_config=Mock(return_value=config),
+                queue_directory_from_config=Mock(return_value=queue_directory),
+                load_distribucion_queue=Mock(return_value=queue_payload),
+                detect_browser=Mock(return_value=("edge", root / "edge.exe")),
+                create_driver=Mock(return_value=FakeDriver()),
+                release_driver=Mock(),
+                is_authenticated=Mock(return_value=True),
+                distribute_one_lead=Mock(return_value=entry),
+                create_logger=Mock(),
+                _ingreso_owners=Mock(return_value=INGRESO),
+            ),
+            redirect_stdout(output),
+        ):
+            exit_code = run_distribucion_queue.main(["--auto", "--results", str(results_path), str(queue_path)])
+        return exit_code, output.getvalue(), results_path
+
+    def test_writes_cycle_metrics_and_reports_total(self):
+        with TemporaryDirectory() as temporary:
+            exit_code, output, results_path = self._run_main(Path(temporary))
+            metrics_path = results_path.with_name("cola_distribucion_activa.metricas.json")
+            metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(exit_code, 0)
+        self.assertIn("cycle_elapsed_seconds", metrics)
+        self.assertGreaterEqual(metrics["cycle_elapsed_seconds"], 0)
+        self.assertEqual(metrics["status_counts"], {"ya_asignado": 1})
+        self.assertIn("Tiempo total:", output)
 
 
 if __name__ == "__main__":

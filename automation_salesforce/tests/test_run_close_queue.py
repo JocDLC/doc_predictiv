@@ -1,10 +1,12 @@
 import inspect
+import io
 import itertools
 import json
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import run_close_queue
 from run_close_queue import close_one_lead, persist_and_verify
@@ -688,6 +690,62 @@ class WaitClosureStateTests(unittest.TestCase):
             state = run_close_queue.wait_closure_state(driver, run_close_queue.COMMENT_FIELD_LABELS, 5)
         self.assertEqual(state, OPEN_STATE)
         self.assertEqual(field.call_count, 2)
+
+
+class CloseSummaryTests(unittest.TestCase):
+    """El resumen de consola reporta el tiempo total del ciclo."""
+
+    def test_main_prints_total_elapsed_time(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            queue_directory = root / "queues"
+            queue_directory.mkdir()
+            queue_path = queue_directory / "cola_cierre_activa.json"
+            results_path = queue_directory / "cola_cierre_activa.resultado.json"
+            config = {
+                **CONFIG,
+                "log_directory": str(root / "logs"),
+                "screenshot_directory": str(root / "capturas"),
+                "profile_directory": str(root / "perfil"),
+                "queue_directory": "queues",
+                "browser": "edge",
+            }
+            queue_payload = {"leads": [LEAD], "run_id": "test-run", "country": "argentina"}
+            entry = {
+                "lead_id": LEAD["lead_id"],
+                "status": "cerrado",
+                "run_id": "test-run",
+                "elapsed_seconds": 1.0,
+            }
+
+            class FakeDriver:
+                def get(self, _url):
+                    pass
+
+            output = io.StringIO()
+            with (
+                patch.object(run_close_queue, "ROOT", root),
+                patch.multiple(
+                    run_close_queue,
+                    load_config=Mock(return_value=config),
+                    queue_directory_from_config=Mock(return_value=queue_directory),
+                    load_close_queue_file=Mock(return_value=queue_payload),
+                    detect_browser=Mock(return_value=("edge", root / "edge.exe")),
+                    create_driver=Mock(return_value=FakeDriver()),
+                    release_driver=Mock(),
+                    is_authenticated=Mock(return_value=True),
+                    close_one_lead=Mock(return_value=entry),
+                    create_logger=Mock(),
+                ),
+                redirect_stdout(output),
+            ):
+                exit_code = run_close_queue.main(["--auto", "--results", str(results_path), str(queue_path)])
+            metrics_path = results_path.with_name("cola_cierre_activa.metricas.json")
+            metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(exit_code, 0)
+        self.assertIn("Tiempo total:", output.getvalue())
+        self.assertIn("cycle_elapsed_seconds", metrics)
 
 
 if __name__ == "__main__":

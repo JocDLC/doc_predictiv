@@ -52,7 +52,12 @@ from lead_monitor import (
 from comment_reader import FIELD_STRUCTURE_SCRIPT, field_result_in_any_frame
 from local_audit import capture_failure, create_logger, mask_lead_id
 from monitor_store import BANDEJA_CODES, STATE_FILE_NAME, default_unassigned_owner, load_state
-from productivity_metrics import round_elapsed_seconds
+from productivity_metrics import (
+    metrics_path_for,
+    round_elapsed_seconds,
+    summarize_cycle_results,
+    write_metrics,
+)
 from run_document_queue import new_run_id, output_override, parse_queue_args, queue_directory_from_config
 from salesforce_session import ROOT, is_authenticated, load_config, local_path
 
@@ -360,6 +365,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     results_path = results_path or Path(queue_path).expanduser().resolve().with_suffix(".resultado.json")
+    # Junto al resultado: mismo patrón que las métricas de documentar/cierre.
+    metrics_path = metrics_path_for(results_path)
     run_id = options.get("run_id") or queue_file["run_id"] or new_run_id()
     ingreso_owners = _ingreso_owners(config)
     stats: dict[str, int] = {}
@@ -374,6 +381,10 @@ def main(argv: list[str] | None = None) -> int:
         config.get("debugger_address", "127.0.0.1:9222"),
     )
 
+    cycle_started = time.monotonic()
+    batch_results: list[dict] = []
+    process_lead = simulate_one_lead if modo == "prueba" else distribute_one_lead
+    etiqueta = "Simulación" if modo == "prueba" else "Distribución"
     try:
         # Runner desatendido: sin sesión aborta con mensaje claro.
         driver.get(config["salesforce_url"])
@@ -383,8 +394,6 @@ def main(argv: list[str] | None = None) -> int:
                 "Iniciá sesión (con 2FA) en la pestaña de Salesforce y volvé a intentar."
             )
             return 1
-        process_lead = simulate_one_lead if modo == "prueba" else distribute_one_lead
-        etiqueta = "Simulación" if modo == "prueba" else "Distribución"
         for index, lead in enumerate(leads, start=1):
             print(f"\n=== {etiqueta} {index}/{len(leads)} ===")
             started_at = time.monotonic()
@@ -419,14 +428,26 @@ def main(argv: list[str] | None = None) -> int:
                 record_result(results_path, entry)
             _consumir_apertura(config, lead["lead_id"], entry["status"], modo, run_id)
             stats[entry["status"]] = stats.get(entry["status"], 0) + 1
+            batch_results.append(entry)
             print(f"Resultado: {entry['status']}")
     finally:
         release_driver(driver)
+        # Persiste lo acumulado aunque la corrida se corte a mitad: el tiempo
+        # total del ciclo queda disponible para la UI y la consola.
+        if batch_results:
+            write_metrics(
+                metrics_path,
+                summarize_cycle_results(batch_results, time.monotonic() - cycle_started),
+            )
 
+    cycle_elapsed = round_elapsed_seconds(time.monotonic() - cycle_started)
     print(f"\nResumen de {etiqueta.lower()}:")
     for status, count in sorted(stats.items()):
         print(f"  {status}: {count}")
+    print(f"Tiempo total: {cycle_elapsed}s")
     print(f"Resultados: {results_path}")
+    if batch_results:
+        print(f"Métricas: {metrics_path}")
     return 0
 
 

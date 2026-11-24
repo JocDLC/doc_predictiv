@@ -2258,6 +2258,21 @@ class RunCycleTests(unittest.TestCase):
         self.assertEqual(calls, ["AR", "CO"])
         self.assertEqual(events[0]["type"], "bandeja_error")
 
+    def test_bandeja_error_carries_scan_context(self):
+        """El evento reporta intentos y la excepción real del scan agotado."""
+        from selenium.common.exceptions import StaleElementReferenceException
+
+        from report_reader import ReportScanError
+
+        state = default_state()
+        state["bandejas"] = validate_bandejas([bandeja("AR")])
+        error = ReportScanError(StaleElementReferenceException("dead"), 3)
+        with patch("lead_monitor.run_bandeja_cycle", side_effect=error):
+            events = run_cycle(object(), CONFIG, state, 5)
+        self.assertEqual(events[0]["type"], "bandeja_error")
+        self.assertEqual(events[0]["attempts"], 3)
+        self.assertEqual(events[0]["detalle"], "StaleElementReferenceException")
+
     def test_session_lost_stops_remaining_bandejas(self):
         state = default_state()
         state["bandejas"] = validate_bandejas([bandeja("AR"), bandeja("CO")])

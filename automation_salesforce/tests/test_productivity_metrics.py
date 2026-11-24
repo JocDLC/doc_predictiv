@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from productivity_metrics import (
     metrics_path_for,
     round_elapsed_seconds,
+    summarize_cycle_results,
     summarize_results,
     write_metrics,
 )
@@ -136,6 +137,47 @@ class ProductivityMetricsTests(unittest.TestCase):
 
         self.assertEqual(metrics_path.name, "cola.metricas.json")
         self.assertNotIn("00Q", content)
+
+
+class CycleMetricsTests(unittest.TestCase):
+    """Resumen genérico por estado para colas sin taxonomía propia."""
+
+    def test_counts_real_statuses_and_cycle_elapsed(self):
+        results = [
+            {"status": "reasignado", "elapsed_seconds": 10.0},
+            {"status": "ya_asignado", "elapsed_seconds": 5.0},
+            {"status": "ya_asignado", "elapsed_seconds": 7.0},
+            {"status": "error"},
+        ]
+
+        summary = summarize_cycle_results(results, cycle_elapsed_seconds=62.4)
+
+        self.assertEqual(summary["sample_size"], 4)
+        self.assertEqual(
+            summary["status_counts"],
+            {"reasignado": 1, "ya_asignado": 2, "error": 1},
+        )
+        self.assertEqual(summary["cycle_elapsed_seconds"], 62.4)
+        self.assertEqual(
+            summary["elapsed_seconds"],
+            {"mean": 7.3, "median": 7.0, "min": 5.0, "max": 10.0},
+        )
+
+    def test_empty_results_still_report_cycle_elapsed(self):
+        summary = summarize_cycle_results([], cycle_elapsed_seconds=3.2)
+
+        self.assertEqual(summary["sample_size"], 0)
+        self.assertEqual(summary["status_counts"], {})
+        self.assertEqual(summary["cycle_elapsed_seconds"], 3.2)
+        self.assertIsNone(summary["elapsed_seconds"])
+
+    def test_no_identifiers_in_summary(self):
+        summary = summarize_cycle_results(
+            [{"lead_id": "00Q000000000001AAA", "status": "reasignado", "elapsed_seconds": 1.0}],
+            cycle_elapsed_seconds=1.0,
+        )
+
+        self.assertNotIn("00Q", json.dumps(summary))
 
 
 if __name__ == "__main__":

@@ -20,6 +20,8 @@
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
   .app-footer { margin-top: auto; background: linear-gradient(90deg, #1d4ed8, #6d28d9); color: #fff; text-align: center; font-size: 12.5px; padding: 10px 16px; box-shadow: var(--shadow-sm); }
   .app-footer a { color: #fff; text-decoration: none; }
+  .app-footer-app { font-size: 13px; }
+  .app-footer-credit { font-size: 12px; opacity: .9; margin-top: 3px; }
   .app-footer a:is(:hover, :focus-visible) { text-decoration: underline; }
   header { background: linear-gradient(90deg, #1d4ed8, #6d28d9); color: #fff; padding: 14px 28px; box-shadow: var(--shadow-sm); display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .brand-mark { width: 22px; height: 30px; flex: 0 0 auto; fill: #fff; }
@@ -34,6 +36,7 @@
   .home > p { margin: 0 auto 32px; max-width: 620px; color: var(--muted); line-height: 1.5; }
   .module-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; text-align: left; }
   .module-card { --mod: var(--accent); border: 1px solid var(--border); border-radius: var(--radius); padding: 26px; background: var(--card); cursor: pointer; text-align: left; transition: background-color .15s, border-color .15s; color: var(--text); position: relative; box-shadow: var(--shadow-sm); }
+  .module-card--red { --mod: #b91c1c; }
   .module-card:is(:hover, :focus-visible) { background: var(--home-hover); border-color: var(--home-hover); }
   .module-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .module-num { position: absolute; top: 18px; right: 18px; width: 28px; height: 28px; border-radius: 8px; background: var(--surface-soft); color: var(--muted); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
@@ -374,8 +377,26 @@
   .dash-tag-sim { background: #fef08a; color: #854d0e; }
   .dash-tag-lab { background: #fed7aa; color: #9a3412; }
   .dash-more { margin: 10px 0; }
-  @media (max-width: 1050px) { .dash-charts { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 720px) { .dash-charts { grid-template-columns: 1fr; } .dash-bar-name { width: 74px; } }
+  .dash-var { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 0 6px; border-radius: 999px; margin-left: 4px; vertical-align: middle; }
+  .dash-var-up { background: #d1fae5; color: #065f46; }
+  .dash-var-down { background: #fee2e2; color: #991b1b; }
+  .dash-var-flat { background: #f1f5f9; color: var(--muted); }
+  .dash-bar-row.is-lab .dash-bar-fill { opacity: .55; }
+  /* Pestaña Monitor: observabilidad */
+  .mon-kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 4px 0 14px; }
+  .heat-grid { display: grid; grid-template-columns: 40px repeat(24, 1fr); gap: 2px; align-items: center; }
+  .heat-head { font-size: 8.5px; color: var(--muted); text-align: center; }
+  .heat-dia { text-align: right; padding-right: 5px; font-size: 10px; font-weight: 600; }
+  .heat-cell { display: block; height: 14px; border-radius: 3px; }
+  .heat-legend { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--muted); margin-top: 8px; }
+  .heat-scale { width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(37,99,235,.15), rgba(37,99,235,1)); }
+  .dash-donut-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .tl-strip { display: flex; align-items: flex-end; gap: 4px; height: 110px; }
+  .tl-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; min-width: 16px; flex: 1; }
+  .tl-bar { width: 100%; border-radius: 4px 4px 0 0; min-height: 3px; }
+  .tl-lbl { font-size: 8.5px; color: var(--muted); }
+  @media (max-width: 1050px) { .dash-charts { grid-template-columns: 1fr 1fr; } .mon-kpis { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 720px) { .dash-charts { grid-template-columns: 1fr; } .dash-bar-name { width: 74px; } .mon-kpis { grid-template-columns: repeat(2, 1fr); } }
   /* Resumen para Dirección: en pantalla queda oculto; al imprimir es lo
      único visible — sin leads, sin créditos, sin la app detrás. */
   #dashResumenPrint { display: none; }
@@ -389,6 +410,10 @@
     #dashResumenPrint th { background: #eee; }
     #dashResumenPrint .meta { color: #444; font-size: 12px; }
     #dashResumenPrint .nota { font-size: 11.5px; color: #333; margin-top: 14px; }
+    #dashResumenPrint .hero-print { display: flex; gap: 18px; margin: 14px 0; }
+    #dashResumenPrint .hero-print > div { flex: 1; border: 1px solid #bbb; border-radius: 8px; padding: 10px 12px; }
+    #dashResumenPrint .hero-print strong { display: block; font-size: 20px; }
+    #dashResumenPrint .hero-print span { font-size: 11px; color: #444; }
   }
   @media (max-width: 1100px) { .monitor-table { font-size: 10.5px; } .monitor-table th, .monitor-table td { padding: 1px 4px; } .monitor-table td .cell { max-width: 120px; } }
   #connLost { position: fixed; top: 0; left: 0; right: 0; background: #fdecea; color: #c62828;
@@ -403,7 +428,6 @@
     letter-spacing: .4px; margin-bottom: 4px; }
   #taskQueue ul { margin: 0; padding-left: 16px; }
   #taskQueue li { margin: 2px 0; }
-  footer.note { text-align:center; font-size: 11px; color: var(--muted); margin-top: 30px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
 </head>
@@ -440,15 +464,22 @@
         <p>Organizá los resultados de Wolkvox y generá el texto para documentar cada lead.</p>
         <span class="module-action">Documentar resultados &rarr;</span>
       </button>
-      <button class="module-card module-card--green" id="openMonitor">
+      <button class="module-card module-card--red" id="openCierres">
         <span class="module-num">3</span>
+        <svg class="module-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3zm-1.2 14.5-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4-6 6z"/></svg>
+        <h3>Cierres masivos</h3>
+        <p>Carg&aacute; una base de leads, verific&aacute; cu&aacute;ntos intentos tienen en Salesforce y cerralos por motivo.</p>
+        <span class="module-action">Cerrar leads &rarr;</span>
+      </button>
+      <button class="module-card module-card--green" id="openMonitor">
+        <span class="module-num">4</span>
         <svg class="module-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
         <h3>Monitor de Bandeja</h3>
         <p>Revisa las bandejas de Salesforce cada minuto y asigna a tu usuario los leads nuevos con Pick Up.</p>
         <span class="module-action">Abrir monitor &rarr;</span>
       </button>
       <button class="module-card module-card--violet" id="openDistribuir">
-        <span class="module-num">4</span>
+        <span class="module-num">5</span>
         <svg class="module-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 3-1.34 3-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
         <h3>Distribuir leads</h3>
         <p>Repartí los leads que entraron en horario no hábil entre las personas que trabajan hoy.</p>
@@ -481,8 +512,8 @@
     <div id="dashContent" class="hidden">
       <div class="dash-kpis" id="dashKpis"></div>
       <div class="dash-charts">
-        <div class="dash-card"><h3 id="dashBarsTitle">Volumen por sección</h3><div id="dashBars"></div><div class="hint" style="margin-top:6px">Tocá una barra para abrir el informe de esa sección.</div></div>
-        <div class="dash-card"><h3 id="dashDonutTitle">Tasa de confirmación</h3><div id="dashDonut"></div><div class="dash-donut-legend"><span><span class="dash-donut-dot" style="background:#059669"></span>Confirmados</span><span><span class="dash-donut-dot" style="background:#e2e8f0"></span>Resto</span></div></div>
+        <div class="dash-card"><h3 id="dashBarsTitle">Beneficio por tarea (tiempo delegado)</h3><div id="dashBars"></div><div class="hint" style="margin-top:6px">Tocá una barra para abrir el informe de esa tarea.</div></div>
+        <div class="dash-card"><h3 id="dashDonutTitle">Éxito real</h3><div id="dashDonut"></div><div class="dash-donut-legend"><span><span class="dash-donut-dot" style="background:#059669"></span>Gestionados</span><span><span class="dash-donut-dot" style="background:#e2e8f0"></span>Resto (con trabajo)</span></div></div>
         <div class="dash-card"><h3 id="dashTrendTitle">Volumen por día</h3><div id="dashTrend"></div><div class="dash-trend-legend"><span id="dashTrendFrom"></span><span id="dashTrendTo"></span></div></div>
       </div>
       <div class="dash-tabs" id="dashTabs"></div>
@@ -652,6 +683,52 @@
       <div id="queueList"></div>
       <div class="actions" style="margin-top:16px">
         <button class="btn" id="backFromQueue">Volver a la lista</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="viewCierres" class="hidden">
+    <div class="queue-panel">
+      <h2>Cierres masivos</h2>
+      <p class="hint">Carg&aacute; la base de leads (export de Salesforce o el archivo del predictivo), verific&aacute; cu&aacute;ntos intentos tiene cada uno en Salesforce y eleg&iacute; el motivo de cierre. La verificaci&oacute;n es de <strong>solo lectura</strong>: no modifica ning&uacute;n registro.</p>
+      <div class="prepare-dropzone" id="cierresDropzone"><strong>Arrastr&aacute; aqu&iacute; la base de leads</strong><span>o hac&eacute; clic para seleccionarla (.csv, .txt o .xlsx). Se procesa solo en esta m&aacute;quina.</span><input type="file" id="cierresFileInput" accept=".csv,.txt,.xlsx" class="hidden"></div>
+      <div id="cierresApp" class="hidden">
+        <div class="country-bar">
+          <span class="country-flag flag-desconocido" id="cierresFlag" title="País de la base detectado por la columna de teléfono"></span>
+          <label class="check" for="cierresCountryMode" title="Campos de Salesforce donde el bot lee los intentos y escribe el motivo de cierre">País/campos:</label>
+          <select id="cierresCountryMode" class="sel-scope">
+            <option value="argentina">Argentina</option>
+            <option value="colombia_mexico">Colombia/México</option>
+          </select>
+          <span class="country-dest" id="cierresDest"></span>
+          <button class="btn small hidden" id="cierresFix"></button>
+          <span class="country-warn hidden" id="cierresWarn"></span>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="cierresVerify" title="Abre cada lead en Salesforce y lee el campo de intentos del país (solo lectura). Tarda unos segundos por lead.">Verificar intentos</button>
+          <button class="btn" id="cierresOtherFile">Cargar otra base</button>
+          <span class="stats" id="cierresSyncState"></span>
+        </div>
+        <div class="monitor-banner monitor-info hidden" id="cierresMonitorAlert">
+          &#9888; El <strong>Monitor de Bandeja</strong> est&aacute; revisando las bandejas ahora. Usa su propia ventana del navegador: los bots pueden correr en paralelo sin esperar.
+        </div>
+        <div class="actions closure-bar">
+          <span class="closure-title">Cierre de Leads:</span>
+          <select id="cierresScope" class="sel-scope" title="Marcar o desmarcar 'Incluir en cierre' en los leads de esta base">
+            <option value="">Incluir en cierre…</option>
+            <option value="all">Todos</option>
+            <option value="none">Ninguno</option>
+          </select>
+          <select id="cierresReasonBulk" class="sel-scope" title="Asigna el mismo motivo a todos los leads incluidos en el cierre">
+            <option value="">Motivo a seleccionados…</option>
+            <option value="ilocalizable">Ilocalizable</option>
+            <option value="deja_de_interactuar">Deja de interactuar</option>
+          </select>
+          <button class="btn primary" id="cierresRunClose" title="Cierra en Salesforce los leads con 'Incluir en cierre' marcado y motivo elegido. Modifica el registro: requiere confirmación.">Ejecutar cierre</button>
+        </div>
+        <p class="hint"><strong>Cierre:</strong> marc&aacute; <em>Incluir en cierre</em> en cada lead y eleg&iacute; el motivo (<em>Ilocalizable</em> si nunca hubo contacto, <em>Deja de interactuar</em> si hubo contacto pero no se pudo continuar). El auxiliar decide cu&aacute;ndo cerrar: no hay un m&iacute;nimo de intentos. <strong>Ejecutar cierre</strong> pide confirmaci&oacute;n y luego el bot guarda el motivo en el campo del pa&iacute;s, los campos de cualificaci&oacute;n y ejecuta <em>Convert Lead &rarr; Yes</em> en cada lead seleccionado.</p>
+        <p class="hint"><strong>Requisito:</strong> ten&eacute;s que estar <strong>logueado en Salesforce</strong> en la otra pesta&ntilde;a de este navegador (con 2FA completado) antes de verificar o ejecutar el cierre.</p>
+        <div id="cierresList"></div>
       </div>
     </div>
   </section>
@@ -915,7 +992,6 @@
     </div>
   </section>
 
-  <footer class="note">Automatizaci&oacute;n Gesti&oacute;n de Leads <span id="appVersion"></span>&mdash; procesamiento 100% local (los archivos nunca se suben a ning&uacute;n servidor)</footer>
 </div>
 
 <!-- Resumen para Dirección: solo existe para impresión — cifras agregadas,
@@ -955,6 +1031,10 @@
   </div>
 </div>
 
+<footer class="app-footer">
+  <div class="app-footer-app"><strong>Automatizaci&oacute;n Gesti&oacute;n de Leads <span id="appVersion"></span></strong> &mdash; procesamiento 100% local (los archivos nunca se suben a ning&uacute;n servidor)</div>
+  <div class="app-footer-credit">Dise&ntilde;o y desarrollo: <strong>Jos&eacute; Manuel de la Colina</strong> &middot; <a href="mailto:jose.de-la-colina@renault.com">jose.de-la-colina@renault.com</a></div>
+</footer>
 <script>
 "use strict";
 
@@ -1891,6 +1971,8 @@ async function readBotFile(dirName, fileName) {
       "ui_output/cola_activa.snapshots.json": "/api/snapshots",
       "queues/cola_cierre_activa.resultado.json": "/api/close-results",
       "queues/cola_cierre_activa.metricas.json": "/api/close-metrics",
+      "queues/cola_lectura_activa.resultado.json": "/api/lectura-results",
+      "queues/cola_lectura_activa.metricas.json": "/api/lectura-metrics",
       "queues/cola_distribucion_activa.metricas.json": "/api/distribucion-metrics",
       "queues/cola_laboratorio_activa.metricas.json": "/api/laboratorio-metrics",
     }[`${dirName}/${fileName}`];
@@ -1950,10 +2032,12 @@ function formatElapsedTotal(seconds) {
 // Secciones del historial: las tres primeras son producción (suman a las
 // tarjetas ejecutivas); laboratorio se informa aparte y nunca se mezcla.
 const DASH_COLAS = [
-  { code: "documentar", label: "Documentar", color: "#2563eb", success: new Set(["guardado"]), prod: true },
-  { code: "cierre", label: "Cierre", color: "#059669", success: new Set(["cerrado_verificado"]), prod: true },
-  { code: "distribucion", label: "Distribución", color: "#7c3aed", success: new Set(["reasignado"]), prod: true },
-  { code: "laboratorio", label: "Laboratorio", color: "#d97706", success: new Set(["documentado_enviado"]), prod: false },
+  { code: "documentar", label: "Documentar", color: "#2563eb", success: new Set(["guardado"]), noop: new Set(["omitido", "omitido_duplicado", "parcial"]), prod: true },
+  { code: "cierre", label: "Cierre", color: "#059669", success: new Set(["cerrado_verificado"]), noop: new Set(["ya_cerrado"]), prod: true },
+  { code: "distribucion", label: "Distribución", color: "#7c3aed", success: new Set(["reasignado"]), noop: new Set(["ya_asignado"]), prod: true },
+  { code: "apertura", label: "Apertura", color: "#0d9488", success: new Set(["tomado_confirmado", "consumido"]), noop: new Set(), prod: true },
+  { code: "monitor", label: "Monitor", color: "#db2777", success: new Set(["tomado"]), noop: new Set(["detectado", "tomado_por_otro", "sin_cobertura"]), prod: true },
+  { code: "laboratorio", label: "Laboratorio", color: "#d97706", success: new Set(["documentado_enviado"]), noop: new Set(["no_elegible"]), prod: false },
 ];
 const DASH_COLA = Object.fromEntries(DASH_COLAS.map(c => [c.code, c]));
 const DASH_STATUS_LABELS = {
@@ -1965,6 +2049,10 @@ const DASH_STATUS_LABELS = {
   error_documentacion: "error de documentación", no_elegible: "no elegible", omitido_duplicado: "omitido (duplicado)",
   apto: "apto", bloqueado: "bloqueado", auditada: "auditada", audit_discrepancia: "auditoría: discrepancia",
   audit_sin_reserva: "auditoría: sin reserva", detectado: "detectado", tomado: "tomado",
+  ya_asignado: "ya estaba asignado", tomado_por_otro: "tomado por otro", no_verificado: "sin verificar",
+  sin_cobertura: "sin cobertura",
+  tomado_confirmado: "tomado", consumido: "distribuido", revisar: "a revisar",
+  en_curso: "en curso", fuera_de_rango: "fuera de rango",
 };
 function dashStatusLabel(cola, status) {
   if (cola === "distribucion") return distStatusLabel(status);
@@ -1976,7 +2064,9 @@ function dashEsPrueba(e) {
   return String(e.status || "").startsWith("prueba") || (e.extra && e.extra.modo === "prueba");
 }
 
-let dashEntries = [];
+let dashEntries = [];          // historial de colas + apertura normalizada
+let dashMonitor = null;        // agregados /api/monitor/historial del período
+let dashMonitorPrev = null;    // mismo rango inmediatamente anterior
 let dashReq = 0;            // epoch: solo la última petición escribe el DOM
 let dashPeriod = "30d";     // 7d | 30d | all | custom
 let dashSection = "resumen";
@@ -2002,12 +2092,28 @@ function dashRange() {
   return { desde, hasta };
 }
 
-function dashFiltered() {
+// Mismo largo inmediatamente anterior: sirve para las variaciones.
+// Con período "all" no hay comparación posible.
+function dashPrevRange() {
   const { desde, hasta } = dashRange();
+  if (!desde || !hasta) return null;
+  const d = new Date(desde + "T00:00:00"), h = new Date(hasta + "T00:00:00");
+  const dias = Math.round((h - d) / 86400000) + 1;
+  const prevHasta = new Date(d.getTime() - 86400000);
+  const prevDesde = new Date(prevHasta.getTime() - (dias - 1) * 86400000);
+  return { desde: dashIsoLocal(prevDesde), hasta: dashIsoLocal(prevHasta) };
+}
+
+function dashEntriesIn(desde, hasta) {
   return dashEntries.filter(e => {
     const d = (e.at || "").slice(0, 10);
-    return (!desde || d >= desde) && (!hasta || d <= hasta);
+    return d && (!desde || d >= desde) && (!hasta || d <= hasta);
   });
+}
+
+function dashFiltered() {
+  const { desde, hasta } = dashRange();
+  return dashEntriesIn(desde, hasta);
 }
 
 // Entradas del detalle: período + sección activa + filtro de estado.
@@ -2018,14 +2124,44 @@ function dashDetailEntries() {
     (!status || e.status === status));
 }
 
+// Lotes de apertura → entradas del mismo shape que /api/historial para
+// pasar por el mismo pipeline (fecha = actualizado del lead del lote).
+function dashAperturaEntries(lotes) {
+  const out = [];
+  for (const lote of lotes || []) {
+    for (const lead of lote.leads || []) {
+      out.push({
+        cola: "apertura",
+        run_id: lote.lote_id,
+        at: String(lead.actualizado || lote.creado || ""),
+        lead_id: lead.lead_id,
+        status: lead.estado || "?",
+        elapsed_seconds: null,
+        extra: { propietario: lead.propietario, consumido: lead.consumido, bandeja: lote.bandeja },
+      });
+    }
+  }
+  return out;
+}
+
 async function dashLoad() {
   const req = ++dashReq;
   const msg = $("dashMsg");
   msg.textContent = "Cargando historial…";
   try {
-    const body = await botApi("/api/historial");
+    const { desde, hasta } = dashRange();
+    const prev = dashPrevRange();
+    const q = (a, b) => (a ? `?desde=${a}&hasta=${b}` : "");
+    const [body, apertura, mon, monPrev] = await Promise.all([
+      botApi("/api/historial"),
+      botApi("/api/apertura/disponibles").catch(() => ({ lotes: [] })),
+      botApi(`/api/monitor/historial${q(desde, hasta || dashIsoLocal(new Date()))}`).catch(() => null),
+      prev ? botApi(`/api/monitor/historial${q(prev.desde, prev.hasta)}`).catch(() => null) : Promise.resolve(null),
+    ]);
     if (req !== dashReq) return; // el usuario cambió de período antes de que llegara
-    dashEntries = body.entries || [];
+    dashEntries = (body.entries || []).concat(dashAperturaEntries(apertura.lotes));
+    dashMonitor = mon;
+    dashMonitorPrev = monPrev;
     dashRenderAll();
   } catch (error) {
     if (req !== dashReq) return;
@@ -2035,10 +2171,12 @@ async function dashLoad() {
 }
 
 // Estadísticas por cola sobre las entradas del período (sin filtro de estado:
-// ese filtro es solo para el detalle y el CSV).
+// ese filtro es solo para el detalle y el CSV). noop = casos sin trabajo
+// (ya asignado, ya cerrado, omitidos): no son éxitos ni fracasos — quedan
+// fuera del denominador de la tasa de éxito real.
 function dashStats(entries) {
   const stats = {};
-  for (const c of DASH_COLAS) stats[c.code] = { n: 0, ok: 0, sim: 0, times: [] };
+  for (const c of DASH_COLAS) stats[c.code] = { n: 0, ok: 0, noop: 0, err: 0, sim: 0, times: [] };
   for (const e of entries) {
     const cola = DASH_COLA[e.cola];
     if (!cola) continue;
@@ -2046,11 +2184,41 @@ function dashStats(entries) {
     if (dashEsPrueba(e)) { s.sim += 1; continue; }
     s.n += 1;
     if (cola.success.has(e.status)) s.ok += 1;
+    else if (cola.noop.has(e.status)) s.noop += 1;
+    else if (e.status === "error" || String(e.status).includes("error")) s.err += 1;
     if (typeof e.elapsed_seconds === "number" && Number.isFinite(e.elapsed_seconds) && e.elapsed_seconds >= 0) {
       s.times.push(e.elapsed_seconds);
     }
   }
+  // El monitor no viaja por /api/historial: sus conteos vienen del agregado.
+  if (dashMonitor) {
+    const m = stats.monitor;
+    const porEstado = (dashMonitor.leads && dashMonitor.leads.por_estado) || {};
+    for (const [status, n] of Object.entries(porEstado)) {
+      m.n += n;
+      if (DASH_COLA.monitor.success.has(status)) m.ok += n;
+      else if (DASH_COLA.monitor.noop.has(status)) m.noop += n;
+      else if (status === "error") m.err += n;
+    }
+  }
   return stats;
+}
+
+// Stats del período anterior: mismas entradas filtradas por el rango previo,
+// con el agregado del monitor anterior para la cola monitor.
+function dashStatsPrev(prevRange) {
+  const keep = dashMonitor;
+  dashMonitor = dashMonitorPrev;
+  const out = dashStats(dashEntriesIn(prevRange.desde, prevRange.hasta));
+  dashMonitor = keep;
+  return out;
+}
+
+// Segundos delegados de una tarea = tiempo medido del bot; en el monitor
+// es el tiempo encendido en franja (vigilancia que no hace el auxiliar).
+function dashDelegated(stats, code) {
+  if (code === "monitor") return (dashMonitor && (dashMonitor.uptime_franja_seconds || dashMonitor.uptime_seconds)) || 0;
+  return stats[code].times.reduce((a, b) => a + b, 0);
 }
 
 function dashMedian(nums) {
@@ -2060,64 +2228,97 @@ function dashMedian(nums) {
   return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
 }
 
+function dashVarChip(cur, prev) {
+  if (prev == null) return '<span class="dash-var dash-var-flat" title="sin período anterior comparable">—</span>';
+  if (!prev) return cur ? '<span class="dash-var dash-var-up" title="vs período anterior">nuevo</span>' : '<span class="dash-var dash-var-flat">—</span>';
+  const pct = Math.round(((cur - prev) / prev) * 100);
+  const cls = pct > 0 ? "dash-var-up" : pct < 0 ? "dash-var-down" : "dash-var-flat";
+  const arrow = pct > 0 ? "▲" : pct < 0 ? "▼" : "=";
+  return `<span class="dash-var ${cls}" title="vs período anterior (${escapeHTML(String(prev))})">${arrow} ${Math.abs(pct)}%</span>`;
+}
+
 function dashRenderAll() {
   const entries = dashFiltered();
   const stats = dashStats(entries);
+  const prevRange = dashPrevRange();
+  const prevStats = prevRange ? dashStatsPrev(prevRange) : null;
   const prod = DASH_COLAS.filter(c => c.prod);
-  const tot = { n: 0, ok: 0, sim: 0, times: [] };
+  const tot = { n: 0, ok: 0, noop: 0, err: 0, sim: 0, times: [] };
+  const totPrev = { n: 0, ok: 0, noop: 0 };
   for (const c of prod) {
-    tot.n += stats[c.code].n; tot.ok += stats[c.code].ok; tot.sim += stats[c.code].sim;
+    tot.n += stats[c.code].n; tot.ok += stats[c.code].ok; tot.noop += stats[c.code].noop;
+    tot.err += stats[c.code].err; tot.sim += stats[c.code].sim;
     tot.times.push(...stats[c.code].times);
+    if (prevStats) { const p = prevStats[c.code]; totPrev.n += p.n; totPrev.ok += p.ok; totPrev.noop += p.noop; }
   }
   const labN = stats.laboratorio.n + stats.laboratorio.sim;
-  const tasa = tot.n ? Math.round((tot.ok / tot.n) * 100) : null;
-  const mediana = dashMedian(tot.times);
-  const tiempoTotal = tot.times.reduce((a, b) => a + b, 0);
+  const denom = tot.n - tot.noop;
+  const tasa = denom ? Math.round((tot.ok / denom) * 100) : null;
+  const denomPrev = totPrev.n - totPrev.noop;
+  const tasaPrev = prevStats && denomPrev ? Math.round((totPrev.ok / denomPrev) * 100) : null;
+  const delegS = prod.reduce((a, c) => a + stats[c.code].times.reduce((x, y) => x + y, 0), 0);
+  const delegPrevS = prevStats ? prod.filter(c => c.code !== "monitor").reduce((a, c) => a + prevStats[c.code].times.reduce((x, y) => x + y, 0), 0) : null;
+  const vigilS = (dashMonitor && (dashMonitor.uptime_franja_seconds || dashMonitor.uptime_seconds)) || 0;
+  const vigilPrevS = dashMonitorPrev ? (dashMonitorPrev.uptime_franja_seconds || dashMonitorPrev.uptime_seconds || 0) : null;
+  const hasData = entries.length > 0 || (dashMonitor && dashMonitor.eventos.cycle > 0);
   const { desde, hasta } = dashRange();
-  $("dashMsg").textContent = entries.length
+  $("dashMsg").textContent = hasData
     ? `${entries.length} registros en el período${desde ? ` (${desde} → ${hasta || "hoy"})` : ""} · Laboratorio informado aparte (${labN})`
     : "Sin resultados para esos filtros.";
-  $("dashContent").classList.toggle("hidden", !entries.length);
-  if (!entries.length) { $("dashRuns").innerHTML = ""; return; }
+  $("dashContent").classList.toggle("hidden", !hasData);
+  if (!hasData) { $("dashRuns").innerHTML = ""; return; }
 
+  const jornadas = delegS / (8 * 3600);
   const kpis = [
-    { label: "Registros procesados", value: String(tot.n), sub: "documentar + cierre + distribución",
-      accent: "#2563eb", soft: "#dbeafe", ico: "M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z" },
-    { label: "Confirmados", value: String(tot.ok), sub: tasa != null ? `${tasa}% de lo procesado` : "—",
+    { label: "Horas delegadas al bot", value: delegS ? formatElapsedTotal(delegS) : "Sin medición", sub: "tiempo que el bot trabajó por el equipo",
+      vari: prevStats ? dashVarChip(delegS, delegPrevS) : '<span class="dash-var dash-var-flat">—</span>',
+      accent: "#2563eb", soft: "#dbeafe", ico: "M12 2a10 10 0 100 20 10 10 0 000-20zm1 5h-2v6l5.2 3.1 1-1.7-4.2-2.4z" },
+    { label: "Vigilancia delegada", value: vigilS ? formatElapsedTotal(vigilS) : "Sin medición", sub: "monitor encendido dentro de franja",
+      vari: dashVarChip(vigilS, vigilPrevS),
+      accent: "#db2777", soft: "#fce7f3", ico: "M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zm0 12.5a5 5 0 110-10 5 5 0 010 10zm0-8a3 3 0 100 6 3 3 0 000-6z" },
+    { label: "Leads gestionados", value: String(tot.ok), sub: "confirmados de todas las tareas",
+      vari: prevStats ? dashVarChip(tot.ok, totPrev.ok) : '<span class="dash-var dash-var-flat">—</span>',
       accent: "#059669", soft: "#d1fae5", ico: "M12 2a10 10 0 100 20 10 10 0 000-20zm-1.7 14.4l-4-4 1.4-1.4 2.6 2.6 6.6-6.6 1.4 1.4z" },
-    { label: "Tiempo medido del bot", value: tot.times.length ? formatElapsedTotal(tiempoTotal) : "Sin medición", sub: `${tot.times.length}/${tot.n} con tiempo`,
-      accent: "#7c3aed", soft: "#ede9fe", ico: "M12 2a10 10 0 100 20 10 10 0 000-20zm1 5h-2v6l5.2 3.1 1-1.7-4.2-2.4z" },
-    { label: "Mediana por lead", value: mediana != null ? `${formatElapsedTotal(mediana)}` : "Sin medición", sub: "tiempo registrado por lead",
-      accent: "#0891b2", soft: "#cffafe", ico: "M15 1H9v2h6V1zm-3 4a8 8 0 100 16 8 8 0 000-16zm1 9h-2V9h2v5z" },
-    { label: "Ahorro humano", value: "Aún no estimado", sub: "requiere referencia manual validada",
-      accent: "#d97706", soft: "#fef3c7", ico: "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z" },
+    { label: "Éxito real", value: tasa != null ? `${tasa}%` : "—", sub: "sin contar casos sin trabajo",
+      vari: tasaPrev != null ? dashVarChip(tasa ?? 0, tasaPrev) : '<span class="dash-var dash-var-flat">—</span>',
+      accent: "#0891b2", soft: "#cffafe", ico: "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z" },
+    { label: "Equivalente auxiliar", value: jornadas >= 0.05 ? `${jornadas.toFixed(1)} jornadas` : "—", sub: "horas delegadas / jornada de 8h",
+      vari: '<span class="dash-var dash-var-flat">&nbsp;</span>',
+      accent: "#7c3aed", soft: "#ede9fe", ico: "M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-3.3 0-8 1.7-8 5v3h16v-3c0-3.3-4.7-5-8-5z" },
   ];
   $("dashKpis").innerHTML = kpis.map(k =>
     `<div class="dash-kpi" style="--kpi-accent:${k.accent};--kpi-soft:${k.soft}">` +
     `<div class="kpi-head"><span class="kpi-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${k.ico}"/></svg></span>` +
     `<span class="kpi-label">${escapeHTML(k.label)}</span></div>` +
-    `<div class="kpi-value">${escapeHTML(k.value)}</div><div class="kpi-sub">${escapeHTML(k.sub)}</div></div>`).join("");
+    `<div class="kpi-value">${escapeHTML(k.value)}</div><div class="kpi-sub">${escapeHTML(k.sub)} ${k.vari}</div></div>`).join("");
 
-  dashRenderBars(stats);
+  dashRenderRanking(stats, prevStats);
   dashRenderDonut(tot);
   dashRenderTrend(entries);
   dashRenderTabs();
   dashRenderRuns();
 }
 
-// Barras por sección: volumen procesado (laboratorio rayado, fuera de
-// producción). Clic o Enter abre la sección.
-function dashRenderBars(stats) {
-  const max = Math.max(1, ...DASH_COLAS.map(c => stats[c.code].n + stats[c.code].sim));
-  $("dashBars").innerHTML = DASH_COLAS.map(c => {
+// Ranking de tareas por horas delegadas: la primera fila es la que más
+// tiempo le devolvió al equipo. Laboratorio al final, informado aparte.
+function dashRenderRanking(stats, prevStats) {
+  const order = [...DASH_COLAS].sort((a, b) => {
+    if (a.prod !== b.prod) return a.prod ? -1 : 1;
+    return dashDelegated(stats, b.code) - dashDelegated(stats, a.code);
+  });
+  const max = Math.max(1, ...order.map(c => dashDelegated(stats, c.code)));
+  $("dashBars").innerHTML = order.map(c => {
     const s = stats[c.code];
     const n = s.n + s.sim;
-    const med = dashMedian(s.times);
-    const sub = `${s.ok} conf.${med != null ? ` · med ${formatElapsedTotal(med)}` : ""}`;
+    const deleg = dashDelegated(stats, c.code);
+    const denom = s.n - s.noop;
+    const tasa = denom ? Math.round((s.ok / denom) * 100) : null;
+    const delegTxt = deleg ? formatElapsedTotal(deleg) : (c.code === "monitor" ? "apagado" : "sin medición");
+    const sub = `${n} reg · ${tasa != null ? `${tasa}% éxito` : "—"}${s.noop ? ` · ${s.noop} sin trabajo` : ""}${s.err ? ` · ${s.err} err` : ""}${s.sim ? ` · ${s.sim} sim` : ""}`;
     return `<div class="dash-bar-row${c.prod ? "" : " is-lab"}" role="button" tabindex="0" data-cola="${c.code}" title="${escapeHTML(c.label)} — abrir informe">` +
       `<span class="dash-bar-name">${escapeHTML(c.label)}</span>` +
-      `<span class="dash-bar-track"><span class="dash-bar-fill" style="width:${(n / max) * 100}%;background:${c.color}"></span></span>` +
-      `<span class="dash-bar-val">${n} reg.<small>${escapeHTML(sub)}</small></span>`;
+      `<span class="dash-bar-track"><span class="dash-bar-fill" style="width:${(deleg / max) * 100}%;background:${c.color}"></span></span>` +
+      `<span class="dash-bar-val">${delegTxt}<small>${escapeHTML(sub)}</small></span></div>`;
   }).join("");
   $("dashBars").querySelectorAll(".dash-bar-row").forEach(row => {
     const go = () => dashSetSection(row.dataset.cola);
@@ -2126,11 +2327,11 @@ function dashRenderBars(stats) {
   });
 }
 
-// Donut de tasa de confirmación de producción (documentar + cierre +
-// distribución). SVG nativo: pista gris + arco verde con el % en el centro.
+// Donut de éxito real de producción (excluye casos sin trabajo).
 function dashRenderDonut(tot) {
   const box = $("dashDonut");
-  const tasa = tot.n ? Math.round((tot.ok / tot.n) * 100) : null;
+  const denom = tot.n - tot.noop;
+  const tasa = denom ? Math.round((tot.ok / denom) * 100) : null;
   if (tasa == null) {
     box.innerHTML = '<div class="dash-donut-wrap"><span class="hint">Sin registros de producción en el período.</span></div>';
     return;
@@ -2138,12 +2339,12 @@ function dashRenderDonut(tot) {
   const C = 2 * Math.PI * 56;
   const arc = (tasa / 100) * C;
   box.innerHTML =
-    `<div class="dash-donut-wrap"><svg viewBox="0 0 150 150" width="140" height="140" role="img" aria-label="Tasa de confirmación ${tasa}%">` +
+    `<div class="dash-donut-wrap"><svg viewBox="0 0 150 150" width="140" height="140" role="img" aria-label="Éxito real ${tasa}%">` +
     `<circle cx="75" cy="75" r="56" fill="none" stroke="#e2e8f0" stroke-width="16"/>` +
     `<circle cx="75" cy="75" r="56" fill="none" stroke="#059669" stroke-width="16" stroke-linecap="round" ` +
     `stroke-dasharray="${arc.toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 75 75)"/>` +
     `<text x="75" y="71" text-anchor="middle" font-size="30" font-weight="800" fill="var(--heading)">${tasa}%</text>` +
-    `<text x="75" y="92" text-anchor="middle" font-size="11" fill="var(--muted)">${tot.ok}/${tot.n} confirmados</text>` +
+    `<text x="75" y="92" text-anchor="middle" font-size="11" fill="var(--muted)">${tot.ok}/${denom} con trabajo</text>` +
     `</svg></div>`;
 }
 
@@ -2227,6 +2428,7 @@ function dashRunDuration(items) {
 
 function dashRenderRuns() {
   const box = $("dashRuns");
+  if (dashSection === "monitor") { dashRenderMonitor(); return; }
   const entries = dashDetailEntries();
   if (!entries.length) {
     box.innerHTML = '<p class="hint" style="padding:10px 4px">Sin resultados para esos filtros.</p>';
@@ -2284,30 +2486,135 @@ function dashRenderRuns() {
   if (more) more.addEventListener("click", () => { dashRunLimit += DASH_RUN_PAGE; dashRenderRuns(); });
 }
 
+// ---------- Pestaña Monitor: observabilidad del ciclo ----------
+const MON_DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+function dashRenderMonitor() {
+  const box = $("dashRuns");
+  const agg = dashMonitor;
+  if (!agg || !agg.eventos || !(agg.eventos.cycle + agg.eventos.power + agg.eventos.lead)) {
+    box.innerHTML = '<p class="hint" style="padding:10px 4px">Sin historial del monitor en el período. El registro empezó con esta versión: va a ir acumulando ciclos, tomas y errores.</p>';
+    return;
+  }
+  const ciclos = agg.ciclos || { ok: 0, error: 0 };
+  const totalCiclos = ciclos.ok + ciclos.error;
+  const disp = totalCiclos ? Math.round((ciclos.ok / totalCiclos) * 100) : null;
+  const vigilS = agg.uptime_franja_seconds || agg.uptime_seconds || 0;
+  const tomados = (agg.leads && agg.leads.tomados) || 0;
+  const latMed = agg.latencia_s && agg.latencia_s.mediana;
+  const horasFranja = vigilS / 3600;
+  const kpis = [
+    { label: "Encendido en franja", value: vigilS ? formatElapsedTotal(vigilS) : "—" },
+    { label: "Encendido total", value: agg.uptime_seconds ? formatElapsedTotal(agg.uptime_seconds) : "—" },
+    { label: "Disponibilidad", value: disp != null ? `${disp}%` : "—" },
+    { label: "Leads tomados", value: String(tomados) },
+    { label: "Leads por hora", value: horasFranja > 0 ? (tomados / horasFranja).toFixed(1) : "—" },
+    { label: "Reacción mediana", value: latMed != null ? formatElapsedTotal(latMed) : "—" },
+  ];
+  let html = '<div class="mon-kpis">' + kpis.map(k =>
+    `<div class="dash-kpi" style="--kpi-accent:#db2777;--kpi-soft:#fce7f3"><div class="kpi-label">${escapeHTML(k.label)}</div>` +
+    `<div class="kpi-value" style="font-size:22px">${escapeHTML(k.value)}</div></div>`).join("") + "</div>";
+
+  // Heatmap día-semana × hora de leads entrantes (hora de creación).
+  const heat = agg.heatmap || {};
+  const maxCell = Math.max(1, ...Object.values(heat).map(c => c.entrantes || 0));
+  html += '<div class="dash-card"><h3>Entrada de leads por día y hora (hora de creación del lead)</h3><div class="heat-grid">';
+  html += '<span class="heat-corner"></span>' + Array.from({ length: 24 }, (_, h) => `<span class="heat-head">${h}</span>`).join("");
+  for (let d = 0; d < 7; d++) {
+    html += `<span class="heat-head heat-dia">${MON_DIAS[d]}</span>`;
+    for (let h = 0; h < 24; h++) {
+      const cell = heat[`${d}:${String(h).padStart(2, "0")}`] || { entrantes: 0, tomados: 0 };
+      const alpha = cell.entrantes ? 0.15 + 0.85 * (cell.entrantes / maxCell) : 0;
+      const bg = cell.entrantes ? `rgba(37,99,235,${alpha.toFixed(2)})` : "var(--surface-soft)";
+      html += `<span class="heat-cell" style="background:${bg}" title="${MON_DIAS[d]} ${h}:00 — ${cell.entrantes} entrantes · ${cell.tomados} tomados"></span>`;
+    }
+  }
+  html += '</div><div class="heat-legend"><span>menos</span><span class="heat-scale"></span><span>más leads entrantes</span></div></div>';
+
+  // Timeline de disponibilidad por día.
+  const dias = agg.dias || {};
+  const days = Object.keys(dias).sort();
+  if (days.length) {
+    const maxUp = Math.max(1, ...days.map(d => dias[d].uptime_s || 0));
+    html += '<div class="dash-card"><h3>Disponibilidad por día</h3><div class="tl-strip">' +
+      days.map(d => {
+        const info = dias[d];
+        const hEnc = (info.uptime_s || 0) / 3600;
+        const err = (info.errores || 0) + (info.ciclos_error || 0);
+        const color = !info.uptime_s ? "#cbd5e1" : err ? "#f59e0b" : "#059669";
+        const pct = Math.max(4, (info.uptime_s / maxUp) * 100);
+        return `<div class="tl-day" title="${d}: ${hEnc.toFixed(1)}h enc · ${info.tomados} tomados · ${err} error(es) · ${info.ciclos_ok} ciclos ok">` +
+          `<div class="tl-bar" style="height:${pct}%;background:${color}"></div><span class="tl-lbl">${d.slice(8)}</span></div>`;
+      }).join("") +
+      '</div><div class="heat-legend"><span><span class="dash-donut-dot" style="background:#059669"></span>encendido</span>' +
+      '<span><span class="dash-donut-dot" style="background:#f59e0b"></span>con errores</span>' +
+      '<span><span class="dash-donut-dot" style="background:#cbd5e1"></span>apagado</span></div></div>';
+  }
+
+  // Errores por tipo + últimos.
+  const porTipo = (agg.errores && agg.errores.por_tipo) || {};
+  const tipos = Object.entries(porTipo).sort((a, b) => b[1] - a[1]);
+  const ultimos = (agg.errores && agg.errores.ultimos) || [];
+  if (tipos.length) {
+    const maxErr = tipos[0][1];
+    html += '<div class="dash-card"><h3>Errores por tipo</h3>' +
+      tipos.map(([t, n]) =>
+        `<div class="dash-bar-row"><span class="dash-bar-name" style="width:160px">${escapeHTML(t)}</span>` +
+        `<span class="dash-bar-track"><span class="dash-bar-fill" style="width:${(n / maxErr) * 100}%;background:#dc2626"></span></span>` +
+        `<span class="dash-bar-val" style="width:40px">${n}</span></div>`).join("") +
+      (ultimos.length
+        ? `<table class="hist-table" style="margin-top:10px"><thead><tr><th>Fecha</th><th>Tipo</th><th>Bandeja</th><th>Detalle</th></tr></thead><tbody>` +
+          ultimos.slice().reverse().map(e =>
+            `<tr><td>${escapeHTML(String(e.at || "").replace("T", " ").slice(0, 19))}</td><td>${escapeHTML(e.clase)}</td>` +
+            `<td>${escapeHTML(e.bandeja || "—")}</td><td>${escapeHTML(e.mensaje || "—")}</td></tr>`).join("") +
+          "</tbody></table>"
+        : "") +
+      "</div>";
+  } else {
+    html += '<div class="dash-card"><h3>Errores por tipo</h3><p class="hint">Sin errores registrados en el período.</p></div>';
+  }
+  box.innerHTML = html;
+}
+
 // Resumen para Dirección: agregados del período — nunca lead IDs, campos
 // operativos ni los datos del creador.
 function dashResumenDireccion() {
   const entries = dashFiltered();
-  if (!entries.length) { alert("No hay datos del período para resumir."); return; }
+  if (!entries.length && !(dashMonitor && dashMonitor.eventos.cycle)) { alert("No hay datos del período para resumir."); return; }
   const stats = dashStats(entries);
   const { desde, hasta } = dashRange();
   const periodo = desde ? `${desde} → ${hasta || "hoy"}` : "todo el historial";
+  const prod = DASH_COLAS.filter(c => c.prod);
+  const tot = { n: 0, ok: 0, noop: 0, times: [] };
+  for (const c of prod) {
+    tot.n += stats[c.code].n; tot.ok += stats[c.code].ok; tot.noop += stats[c.code].noop;
+    tot.times.push(...stats[c.code].times);
+  }
+  const delegS = tot.times.reduce((a, b) => a + b, 0);
+  const vigilS = (dashMonitor && (dashMonitor.uptime_franja_seconds || dashMonitor.uptime_seconds)) || 0;
+  const denom = tot.n - tot.noop;
+  const tasa = denom ? Math.round((tot.ok / denom) * 100) : null;
   const filas = DASH_COLAS.map(c => {
     const s = stats[c.code];
     const med = dashMedian(s.times);
     const tSum = s.times.reduce((a, b) => a + b, 0);
-    return `<tr><td>${escapeHTML(c.label)}${c.prod ? "" : " (pruebas)"}</td><td>${s.n}</td><td>${s.ok}</td>` +
-      `<td>${s.sim || "—"}</td><td>${s.times.length ? `${s.times.length}/${s.n}` : "Sin medición"}</td>` +
-      `<td>${med != null ? formatElapsedTotal(med) : "—"}</td><td>${s.times.length ? formatElapsedTotal(tSum) : "—"}</td></tr>`;
+    const denomC = s.n - s.noop;
+    const tasaC = denomC ? `${Math.round((s.ok / denomC) * 100)}%` : "—";
+    const deleg = c.code === "monitor" ? (vigilS ? formatElapsedTotal(vigilS) + " vigilancia" : "—") : (s.times.length ? formatElapsedTotal(tSum) : "sin medición");
+    return `<tr><td>${escapeHTML(c.label)}${c.prod ? "" : " (pruebas)"}</td><td>${s.n}</td><td>${s.ok}</td><td>${s.noop || "—"}</td>` +
+      `<td>${tasaC}</td><td>${med != null ? formatElapsedTotal(med) : "—"}</td><td>${deleg}</td><td>${s.sim || "—"}</td></tr>`;
   }).join("");
   $("dashResumenPrint").innerHTML =
     `<h1>Productividad e impacto — resumen del período</h1>` +
     `<p class="meta">Período: ${escapeHTML(periodo)} · Generado: ${escapeHTML(dashIsoLocal(new Date()))} · Fuente: historial local de corridas del bot</p>` +
-    `<h2>Resultados por sección</h2>` +
-    `<table><thead><tr><th>Sección</th><th>Procesados</th><th>Confirmados</th><th>Simulados</th><th>Cobertura tiempo</th><th>Mediana/lead</th><th>Tiempo medido</th></tr></thead><tbody>${filas}</tbody></table>` +
+    `<div class="hero-print"><div><strong>${delegS ? formatElapsedTotal(delegS) : "—"}</strong><span>horas delegadas al bot</span></div>` +
+    `<div><strong>${vigilS ? formatElapsedTotal(vigilS) : "—"}</strong><span>horas de vigilancia del monitor</span></div>` +
+    `<div><strong>${tot.ok}</strong><span>leads gestionados</span></div>` +
+    `<div><strong>${tasa != null ? tasa + "%" : "—"}</strong><span>éxito real</span></div></div>` +
+    `<h2>Resultados por tarea</h2>` +
+    `<table><thead><tr><th>Tarea</th><th>Procesados</th><th>Gestionados</th><th>Sin trabajo</th><th>Éxito real</th><th>Mediana/lead</th><th>Tiempo delegado</th><th>Simulados</th></tr></thead><tbody>${filas}</tbody></table>` +
     `<p class="nota"><strong>Notas metodológicas:</strong> «Procesados» cuenta registros de resultado del período (incluye reintentos), no leads únicos. ` +
-    `«Confirmados» solo estados de éxito de la operación; simulaciones y pruebas no se cuentan. El «tiempo medido del bot» es la suma del tiempo registrado por lead — no equivale a horas de trabajo humano. ` +
-    `El ahorro humano requiere una referencia manual validada: <strong>ahorro aún no estimado</strong>. Laboratorio es un área de pruebas y no se suma a producción.</p>`;
+    `«Gestionados» solo estados de éxito; las simulaciones y pruebas no se cuentan. «Sin trabajo» son casos que no requerían acción (ya asignado, ya cerrado, omitidos) y quedan fuera del denominador del éxito real. ` +
+    `«Horas delegadas» es el tiempo que el bot trabajó por el equipo — mide trabajo delegado, no lo que tardaría una persona a mano. La vigilancia del monitor es el tiempo encendido dentro de franja. Laboratorio es un área de pruebas y no se suma a producción.</p>`;
   window.print();
 }
 
@@ -2642,6 +2949,551 @@ function startQueuePolling() {
 }
 function stopQueuePolling() {
   if (queuePollTimer) { clearInterval(queuePollTimer); queuePollTimer = null; }
+}
+
+// ---------- Cierres masivos ----------
+// Vista dedicada al cierre por lote: carga una BD (export QUALIF de Salesforce
+// o CSV del predictivo), verifica los intentos leyendo el campo del país en
+// Salesforce (solo lectura) y ejecuta el cierre con la cola y el contrato
+// vigentes. Es independiente de la cola de documentación: ningún lead de esta
+// vista necesita el checkbox "Cola" ni "Documentado".
+const LECTURA_QUEUE_NAME = "cola_lectura_activa.json";
+const LECTURA_RESULT_NAME = "cola_lectura_activa.resultado.json";
+const LECTURA_METRICS_NAME = "cola_lectura_activa.metricas.json";
+const LECTURA_STATUS_LABELS = { leido: "leído", sin_campo: "sin campo", error: "error" };
+// Columnas detectadas por alias (misma mecánica que PREPARE_FIELDS/DIST_FIELDS):
+// cubre el export de Salesforce (Lead ID, Propietario, Teléfono celular) y el
+// CSV del predictivo (ID, AGENTE, TEL1).
+const CIERRES_FIELDS = [
+  ["id", "Lead ID", ["lead id", "id"]],
+  ["nombre", "Nombre", ["nombre"]],
+  ["apellido", "Apellido", ["apellidos", "apellido"]],
+  ["propietario", "Propietario", ["propietario", "propietario del lead", "lead owner", "owner", "auxiliar", "agente"]],
+  ["tel", "Teléfono", ["tel1", "telefono celular", "telefono movil", "celular", "movil", "telefono", "phone"]],
+];
+let cierresLeads = [];
+let cierresFileKey = "";
+let cierresFileName = "";
+let cierresBatchInfo = { status: "sin_base", country: "", counts: {} };
+// Selección propia de la vista, persistida en dp_closure_<fileKey> igual que
+// la de Documentar: la misma base comparte la selección entre ambas vistas.
+let cierresClosure = {};
+// Último resultado de lectura y de cierre por lead (filtrados al último run).
+let cierresLectura = {};
+let cierresCloseStatus = {};
+let cierresCloseMotivo = {};
+let cierresRunning = false;
+let cierresPollTimer = null;
+let cierresSyncInfo = "";
+
+// País por teléfono: acepta tanto el formato Wolkvox (91549/9352/957) como el
+// internacional del export de Salesforce (+54 Argentina, +52 México, +57 Colombia).
+function cierresCountryFromTel(tel) {
+  const direct = countryFromTel(tel);
+  if (direct !== "invalido" && direct !== "sin_tel") return direct;
+  const digits = String(tel || "").replace(/\D+/g, "");
+  if (!digits) return "sin_tel";
+  if (digits.startsWith("54")) return "argentina";
+  if (digits.startsWith("52")) return "mexico";
+  if (digits.startsWith("57")) return "colombia";
+  return "invalido";
+}
+
+// Misma regla que detectBatchCountry pero sobre la columna de teléfono
+// detectada por alias; sin columna de teléfono el país queda a elección.
+function cierresDetectBatch(rows, telColumn) {
+  if (!telColumn) return { status: "sin_telefonos", country: "", counts: {} };
+  const counts = { argentina: 0, colombia: 0, mexico: 0, sin_tel: 0, invalido: 0 };
+  rows.forEach(row => { counts[cierresCountryFromTel(row[telColumn])] += 1; });
+  const found = ["argentina", "colombia", "mexico"].filter(country => counts[country] > 0);
+  if (!rows.length) return { status: "empty", country: "", counts };
+  if (counts.sin_tel + counts.invalido > 0) return { status: "invalid", country: "", counts };
+  if (found.length !== 1) return { status: "mixed", country: "", counts };
+  return { status: "ok", country: found[0], counts };
+}
+
+// Validación previa a verificar/cerrar: la base mixta o inválida no tiene
+// bypass; sin columna de teléfono el modo de campos lo decide el auxiliar.
+function cierresGate() {
+  if (!cierresLeads.length) return { ok: false, message: "Cargá la base de leads primero." };
+  if (cierresBatchInfo.status === "sin_telefonos") return { ok: true };
+  if (cierresBatchInfo.status === "empty") return { ok: false, message: "La base cargada no tiene filas." };
+  if (cierresBatchInfo.status === "invalid") {
+    const bad = (cierresBatchInfo.counts.sin_tel || 0) + (cierresBatchInfo.counts.invalido || 0);
+    return { ok: false, message: `La base tiene ${bad} registro${bad === 1 ? "" : "s"} con teléfono vacío o prefijo desconocido. Revisá el archivo: no se puede continuar.` };
+  }
+  if (cierresBatchInfo.status === "mixed") {
+    const parts = ["argentina", "colombia", "mexico"]
+      .filter(country => cierresBatchInfo.counts[country] > 0)
+      .map(country => `${cierresBatchInfo.counts[country]} de ${COUNTRY_DISPLAY[country]}`);
+    return { ok: false, message: `La base mezcla países (${parts.join(" + ")}). Revisá el archivo antes de continuar.` };
+  }
+  const expected = expectedModeFor(cierresBatchInfo.country);
+  if (queueCountryMode !== expected) {
+    return {
+      ok: false,
+      fixMode: expected,
+      message: `La base detectada es ${COUNTRY_DISPLAY[cierresBatchInfo.country]} pero el selector está en ${MODE_DISPLAY[queueCountryMode]}.`,
+    };
+  }
+  return { ok: true };
+}
+
+function assertCierresGate() {
+  const gate = cierresGate();
+  renderCierresCountry();
+  if (gate.ok) return true;
+  alert(gate.message + (gate.fixMode ? `\n\nUsá el botón "Cambiar a ${MODE_DISPLAY[gate.fixMode]}" o el selector de País para corregirlo.` : ""));
+  return false;
+}
+
+function renderCierresCountry() {
+  const flag = $("cierresFlag");
+  if (!flag) return;
+  const detected = cierresBatchInfo.status === "ok" ? cierresBatchInfo.country : "";
+  flag.className = `country-flag flag-${detected || "desconocido"}`;
+  flag.title = detected
+    ? `Base detectada: ${COUNTRY_DISPLAY[detected]}`
+    : (cierresBatchInfo.status === "sin_telefonos"
+      ? "La base no trae columna de teléfono: el país se elige a mano"
+      : "País de la base no identificado");
+  $("cierresCountryMode").value = queueCountryMode;
+  $("cierresDest").textContent = detected
+    ? `${COUNTRY_DISPLAY[detected]} · ${MODE_FIELDS[queueCountryMode]}`
+    : MODE_FIELDS[queueCountryMode];
+  const gate = cierresGate();
+  const warn = $("cierresWarn");
+  warn.classList.toggle("hidden", gate.ok);
+  warn.textContent = gate.ok ? "" : gate.message;
+  const fix = $("cierresFix");
+  fix.classList.toggle("hidden", !gate.fixMode);
+  fix.textContent = gate.fixMode ? `Cambiar a ${MODE_DISPLAY[gate.fixMode]}` : "";
+  fix.dataset.mode = gate.fixMode || "";
+}
+
+// El modo de campos es compartido con Documentar (queueCountryMode): cambiarlo
+// acá también persiste la elección para esta base y actualiza ambas barras.
+function cierresSetMode(mode) {
+  if (!MODE_DISPLAY[mode]) return;
+  queueCountryMode = mode;
+  if (cierresFileKey) { try { localStorage.setItem("dp_country_" + cierresFileKey, mode); } catch { /* sin persistencia */ } }
+  renderCierresCountry();
+  renderCountryBar();
+}
+
+function saveCierresClosure() {
+  try { localStorage.setItem("dp_closure_" + cierresFileKey, JSON.stringify(cierresClosure)); } catch { /* sin persistencia */ }
+}
+
+function cierresCloseBadgeHtml(leadId) {
+  const status = cierresCloseStatus[leadId];
+  if (!status) return "";
+  const cls = status === "cerrado_verificado" || status === "ya_cerrado" ? "bot" : "parcial";
+  const motivo = cierresCloseMotivo[leadId];
+  return `<span class="badge st-${cls} close-badge"${motivo ? ` title="${escapeHTML(motivo)}"` : ""}>${CLOSURE_STATUS_LABELS[status] || status}</span>`;
+}
+
+function renderCierresList() {
+  const container = $("cierresList");
+  if (!cierresLeads.length) {
+    container.innerHTML = '<p class="hint">Cargá la base de leads para listarla acá.</p>';
+    return;
+  }
+  container.innerHTML = "";
+  cierresLeads.forEach(lead => {
+    const lectura = cierresLectura[lead.id];
+    const row = document.createElement("div");
+    row.className = "queue-row";
+    const lecturaBadge = lectura
+      ? `<span class="badge st-${lectura.status === "leido" ? "bot" : "parcial"}" title="${escapeHTML(lectura.motivo || "")}">${LECTURA_STATUS_LABELS[lectura.status] || lectura.status}</span>`
+      : "";
+    row.innerHTML =
+      `<span class="name">${escapeHTML(lead.nombre || "(sin nombre)")}</span>` +
+      `<span class="meta">${lead.id}${lead.propietario ? ` &middot; ${escapeHTML(lead.propietario)}` : ""}</span>` +
+      `<span class="spacer"></span>` +
+      `<button class="btn small cierres-open">Abrir en Salesforce</button>` +
+      lecturaBadge +
+      cierresCloseBadgeHtml(lead.id);
+    row.querySelector(".cierres-open").addEventListener("click", () => {
+      window.open(sfBase.replace(/\/+$/, "") + "/" + lead.id, "_blank");
+    });
+    // Cierre: selección y motivo por lead, como en la cola del bot.
+    const closeWrap = document.createElement("div");
+    closeWrap.className = "queue-close";
+    const included = cierresClosure[lead.id] !== undefined;
+    closeWrap.innerHTML =
+      `<label class="check"><input type="checkbox" class="close-check"${included ? " checked" : ""}> Incluir en cierre</label>` +
+      `<label class="check"><input type="radio" name="cierresReason_${lead.id}" value="ilocalizable"${cierresClosure[lead.id] === "ilocalizable" ? " checked" : ""}> Ilocalizable</label>` +
+      `<label class="check"><input type="radio" name="cierresReason_${lead.id}" value="deja_de_interactuar"${cierresClosure[lead.id] === "deja_de_interactuar" ? " checked" : ""}> Deja de interactuar</label>`;
+    row.appendChild(closeWrap);
+    closeWrap.querySelector(".close-check").addEventListener("change", event => {
+      if (event.target.checked) cierresClosure[lead.id] = cierresClosure[lead.id] || "";
+      else delete cierresClosure[lead.id];
+      saveCierresClosure();
+      renderCierresList();
+    });
+    closeWrap.querySelectorAll(`input[name="cierresReason_${lead.id}"]`).forEach(radio => {
+      radio.addEventListener("change", () => {
+        cierresClosure[lead.id] = radio.value; // elegir motivo también lo incluye
+        saveCierresClosure();
+        renderCierresList();
+      });
+    });
+    if (lectura && lectura.status === "leido") {
+      const info = document.createElement("div");
+      info.className = "queue-pending";
+      const label = document.createElement("span");
+      label.className = "queue-pending-label";
+      const n = Number.isFinite(lectura.n_intentos) ? lectura.n_intentos : 0;
+      label.textContent = `${n} intento${n === 1 ? "" : "s"} en Salesforce`;
+      info.appendChild(label);
+      if (lectura.ultimo_intento) {
+        const line = document.createElement("div");
+        line.className = "queue-pending-line";
+        line.textContent = `Último: ${lectura.ultimo_intento}`;
+        info.appendChild(line);
+      }
+      row.appendChild(info);
+    }
+    if (lectura && typeof lectura.field_value === "string" && lectura.field_value) {
+      const review = document.createElement("details");
+      review.className = "queue-hist";
+      const summary = document.createElement("summary");
+      const readAt = lectura.at ? new Date(lectura.at) : null;
+      const when = readAt && !isNaN(readAt)
+        ? ` — leído ${readAt.toLocaleDateString("es-AR")} ${readAt.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}`
+        : "";
+      summary.textContent = `Texto actual en Salesforce${when}`;
+      const doc = document.createElement("div");
+      doc.className = "queue-doc";
+      doc.textContent = lectura.field_value;
+      review.append(summary, doc);
+      row.appendChild(review);
+    }
+    container.appendChild(row);
+  });
+}
+
+// El archivo lo parsea el servidor (acepta .csv, .txt y .xlsx): la respuesta
+// trae encabezados + filas y las columnas se detectan por alias. No se
+// persiste nada del archivo.
+async function loadCierresFile(file) {
+  let sheet;
+  try {
+    const content_b64 = await distFileToBase64(file);
+    const parsed = await monitorApi("/api/distribucion/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filename: file.name, content_b64 }),
+    });
+    const sheets = parsed.sheets || [];
+    if (!sheets.length) throw new Error("El archivo no tiene hojas con datos.");
+    if (sheets.length > 1) alert(`El archivo tiene ${sheets.length} hojas; se usó "${sheets[0].name}".`);
+    sheet = sheets[0];
+  } catch (error) {
+    alert(`No se pudo leer el archivo: ${error.message || error}\n\nEl parseo lo hace el servidor del bot: verificá que esté corriendo (INICIAR.bat).`);
+    return;
+  }
+  const mapping = Object.fromEntries(CIERRES_FIELDS.map(([key, , aliases]) => [key, detectColumn(sheet.headers, aliases)]));
+  if (!mapping.id) { alert("No se encontró la columna Lead ID en el archivo. ¿Es la base correcta?"); return; }
+  const rows = sheet.rows.map(row => ({
+    id: (row[mapping.id] || "").trim(),
+    nombre: [row[mapping.nombre], row[mapping.apellido]].map(value => (value || "").trim()).filter(Boolean).join(" "),
+    propietario: (row[mapping.propietario] || "").trim(),
+    tel: (row[mapping.tel] || "").trim(),
+  }));
+  const valid = rows.filter(row => SF_ID_RE.test(row.id));
+  const skipped = rows.length - valid.length;
+  if (!valid.length) { alert("No se encontraron registros con Lead ID válido (15 u 18 caracteres). ¿Es la base correcta?"); return; }
+  cierresLeads = valid;
+  cierresFileName = file.name;
+  cierresFileKey = file.name + "_" + file.size;
+  cierresBatchInfo = cierresDetectBatch(sheet.rows, mapping.tel);
+  // Modo inicial: el detectado (o el guardado para esta base); sin detección
+  // queda el modo compartido actual.
+  const savedMode = localStorage.getItem("dp_country_" + cierresFileKey);
+  queueCountryMode = cierresBatchInfo.status === "ok"
+    ? (MODE_DISPLAY[savedMode] ? savedMode : expectedModeFor(cierresBatchInfo.country))
+    : (MODE_DISPLAY[savedMode] ? savedMode : queueCountryMode);
+  cierresClosure = loadJSON("dp_closure_" + cierresFileKey, {}) || {};
+  cierresLectura = {};
+  cierresCloseStatus = {};
+  cierresCloseMotivo = {};
+  $("cierresDropzone").classList.add("hidden");
+  $("cierresApp").classList.remove("hidden");
+  cierresSyncInfo = `${valid.length} lead${valid.length === 1 ? "" : "s"} · ${file.name}` +
+    (skipped ? ` (${skipped} sin Lead ID válido, excluido${skipped === 1 ? "" : "s"})` : "");
+  updateCierresSyncState();
+  renderCierresCountry();
+  renderCierresList();
+  pollCierresResults();
+}
+
+// Cola de lectura que el servidor valida y congela: solo operation + país + IDs.
+function buildLecturaQueue() {
+  return {
+    operation: "read_intentos",
+    generated_at: new Date().toISOString(),
+    source_file: cierresFileName,
+    country: queueCountryMode,
+    leads: cierresLeads.map(lead => ({ lead_id: lead.id })),
+  };
+}
+
+// Escritura de la cola de lectura: por HTTP en modo servidor, por File System
+// Access cuando la página se abrió como file://.
+async function writeLecturaQueue(queue) {
+  if (SERVER_MODE) {
+    await botApi("/api/lectura-queue", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(queue),
+    });
+    return;
+  }
+  const queuesDir = await botDirHandle.getDirectoryHandle("queues", { create: true });
+  const fileHandle = await queuesDir.getFileHandle(LECTURA_QUEUE_NAME, { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(JSON.stringify(queue, null, 2));
+  await writable.close();
+}
+
+// Lanza el runner de lectura (read-only): escribe cola_lectura_activa.json y
+// dispara /run-lectura; los resultados se releen solos hasta completarse.
+async function cierresVerify() {
+  try {
+    if (!(await botDirGranted())) { alert("Primero vinculá la carpeta del bot."); return; }
+    if (!cierresLeads.length) { alert("Cargá la base de leads primero."); return; }
+    if (!assertCierresGate()) return;
+    const campoIntentos = queueCountryMode === "argentina" ? "Otra información" : "Comentario";
+    const confirmed = confirm(
+      `Vas a verificar los intentos de ${cierresLeads.length} lead${cierresLeads.length === 1 ? "" : "s"} en Salesforce.\n\n` +
+      `El bot abre cada registro y lee el campo ${campoIntentos} SIN modificar nada. Tarda unos segundos por lead.\n\n¿Empezar la lectura?`
+    );
+    if (!confirmed) return;
+    let runUrl = "/run-lectura";
+    let token = BOT_TOKEN;
+    if (!SERVER_MODE) {
+      const session = await readBotFile("ui_output", "bot_session.json");
+      runUrl = `http://127.0.0.1:${session.port}/run-lectura`;
+      token = session.token;
+    }
+    await writeLecturaQueue(buildLecturaQueue());
+    const response = await fetch(runUrl, { method: "POST", headers: { "X-Bot-Token": token } });
+    let payload = {};
+    try { payload = await response.json(); } catch { payload = {}; }
+    cierresRunning = response.status === 202;
+    cierresSyncInfo = response.status === 202
+      ? (payload.status === "encolado"
+        ? "Lectura encolada — arranca apenas termine la corrida actual."
+        : "Lectura en curso — los intentos se completan solos.")
+      : (response.status === 403
+        ? (botSessionStale = true, STALE_SESSION_MSG)
+        : (payload.error || `Respuesta inesperada del bot (${response.status}).`));
+    updateCierresSyncState();
+    if (cierresRunning) startCierresPolling();
+    else alert(`No se pudo iniciar la lectura.\n\n${cierresSyncInfo}`);
+  } catch {
+    alert(SERVER_MODE
+      ? "El servidor local del bot dejó de responder.\nCerrá todo y volvé a ejecutar INICIAR.bat."
+      : "No se pudo contactar al servidor local del bot.\nInicialo una sola vez con:\npython ui_server.py");
+  }
+}
+
+// Leads listos para cerrar: checkbox marcado + motivo elegido.
+function cierresReadyLeads() {
+  return cierresLeads.filter(lead => CLOSURE_REASON_LABELS[cierresClosure[lead.id]]);
+}
+
+function cierresMissingReason() {
+  return cierresLeads.filter(
+    lead => cierresClosure[lead.id] !== undefined && !CLOSURE_REASON_LABELS[cierresClosure[lead.id]]
+  );
+}
+
+function buildCierresCloseQueue() {
+  return {
+    operation: "close_leads",
+    generated_at: new Date().toISOString(),
+    source_file: cierresFileName,
+    country: queueCountryMode,
+    leads: cierresReadyLeads().map(lead => ({ lead_id: lead.id, reason: cierresClosure[lead.id] })),
+  };
+}
+
+// Confirma el lote y dispara el runner de cierre: misma acción de negocio que
+// "Ejecutar cierre" de la cola del bot, sobre los leads de esta vista.
+async function runCierresClosure() {
+  try {
+    if (!(await botDirGranted())) { alert("Primero vinculá la carpeta del bot."); return; }
+    if (!assertCierresGate()) return;
+    const missing = cierresMissingReason();
+    if (missing.length) {
+      alert(`${missing.length} lead${missing.length === 1 ? "" : "s"} incluido${missing.length === 1 ? "" : "s"} en el cierre no tiene motivo elegido. Asignale Ilocalizable o Deja de interactuar.`);
+      return;
+    }
+    const queue = buildCierresCloseQueue();
+    if (!queue.leads.length) { alert("No hay leads incluidos en el cierre. Marcá 'Incluir en cierre' y elegí el motivo."); return; }
+    const porMotivo = {};
+    queue.leads.forEach(lead => { porMotivo[lead.reason] = (porMotivo[lead.reason] || 0) + 1; });
+    const detalle = Object.entries(porMotivo)
+      .map(([reason, count]) => `${count} como "${CLOSURE_REASON_LABELS[reason]}"`)
+      .join("\n");
+    const campoMotivo = queueCountryMode === "argentina" ? "Comentario" : "Otra información";
+    const confirmed = confirm(
+      `Vas a cerrar ${queue.leads.length} lead${queue.leads.length === 1 ? "" : "s"} en Salesforce:\n\n${detalle}\n\n` +
+      `En cada uno el bot va a guardar el motivo en ${campoMotivo}, Cualificación y Sub-Cualificación, ` +
+      `y ejecutar "Convert Lead → Yes". Esta acción no se puede deshacer desde la app.\n\n¿Confirmás el cierre del lote?`
+    );
+    if (!confirmed) return;
+    let runUrl = "/run-close";
+    let token = BOT_TOKEN;
+    if (!SERVER_MODE) {
+      const session = await readBotFile("ui_output", "bot_session.json");
+      runUrl = `http://127.0.0.1:${session.port}/run-close`;
+      token = session.token;
+    }
+    await writeCloseQueue(queue);
+    const response = await fetch(runUrl, {
+      method: "POST",
+      headers: { "X-Bot-Token": token },
+    });
+    let payload = {};
+    try { payload = await response.json(); } catch { payload = {}; }
+    botRunInProgress = response.status === 202;
+    closeRunInProgress = response.status === 202;
+    botCompletionShown = false;
+    cierresSyncInfo = response.status === 202
+      ? (payload.status === "encolado"
+        ? "Cierre encolado — arranca apenas termine la corrida actual."
+        : "Cierre iniciado — los estados se actualizan solos.")
+      : (response.status === 403
+        ? (botSessionStale = true, STALE_SESSION_MSG)
+        : (payload.error || `Respuesta inesperada del bot (${response.status}).`));
+    updateCierresSyncState();
+    if (response.status === 202) startCierresPolling();
+    else alert(`No se pudo iniciar el cierre.\n\n${cierresSyncInfo}`);
+  } catch {
+    alert(SERVER_MODE
+      ? "El servidor local del bot dejó de responder.\nCerrá todo y volvé a ejecutar INICIAR.bat."
+      : "No se pudo contactar al servidor local del bot.\nInicialo una sola vez con:\npython ui_server.py");
+  }
+}
+
+function startCierresPolling() {
+  stopCierresPolling();
+  cierresPollTimer = setInterval(() => { if (cierresRunning || closeRunInProgress) pollCierresResults(); }, 3000);
+  pollCierresResults();
+}
+function stopCierresPolling() {
+  if (cierresPollTimer) { clearInterval(cierresPollTimer); cierresPollTimer = null; }
+}
+
+async function updateCierresSyncState() {
+  const el = $("cierresSyncState");
+  if (!el) return;
+  if (SERVER_MODE) { el.textContent = botSessionStale ? STALE_SESSION_MSG : (cierresSyncInfo || "Conectado al servidor del bot."); return; }
+  if (!botDirHandle) { el.textContent = "Carpeta no vinculada."; return; }
+  if (!(await botDirGranted())) { el.textContent = "Permiso pendiente: vinculá la carpeta del bot desde Cola del bot."; return; }
+  el.textContent = cierresSyncInfo || `Carpeta vinculada: ${botDirHandle.name}`;
+}
+
+// Relee los resultados de lectura y de cierre del servidor. Cada archivo solo
+// cuenta su último run_id: los datos de corridas anteriores no se mezclan con
+// la lectura vigente.
+// Aplica un resultado de cierre a la vista: actualiza el badge y, si el lead
+// quedó cerrado/convertido, lo desmarca de la selección para que no vuelva a
+// entrar en el próximo lote — igual que en la cola del bot.
+function applyCierresCloseResult(item, leadIds) {
+  if (!item || typeof item.lead_id !== "string" || !leadIds.has(item.lead_id) || !item.run_id) return "ignorado";
+  cierresCloseStatus[item.lead_id] = item.status;
+  cierresCloseMotivo[item.lead_id] = String(item.motivo || "");
+  if ((item.status === "cerrado_verificado" || item.status === "ya_cerrado")
+    && cierresClosure[item.lead_id] !== undefined) {
+    delete cierresClosure[item.lead_id];
+    saveCierresClosure();
+  }
+  return item.status;
+}
+
+async function pollCierresResults(finishedOp, exitCode) {
+  if (!cierresLeads.length || !(await botDirGranted())) return;
+  const leadIds = new Set(cierresLeads.map(lead => lead.id));
+  try {
+    const results = await readBotFile("queues", LECTURA_RESULT_NAME);
+    if (Array.isArray(results)) {
+      const lastRunId = results.map(item => item && item.run_id).filter(Boolean).pop();
+      results.forEach(item => {
+        if (!item || typeof item.lead_id !== "string" || !leadIds.has(item.lead_id) || item.run_id !== lastRunId) return;
+        cierresLectura[item.lead_id] = item;
+      });
+      if (finishedOp === "lectura") {
+        cierresRunning = false;
+        const counts = {};
+        results.forEach(item => {
+          if (item && item.run_id === lastRunId && leadIds.has(item.lead_id)) {
+            counts[item.status] = (counts[item.status] || 0) + 1;
+          }
+        });
+        const detalle = Object.entries(counts)
+          .map(([status, count]) => `${count} ${LECTURA_STATUS_LABELS[status] || status}`)
+          .join(" · ");
+        cierresSyncInfo = exitCode !== null && exitCode !== 0 && exitCode !== undefined
+          ? `La lectura terminó con un error (código ${exitCode}). Revisá la sesión de Salesforce y reintentá.`
+          : `Lectura finalizada — ${detalle || "sin resultados"}.`;
+        updateCierresSyncState();
+      }
+    }
+  } catch { /* el archivo aún no existe o está siendo escrito */ }
+  try {
+    const closeResults = await readBotFile("queues", CLOSE_QUEUE_RESULT_NAME);
+    if (Array.isArray(closeResults)) {
+      const lastRunId = closeResults.map(item => item && item.run_id).filter(Boolean).pop();
+      let changed = false;
+      closeResults.forEach(item => {
+        if (!item || item.run_id !== lastRunId) return;
+        changed = applyCierresCloseResult(item, leadIds) !== "ignorado" || changed;
+      });
+      if (changed) renderCierresList();
+    }
+  } catch { /* sin corrida de cierre todavía */ }
+  renderCierresList();
+}
+
+async function openCierresView() {
+  showView("viewCierres");
+  checkServerVersion();
+  connectBotEvents();
+  if (!SERVER_MODE && !botDirHandle) {
+    try { botDirHandle = (await idbGet("botDir")) || null; } catch { botDirHandle = null; }
+  }
+  // Si la página se recargó a mitad de un run, retomar el seguimiento en vivo.
+  if (SERVER_MODE) {
+    try {
+      const status = await botApi("/status");
+      monitorCycleRunning = !!status.monitor_cycle;
+      const ops = Array.isArray(status.operations) ? status.operations : (status.operation ? [status.operation] : []);
+      const pend = status.pending_operations || [];
+      if (ops.includes("lectura") || pend.includes("lectura")) {
+        cierresRunning = true;
+        cierresSyncInfo = pend.includes("lectura") && !ops.includes("lectura")
+          ? "Lectura encolada — arranca apenas termine la corrida actual."
+          : "Lectura en curso — los intentos se completan solos.";
+        updateCierresSyncState();
+      }
+      if (ops.includes("cierre") || pend.includes("cierre")) {
+        botRunInProgress = true;
+        closeRunInProgress = true;
+        botCompletionShown = false;
+      }
+    } catch { /* servidor no disponible */ }
+  }
+  updateQueueMonitorAlert();
+  updateCierresSyncState();
+  renderCierresCountry();
+  renderCierresList();
+  await pollCierresResults();
+  startCierresPolling();
 }
 
 // ---------- Monitor de Bandeja ----------
@@ -3910,6 +4762,7 @@ const TASK_LABELS = {
   distribucion_clear_results: "Limpiar lista de distribución",
   monitor_check: "Revisión manual del monitor",
   restart_browser: "Reiniciar navegador del bot",
+  lectura: "Lectura de intentos",
 };
 
 async function refreshTaskQueue() {
@@ -3945,6 +4798,11 @@ async function connectBotEvents() {
       // acá o salta el aviso.
       pollBotResults(event.operation, event.exit_code);
       refreshTaskQueue();
+      if (event.operation === "lectura" || event.operation === "cierre") {
+        // La vista de Cierres refleja la misma corrida: lectura propia y
+        // badges de cierre compartidos con la cola del bot.
+        pollCierresResults(event.operation, event.exit_code);
+      }
       if (event.operation === "distribucion") {
         distRunning = false;
         // Un run que muere no deja métricas: sin este aviso el informe
@@ -3971,6 +4829,10 @@ async function connectBotEvents() {
       if (event.status === "encolado") {
         queueSyncInfo = event.mensaje || `${event.operation}: tarea encolada.`;
         updateQueueSyncState();
+        if (event.operation === "lectura" || event.operation === "cierre") {
+          cierresSyncInfo = queueSyncInfo;
+          updateCierresSyncState();
+        }
         return;
       }
       if (event.status === "iniciado") {
@@ -3979,6 +4841,13 @@ async function connectBotEvents() {
           if (event.operation === "cierre") closeRunInProgress = true;
           botCompletionShown = false;
           pollBotResults();
+          return;
+        }
+        if (event.operation === "lectura") {
+          cierresRunning = true;
+          cierresSyncInfo = "Lectura en curso — los intentos se completan solos.";
+          updateCierresSyncState();
+          startCierresPolling();
           return;
         }
         if (event.operation === "distribucion") {
@@ -4081,6 +4950,8 @@ async function connectBotEvents() {
 function updateQueueMonitorAlert() {
   const alertBox = $("queueMonitorAlert");
   if (alertBox) alertBox.classList.toggle("hidden", !monitorCycleRunning);
+  const cierresBox = $("cierresMonitorAlert");
+  if (cierresBox) cierresBox.classList.toggle("hidden", !monitorCycleRunning);
 }
 
 function openMonitorView() {
@@ -4187,7 +5058,7 @@ async function openQueueView() {
 
 // ---------- UI ----------
 const $ = s => document.getElementById(s);
-const VIEW_IDS = ["viewHome", "viewPrepare", "viewDocumentar", "viewQueue", "viewMonitor", "viewDistribuir", "viewLaboratorio", "viewDashboard"];
+const VIEW_IDS = ["viewHome", "viewPrepare", "viewDocumentar", "viewQueue", "viewCierres", "viewMonitor", "viewDistribuir", "viewLaboratorio", "viewDashboard"];
 
 function showView(id) {
   VIEW_IDS.forEach(viewId => $(viewId).classList.toggle("hidden", viewId !== id));
@@ -4228,6 +5099,7 @@ $("exportSelection").addEventListener("click", () => {
   downloadBotQueue(selectedIds);
 });
 $("openQueue").addEventListener("click", openQueueView);
+$("openCierres").addEventListener("click", openCierresView);
 $("openMonitor").addEventListener("click", openMonitorView);
 
 $("openDistribuir").addEventListener("click", openDistribuirView);
@@ -4417,6 +5289,49 @@ $("closureReasonBulk").addEventListener("change", event => {
   updateQueueSyncState();
 });
 $("runClose").addEventListener("click", runClosure);
+
+// ---------- Vista Cierres masivos ----------
+$("cierresDropzone").addEventListener("click", () => $("cierresFileInput").click());
+$("cierresDropzone").addEventListener("dragover", e => { e.preventDefault(); $("cierresDropzone").classList.add("drag"); });
+$("cierresDropzone").addEventListener("dragleave", () => $("cierresDropzone").classList.remove("drag"));
+$("cierresDropzone").addEventListener("drop", e => {
+  e.preventDefault(); $("cierresDropzone").classList.remove("drag");
+  if (e.dataTransfer.files.length) loadCierresFile(e.dataTransfer.files[0]);
+});
+$("cierresFileInput").addEventListener("change", e => {
+  if (e.target.files.length) loadCierresFile(e.target.files[0]);
+  e.target.value = "";
+});
+$("cierresOtherFile").addEventListener("click", () => {
+  $("cierresApp").classList.add("hidden");
+  $("cierresDropzone").classList.remove("hidden");
+});
+$("cierresCountryMode").addEventListener("change", event => cierresSetMode(event.target.value));
+$("cierresFix").addEventListener("click", () => cierresSetMode($("cierresFix").dataset.mode));
+$("cierresVerify").addEventListener("click", cierresVerify);
+$("cierresScope").addEventListener("change", event => {
+  const scope = event.target.value;
+  cierresLeads.forEach(lead => {
+    if (scope === "all" && cierresClosure[lead.id] === undefined) cierresClosure[lead.id] = "";
+    if (scope === "none") delete cierresClosure[lead.id];
+  });
+  event.target.value = "";
+  saveCierresClosure();
+  renderCierresList();
+});
+$("cierresReasonBulk").addEventListener("change", event => {
+  const reason = event.target.value;
+  event.target.value = "";
+  if (!reason) return;
+  let assigned = 0;
+  cierresLeads.forEach(lead => {
+    if (cierresClosure[lead.id] !== undefined) { cierresClosure[lead.id] = reason; assigned += 1; }
+  });
+  saveCierresClosure();
+  renderCierresList();
+  if (!assigned) alert("Primero marcá 'Incluir en cierre' en los leads a cerrar.");
+});
+$("cierresRunClose").addEventListener("click", runCierresClosure);
 $("clearDocumented").addEventListener("click", () => {
   const withClosure = queuedLeads().filter(lead => isDone(lead) && closureSelection[lead.id] !== undefined).length;
   if (withClosure && !confirm(`${withClosure} lead${withClosure === 1 ? "" : "s"} documentado${withClosure === 1 ? "" : "s"} está${withClosure === 1 ? "" : "n"} preparado${withClosure === 1 ? "" : "s"} para cierre y se ocultará${withClosure === 1 ? "" : "n"} de esta lista (su selección de cierre se conserva). ¿Continuar?`)) return;
@@ -6029,11 +6944,11 @@ $("labRefresh").addEventListener("click", loadLabResults);
 // Volver a la vista donde estaba la persona al recargar (F5).
 if (lastView === "viewMonitor") openMonitorView();
 else if (lastView === "viewQueue") openQueueView();
+else if (lastView === "viewCierres") openCierresView();
 else if (lastView === "viewDistribuir") openDistribuirView();
 else if (lastView === "viewLaboratorio") openLaboratorioView();
 else if (lastView === "viewDashboard") { showView("viewDashboard"); dashLoad(); }
 else if (VIEW_IDS.includes(lastView) && lastView !== "viewDocumentar") showView(lastView);
 </script>
-<footer class="app-footer">Dise&ntilde;o y desarrollo: <strong>Jos&eacute; Manuel de la Colina</strong> &middot; <a href="mailto:jose.de-la-colina@renault.com">jose.de-la-colina@renault.com</a></footer>
 </body>
 </html>

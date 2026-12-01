@@ -170,6 +170,10 @@ Comandos: `list` | `start <id>` | `stop <id> --progress N` | `status <id> <estad
 - **`release` ≠ `marker`**: las versiones del repo (v1.x, tags git) van con
   `release` → pill 🚀 en la banda del proyecto. `marker` es SOLO para
   stoppers/cortes externos (línea roja), nunca para versiones.
+- **Weekly con gerencia**: se marca con `marker "Weekly gerencia" --date D`
+  el día de la reunión. Para prepararla, el agente lista los `log`/avances
+  del tracker posteriores a la fecha del último marker Weekly — solo eso se
+  informa, nada se repite.
 - `start`/`stop` documentan las horas automáticamente; `--push` publica al link
   compartido (usar solo si el usuario lo pide).
 - Ver skill `gantt-tracker` para detalles.

@@ -426,15 +426,15 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_ui_monitor.py": {
-    "mtime": 1796059766.8168128,
-    "seen": 1796136412.3290641,
-    "ast_hash": "cc2daa2c5fec2ef266ffdefc6b729d8e",
+    "mtime": 1796156883.6255982,
+    "seen": 1796157103.3448584,
+    "ast_hash": "57e257fed1146da3069534a5fcefe63f",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_ui_server.py": {
-    "mtime": 1796068999.382512,
-    "seen": 1796136412.3290691,
-    "ast_hash": "1f3a91ee57d2dccd33d42433f09b2100",
+    "mtime": 1796156305.5133266,
+    "seen": 1796157103.3448646,
+    "ast_hash": "79df894a5577172a7ceb302621d30974",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_verificar_pc.py": {
@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/ui_server.py": {
-    "mtime": 1796069161.2914014,
-    "seen": 1796136412.3295465,
-    "ast_hash": "ddd9d77f7d7c4c7175deca1712572085",
+    "mtime": 1796156143.3568625,
+    "seen": 1796157103.3455062,
+    "ast_hash": "c41084d1b7ead1632986908424a0cc7f",
     "semantic_hash": ""
   },
   "automation_salesforce/verificar_pc.py": {
@@ -924,9 +924,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1796136204.8626554,
-    "seen": 1796136412.3751366,
-    "ast_hash": "4e437e2b2cb633cf516634221d83589c",
+    "mtime": 1796157041.7407136,
+    "seen": 1796157103.4150994,
+    "ast_hash": "d6a0eec222feb283c7051087beff5874",
     "semantic_hash": ""
   },
   "MEMORY.md": {
@@ -984,9 +984,9 @@
     "semantic_hash": ""
   },
   "documentador_predictivo.html": {
-    "mtime": 1796059861.983369,
-    "seen": 1796136412.3809493,
-    "ast_hash": "ab87997ab4c7b43acdedbbf189a128ee",
+    "mtime": 1796156744.2280753,
+    "seen": 1796157103.4220812,
+    "ast_hash": "532e2a9fa4fe6ce57459251ea34f24e2",
     "semantic_hash": ""
   },
   "openspec/changes/agregar-favicons-paginas-locales/design.md": {
@@ -2358,9 +2358,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_run_read_intentos.py": {
-    "mtime": 1796060113.987116,
-    "seen": 1796136412.3256567,
-    "ast_hash": "23f7c02f6d97236150c1c88b32bc3b26",
+    "mtime": 1796155798.603214,
+    "seen": 1796157103.3405428,
+    "ast_hash": "c61ae38338186d8b993d18a005cf99eb",
     "semantic_hash": ""
   },
   "openspec/changes/monitor-sin-robo-foco/.openspec.yaml": {
@@ -2391,6 +2391,60 @@
     "mtime": 1796136209.6501708,
     "seen": 1796136412.4789858,
     "ast_hash": "0fbc813750c12489d8f96d6419e07cd8",
+    "semantic_hash": ""
+  },
+  "automation_salesforce/monitor_history.py": {
+    "mtime": 1796156479.2090993,
+    "seen": 1796157103.3004827,
+    "ast_hash": "5471f53b46d29390675abe74a24f56dd",
+    "semantic_hash": ""
+  },
+  "automation_salesforce/tests/test_monitor_history.py": {
+    "mtime": 1796156488.9928536,
+    "seen": 1796157103.3319614,
+    "ast_hash": "563c4b2c7fba7869118af81e45e954f7",
+    "semantic_hash": ""
+  },
+  "openspec/changes/informe-impacto-gerencial/proposal.md": {
+    "mtime": 1796155895.6807408,
+    "seen": 1796157103.5109203,
+    "ast_hash": "a4bfcdc32ec1c4bd77adec4f82a7d3e8",
+    "semantic_hash": ""
+  },
+  "openspec/changes/informe-impacto-gerencial/specs/dashboard-productividad/spec.md": {
+    "mtime": 1796155895.6861186,
+    "seen": 1796157103.5109258,
+    "ast_hash": "b636d4406bcad8e33f21e57a228797b8",
+    "semantic_hash": ""
+  },
+  "openspec/changes/informe-impacto-gerencial/tasks.md": {
+    "mtime": 1796156999.117527,
+    "seen": 1796157103.5109298,
+    "ast_hash": "c8cf4ab078975971c6ab05efb03bcbf9",
+    "semantic_hash": ""
+  },
+  "openspec/changes/monitor-observabilidad/design.md": {
+    "mtime": 1796155858.9894657,
+    "seen": 1796157103.5202942,
+    "ast_hash": "42d47118cbd99a9d7c079a2d6eef6ef2",
+    "semantic_hash": ""
+  },
+  "openspec/changes/monitor-observabilidad/proposal.md": {
+    "mtime": 1796155858.2770748,
+    "seen": 1796157103.5203004,
+    "ast_hash": "985af5aa213b91687aaab4734ed5d781",
+    "semantic_hash": ""
+  },
+  "openspec/changes/monitor-observabilidad/specs/monitor-observabilidad/spec.md": {
+    "mtime": 1796155859.3241649,
+    "seen": 1796157103.5203042,
+    "ast_hash": "8b3e452020d51f65b106b6cee8632bb2",
+    "semantic_hash": ""
+  },
+  "openspec/changes/monitor-observabilidad/tasks.md": {
+    "mtime": 1796156999.1145277,
+    "seen": 1796157103.5203078,
+    "ast_hash": "b5cab89277212da4f84b70c7e22fd242",
     "semantic_hash": ""
   }
 }

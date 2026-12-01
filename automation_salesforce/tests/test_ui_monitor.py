@@ -725,7 +725,7 @@ class UiMonitorViewTests(unittest.TestCase):
             self.assertIn(f'id="{element}"', html)
         self.assertIn("/api/historial", html)
         self.assertIn("Sin resultados", html)
-        self.assertIn("Ahorro", html)  # separado del tiempo medido
+        self.assertIn("delegadas", html)  # beneficio = tiempo delegado al bot
         # Los gráficos son nativos: nada de librerías/CDN externos.
         dash = html[html.find('id="viewDashboard"') : html.find("</section>", html.find('id="viewDashboard"'))]
         self.assertNotIn("src=", dash)
@@ -748,14 +748,29 @@ class UiMonitorViewTests(unittest.TestCase):
         self.assertIn("var(--heading)", hover)
         # Créditos en el footer global: mismo color del header, letras
         # blancas — fuera de las vistas pero ausente del resumen imprimible.
-        footer = html[html.find('class="app-footer"') :]
-        self.assertIn("Jos&eacute; Manuel de la Colina", footer[:300])
-        self.assertIn("jose.de-la-colina@renault.com", footer[:300])
+        footer = html[html.find('class="app-footer"') : html.find("</footer>", html.find('class="app-footer"'))]
+        self.assertIn("Jos&eacute; Manuel de la Colina", footer)
+        self.assertIn("jose.de-la-colina@renault.com", footer)
+        # Versión y texto de procesamiento local destacados en el mismo pie.
+        self.assertIn('id="appVersion"', footer)
+        self.assertIn("procesamiento 100% local", footer)
+        self.assertNotIn('class="note"', html)
+        self.assertEqual(html.count('id="appVersion"'), 1)
+        # El script lo rellena al cargar: el pie debe existir antes del <script>.
+        self.assertLess(html.find('class="app-footer"'), html.find("<script>"))
         footer_css = html[html.find(".app-footer {") : html.find("}", html.find(".app-footer {"))]
         self.assertIn("linear-gradient(90deg, #1d4ed8, #6d28d9)", footer_css)
         self.assertIn("color: #fff", footer_css)
         # Laboratorio queda fuera de producción.
         self.assertIn('prod: false', html)
+
+    def test_dashboard_bar_rows_are_closed(self):
+        """Cada fila de barra cierra su div: si no, las filas se anidan y
+        la grilla de gráficos se desarma."""
+        html = UI_PAGE.read_text(encoding="utf-8")
+        body = html[html.find("function dashRenderRanking") : html.find("function dashRenderDonut")]
+        row = body[body.find('<div class="dash-bar-row') : body.find("}).join")]
+        self.assertEqual(row.count("<div"), row.count("</div>"))
 
     def test_dashboard_success_map_and_prueba_exclusion(self):
         """El mapa de éxito por cola y la exclusión de simulaciones quedan
@@ -766,6 +781,20 @@ class UiMonitorViewTests(unittest.TestCase):
         self.assertIn("dashEsPrueba", html)
         self.assertIn('startsWith("prueba")', html)
         self.assertIn('e.extra.modo === "prueba"', html)
+
+    def test_dashboard_monitor_tab_observability(self):
+        """La pestaña Monitor del dashboard consulta el agregado de
+        observabilidad y dibuja KPIs, heatmap día×hora, timeline y errores."""
+        html = UI_PAGE.read_text(encoding="utf-8")
+        self.assertIn('code: "monitor"', html)
+        self.assertIn("/api/monitor/historial", html)
+        self.assertIn("dashRenderMonitor", html)
+        for fragment in ("heat-grid", "heat-cell", "tl-strip", "uptime_franja_seconds",
+                         "por_tipo", "MON_DIAS", "Disponibilidad por día"):
+            self.assertIn(fragment, html)
+        # Apertura también entra como tarea del ranking/informes.
+        self.assertIn('code: "apertura"', html)
+        self.assertIn("/api/apertura/disponibles", html)
 
     def test_monitor_view_scenario(self):
         with TemporaryDirectory() as temporary_directory:

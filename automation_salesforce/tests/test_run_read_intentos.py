@@ -100,14 +100,16 @@ class ReadOneLeadTests(unittest.TestCase):
         # El registro renderiza asíncrono tras el shell: la primera lectura
         # vacía no es "sin_campo" si el campo llega en el sondeo siguiente.
         entry, _ = self.run_lead(
-            [{"found": False}, {"found": False}, {"found": True, "text": FIELD_TEXT}],
+            [False, False, {"found": True, "text": FIELD_TEXT}],
             field_text=FIELD_TEXT,
         )
         self.assertEqual(entry["status"], "leido")
         self.assertEqual(entry["n_intentos"], 3)
 
     def test_colombia_mexico_reads_comentario(self):
-        entry, _ = self.run_lead([{"found": True, "text": FIELD_TEXT}], field_text=FIELD_TEXT, country="colombia_mexico")
+        entry, _ = self.run_lead(
+            [{"found": True, "text": FIELD_TEXT}], field_text=FIELD_TEXT, country="colombia_mexico"
+        )
         self.assertEqual(entry["status"], "leido")
         self.assertEqual(entry["field"], "comentario")
         self.assertEqual(entry["country"], "colombia_mexico")
@@ -142,11 +144,13 @@ class WaitFieldReadyTests(unittest.TestCase):
 
     def test_returns_false_after_deadline_without_field(self):
         driver = FakeDriver()
-        with patch.multiple(
-            run_read_intentos_queue,
-            field_result_if_found=Mock(return_value=False),
-        ), patch("run_read_intentos_queue.time.sleep"), patch(
-            "run_read_intentos_queue.time.monotonic", side_effect=itertools.count(0, 10)
+        with (
+            patch.multiple(
+                run_read_intentos_queue,
+                field_result_if_found=Mock(return_value=False),
+            ),
+            patch("run_read_intentos_queue.time.sleep"),
+            patch("run_read_intentos_queue.time.monotonic", side_effect=itertools.count(0, 10)),
         ):
             self.assertFalse(wait_field_ready(driver, ("campo",), 3))
 

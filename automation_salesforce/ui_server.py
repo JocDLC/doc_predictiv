@@ -41,8 +41,10 @@ from browser_factory import (
 )
 from closure_store import validate_close_queue
 from country_fields import normalize_country
+from lectura_store import validate_lectura_queue
 import apertura_store
-from apertura import CLASIF_NO_HABIL, classify_lead, parse_apertura_range
+from apertura import CLASIF_NO_HABIL, classify_lead, creation_moment_local, parse_apertura_range
+import monitor_history
 from apertura_store import (
     ESTADO_ERROR,
     ESTADO_REVISION,
@@ -121,6 +123,7 @@ ACTIVE_QUEUE = "cola_activa.json"
 ACTIVE_CLOSE_QUEUE = "cola_cierre_activa.json"
 ACTIVE_DISTRIBUCION_QUEUE = "cola_distribucion_activa.json"
 ACTIVE_LABORATORY_QUEUE = "cola_laboratorio_activa.json"
+ACTIVE_LECTURA_QUEUE = "cola_lectura_activa.json"
 PARSE_MAX_BYTES = 30 * 1024 * 1024  # body base64 de la BD de leads (~22 MB de archivo)
 SESSION_FILE = "bot_session.json"
 UI_PAGE = ROOT.parent / "documentador_predictivo.html"
@@ -142,6 +145,9 @@ API_FILES = {
     "/api/laboratorio-queue": ROOT / "queues" / "cola_laboratorio_activa.json",
     "/api/laboratorio-results": ROOT / "queues" / "cola_laboratorio_activa.resultado.json",
     "/api/laboratorio-metrics": ROOT / "queues" / "cola_laboratorio_activa.metricas.json",
+    "/api/lectura-queue": ROOT / "queues" / "cola_lectura_activa.json",
+    "/api/lectura-results": ROOT / "queues" / "cola_lectura_activa.resultado.json",
+    "/api/lectura-metrics": ROOT / "queues" / "cola_lectura_activa.metricas.json",
 }
 
 # Fuentes del historial consolidado (/api/historial): archivo resultado activo
@@ -203,7 +209,13 @@ def history_entries(cfg: dict) -> list[dict]:
     return entries
 
 
-WRITABLE_API = {"/api/queue", "/api/close-queue", "/api/distribucion-queue", "/api/laboratorio-queue"}
+WRITABLE_API = {
+    "/api/queue",
+    "/api/close-queue",
+    "/api/distribucion-queue",
+    "/api/laboratorio-queue",
+    "/api/lectura-queue",
+}
 
 # Operaciones en curso por tipo: cada runner trabaja en su propia pestaña del
 # navegador dedicado (browser_factory abre una por sesión) y la sesión de
@@ -225,6 +237,7 @@ ROUTE_OPERATION = {
     "/run-close": "cierre",
     "/run-distribucion": "distribucion",
     "/run-laboratorio": "laboratorio",
+    "/run-lectura": "lectura",
 }
 
 # Operaciones instantáneas encolables cuando están bloqueadas por una
@@ -241,6 +254,7 @@ def live_operations() -> dict[str, subprocess.Popen]:
     """Operaciones con proceso vivo. Segura de llamar con o sin ``run_lock``."""
     with run_lock:
         return {op: proc for op, proc in running_operations.items() if proc.poll() is None}
+
 
 # --- Monitor de Bandeja + canal de eventos ------------------------------------
 # Si cambia, actualizar el texto fijo "~2 minutos" de documentador_predictivo.html
@@ -973,6 +987,106 @@ def _any_turno_activo(state: dict) -> bool:
     return _turno_recien_terminado(state, enabled_codes or None)
 
 
+def _monitor_history_dir(config: dict) -> Path:
+    return ROOT / config.get("ui_output_directory", "ui_output") / "monitor_history"
+
+
+def _history_origen(config: dict, state: dict) -> dict:
+    return monitor_history.make_origen(state.get("bot_owner") or "", app_version())
+
+
+def _record_power(config: dict, state: dict, motivo: str) -> None:
+    """Evento ``power``: encendido/apagado, solo_listar y arranques."""
+    monitor_history.append_event(
+        _monitor_history_dir(config),
+        "power",
+        origen=_history_origen(config, state),
+        estado="on" if state.get("enabled") else "off",
+        motivo=motivo,
+        solo_listar=bool(state.get("solo_listar")),
+    )
+
+
+def _record_cycle_history(
+    config: dict,
+    state: dict,
+    events: list[dict],
+    dur_s: float | None,
+    *,
+    en_franja: bool,
+    pausa: str | None = None,
+    cycle_error: str | None = None,
+    mensaje: str = "",
+) -> None:
+    """Vuelca el ciclo al historial: evento ``cycle`` con conteos por
+    bandeja, un ``lead`` por resultado y ``error`` por bandeja caída o
+    ciclo fallido. Best-effort: cada append ya traga sus errores de I/O."""
+    hdir = _monitor_history_dir(config)
+    origen = _history_origen(config, state)
+    scans = {e.get("bandeja") or "?": e for e in events if e.get("type") == "bandeja_scan"}
+    tomados: dict[str, int] = {}
+    for e in events:
+        if e.get("type") == "lead_result" and e.get("status") == STATUS_TOMADO:
+            bandeja = e.get("bandeja") or "?"
+            tomados[bandeja] = tomados.get(bandeja, 0) + 1
+    bandejas = [
+        {
+            "bandeja": code,
+            "rows": scan.get("rows"),
+            "sin_asignar": scan.get("unassigned"),
+            "tomados": tomados.get(code, 0),
+        }
+        for code, scan in scans.items()
+    ]
+    monitor_history.append_event(
+        hdir,
+        "cycle",
+        origen=origen,
+        dur_s=dur_s,
+        ok=cycle_error is None,
+        en_franja=en_franja,
+        pausa=pausa or "",
+        bandejas=bandejas,
+        error=cycle_error or "",
+    )
+    now = datetime.now()
+    for e in events:
+        if e.get("type") == "lead_result":
+            entry = e.get("entry") or {}
+            created = creation_moment_local(entry.get("details"))
+            latencia = (now - created).total_seconds() if created else None
+            monitor_history.append_event(
+                hdir,
+                "lead",
+                origen=origen,
+                at=entry.get("at") or "",
+                lead_id=entry.get("lead_id") or "",
+                bandeja=e.get("bandeja") or "",
+                status=e.get("status") or "",
+                created_at=created.isoformat(timespec="seconds") if created else "",
+                latencia_s=round(latencia, 1) if latencia is not None else None,
+                asignado_a=entry.get("asignado_a") or "",
+            )
+        elif e.get("type") == "bandeja_error":
+            monitor_history.append_event(
+                hdir,
+                "error",
+                origen=origen,
+                clase=str(e.get("error") or ""),
+                bandeja=e.get("bandeja") or "",
+                mensaje=str(e.get("detalle") or e.get("error") or "")[:200],
+            )
+    if cycle_error:
+        monitor_history.append_event(
+            hdir,
+            "error",
+            origen=origen,
+            clase=cycle_error,
+            bandeja="",
+            mensaje=mensaje[:200],
+        )
+
+
 def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
     """Cuerpo del ciclo. ``force`` ignora el toggle (revisión manual) pero
     las franjas se respetan siempre: sin turno vigente el ciclo corre en
@@ -992,6 +1106,7 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
     if pause_reason:
         touch_cycle(state, pause_reason)
         monitor_write_state(config, state)
+        _record_cycle_history(config, state, [], None, en_franja=False, pausa=pause_reason)
         # Sin broadcast la UI queda con la tarjeta de un estado viejo: la
         # pausa no emite cycle_start/end, es el único aviso que recibe la vista.
         broadcast_event({"type": "monitor_state", "paused_reason": pause_reason})
@@ -1003,6 +1118,8 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         state["solo_listar"] = True
     timeout_seconds = int(config.get("timeouts", {}).get("page_load_seconds", 30))
     driver = None
+    cycle_dur: float | None = None
+    cycle_error_msg = ""
     global monitor_cycle_active
     try:
         monitor_cycle_active = True
@@ -1017,7 +1134,9 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         ensure_monitor_window(driver, adopt_urls=adopt_urls, debugger_address=debugger_address)
         # diag_dir: screenshots de "sin_panel" van a ui_output para revisión.
         diag_dir = ROOT / config.get("ui_output_directory", "ui_output")
+        cycle_start = time.monotonic()
         events = run_cycle(driver, config, state, timeout_seconds, diag_dir=diag_dir)
+        cycle_dur = round(time.monotonic() - cycle_start, 2)
         # La URL final (reporte o Lead tras un Pick Up) identifica la ventana
         # si el navegador se reinicia y la restauración la recupera. Si la
         # pestaña quedó cerrada el sondeo muere: no amerita error de ciclo.
@@ -1038,12 +1157,22 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         touch_cycle(state, reason)
         print(f"[monitor] ciclo falló ({reason}): {error}", flush=True)
         events = [{"type": "cycle_error", "error": type(error).__name__, "reason": reason}]
+        cycle_error_msg = str(error)[:200]
         _note_browser_failure(reason == "navegador_trabado", config)
     finally:
         monitor_cycle_active = False
         broadcast_event({"type": "monitor", "status": "cycle_end"})
         # Sin release_driver: la sesión del monitor sobrevive entre ciclos.
         # Si falló en este ciclo, el próximo la sondea y la recrea.
+    _record_cycle_history(
+        config,
+        state,
+        events,
+        cycle_dur,
+        en_franja=bool(turno_activo and not state.get("solo_listar")),
+        cycle_error=(events[0]["error"] if events and events[0].get("type") == "cycle_error" else None),
+        mensaje=cycle_error_msg,
+    )
     if any(e.get("type") == PAUSE_SESSION_LOST for e in events):
         touch_cycle(state, PAUSE_SESSION_LOST)
     monitor_write_state(config, _merge_cycle_state(config, state, pre_results))
@@ -1150,9 +1279,7 @@ def _drain_pending_locked() -> None:
                 removed = clear_results(state)
                 monitor_write_state(cfg, state)
                 broadcast_event({"type": "monitor", "status": "results_cleared"})
-                broadcast_event(
-                    {"type": "operation", "status": "iniciado", "operation": operation, "removed": removed}
-                )
+                broadcast_event({"type": "operation", "status": "iniciado", "operation": operation, "removed": removed})
             except Exception as error:  # noqa: BLE001 — el error se reporta y se sigue
                 broadcast_event(
                     {"type": "operation", "status": "error", "operation": operation, "motivo": str(error)[:200]}
@@ -1351,6 +1478,28 @@ def _start_run(route: str, cfg: dict, queue_directory: Path, run_id: str) -> tup
             str(queue_directory / "cola_laboratorio_activa.metricas.json"),
             str(frozen_path),
         ]
+    elif route == "/run-lectura":
+        active_path = queue_directory / ACTIVE_LECTURA_QUEUE
+        try:
+            validate_lectura_queue(json.loads(active_path.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            return 400, f"Cola de lectura inválida: {error}"
+        try:
+            frozen_path = freeze_active_lectura_queue(queue_directory, run_id)
+        except OSError:
+            return 500, "no se pudo congelar la cola de lectura"
+        command = [
+            sys.executable,
+            str(ROOT / "run_read_intentos_queue.py"),
+            "--auto",
+            "--run-id",
+            run_id,
+            "--results",
+            str(queue_directory / "cola_lectura_activa.resultado.json"),
+            "--metrics",
+            str(queue_directory / "cola_lectura_activa.metricas.json"),
+            str(frozen_path),
+        ]
     else:
         try:
             frozen_path = freeze_active_queue(queue_directory, run_id)
@@ -1440,6 +1589,15 @@ def freeze_active_close_queue(queue_directory: Path, run_id: str) -> Path:
     return freeze_queue(
         queue_directory / ACTIVE_CLOSE_QUEUE,
         queue_directory / f"cierre_{run_id}.json",
+        run_id,
+    )
+
+
+def freeze_active_lectura_queue(queue_directory: Path, run_id: str) -> Path:
+    """Congela la cola de lectura activa (``cola_lectura_activa.json``)."""
+    return freeze_queue(
+        queue_directory / ACTIVE_LECTURA_QUEUE,
+        queue_directory / f"lectura_{run_id}.json",
         run_id,
     )
 
@@ -1922,6 +2080,41 @@ def make_handler(token: str, config: dict | None = None):
                     entries = [e for e in entries if e["at"][:10] <= hasta[:10]]
                 self._send(200, {"entries": entries})
                 return
+            if route == "/api/monitor/historial":
+                if not self._authorized():
+                    self._send(403, {"error": "token inválido o ausente"})
+                    return
+                cfg = config or load_config()
+                params = parse_qs(urlparse(self.path).query)
+                desde = str((params.get("desde") or [""])[0]).strip()
+                hasta = str((params.get("hasta") or [""])[0]).strip()
+                interval = float(cfg.get("monitor_interval_seconds") or MONITOR_INTERVAL_SECONDS)
+                self._send(
+                    200,
+                    monitor_history.aggregate(
+                        _monitor_history_dir(cfg), desde=desde, hasta=hasta, interval_seconds=interval
+                    ),
+                )
+                return
+            if route == "/api/monitor/historial/export":
+                if not self._authorized():
+                    self._send(403, {"error": "token inválido o ausente"})
+                    return
+                cfg = config or load_config()
+                params = parse_qs(urlparse(self.path).query)
+                desde = str((params.get("desde") or [""])[0]).strip()
+                hasta = str((params.get("hasta") or [""])[0]).strip()
+                lines = [
+                    json.dumps(e, ensure_ascii=False)
+                    for e in monitor_history.iter_events(_monitor_history_dir(cfg), desde, hasta)
+                ]
+                rango = f"{(desde or 'todo')}_a_{(hasta or 'hoy')}"
+                self._send_binary(
+                    ("\n".join(lines) + "\n").encode("utf-8"),
+                    "application/x-ndjson",
+                    f"monitor_historial_{rango}.jsonl",
+                )
+                return
             if route in API_FILES:
                 if not self._authorized():
                     self._send(403, {"error": "token inválido o ausente"})
@@ -2090,6 +2283,12 @@ def make_handler(token: str, config: dict | None = None):
             elif urlparse(self.path).path == "/api/laboratorio-queue":
                 try:
                     validate_laboratory_queue(payload)
+                except ValueError as error:
+                    self._send(400, {"error": str(error)})
+                    return
+            elif urlparse(self.path).path == "/api/lectura-queue":
+                try:
+                    validate_lectura_queue(payload)
                 except ValueError as error:
                     self._send(400, {"error": str(error)})
                     return
@@ -2295,6 +2494,7 @@ def make_handler(token: str, config: dict | None = None):
                     enabled = body.get("enabled") if isinstance(body, dict) else None
                 state["enabled"] = not state["enabled"] if enabled is None else bool(enabled)
                 monitor_write_state(cfg, state)
+                _record_power(cfg, state, "toggle_usuario")
                 broadcast_event({"type": "monitor_state", "enabled": state["enabled"]})
                 self._send(200, {"enabled": state["enabled"]})
                 return
@@ -2309,6 +2509,7 @@ def make_handler(token: str, config: dict | None = None):
                     solo_listar = body.get("solo_listar") if isinstance(body, dict) else None
                 state["solo_listar"] = not state["solo_listar"] if solo_listar is None else bool(solo_listar)
                 monitor_write_state(cfg, state)
+                _record_power(cfg, state, "solo_listar_on" if state["solo_listar"] else "solo_listar_off")
                 broadcast_event({"type": "monitor_state", "solo_listar": state["solo_listar"]})
                 self._send(200, {"solo_listar": state["solo_listar"]})
                 return
@@ -2464,6 +2665,7 @@ def make_handler(token: str, config: dict | None = None):
                 "/run-close": ACTIVE_CLOSE_QUEUE,
                 "/run-distribucion": ACTIVE_DISTRIBUCION_QUEUE,
                 "/run-laboratorio": ACTIVE_LABORATORY_QUEUE,
+                "/run-lectura": ACTIVE_LECTURA_QUEUE,
             }.get(route, ACTIVE_QUEUE)
             self._send(202, {"status": "iniciado", "queue": queue_name, "run_id": run_id})
 
@@ -2492,6 +2694,8 @@ def main() -> int:
         print(f"El puerto {SERVER_PORT} ya está en uso por otro proceso; esta instancia cierra.")
         return 0
     session_path = write_session_file(ui_output_directory, SERVER_PORT, token)
+    # Arranque = evento power: también cierra el tramo de una caída previa.
+    _record_power(config, monitor_read_state(config), "arranque_servidor")
     print(f"Servidor del bot en http://127.0.0.1:{SERVER_PORT} (solo localhost).")
     print(f"Sesión para la UI: {session_path}")
     print("La UI dispara el bot con el botón 'Ejecutar bot'. Ctrl+C para salir.")

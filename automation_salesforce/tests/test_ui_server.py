@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import monitor_history
 from ui_server import SESSION_FILE, freeze_active_queue, make_handler, write_session_file
 
 
@@ -664,6 +665,107 @@ class UiServerApiTests(unittest.TestCase):
         payload = json.loads(body)
         self.assertEqual(payload["operation"], "cierre")
         self.assertIn("cierre", payload["operations"])
+
+    def _valid_lectura_queue(self):
+        return {
+            "operation": "read_intentos",
+            "generated_at": "t",
+            "country": "argentina",
+            "leads": [{"lead_id": "00Q000000000001AAA"}],
+        }
+
+    def test_put_lectura_queue_validates(self):
+        with TemporaryDirectory() as tmp, patch("ui_server.API_FILES", {"/api/lectura-queue": Path(tmp) / "l.json"}):
+            status, payload = self._put("/api/lectura-queue", self._valid_lectura_queue())
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["leads"], 1)
+
+            bad = {"operation": "read_intentos", "country": "argentina", "leads": [{"lead_id": "x"}]}
+            status, payload = self._put("/api/lectura-queue", bad)
+            self.assertEqual(status, 400)
+            self.assertIn("Lead ID", payload["error"])
+
+            missing_op = {"leads": [{"lead_id": "00Q000000000001AAA"}]}
+            status, _ = self._put("/api/lectura-queue", missing_op)
+            self.assertEqual(status, 400)
+
+    def test_lectura_results_endpoint_reads_only_whitelisted_file(self):
+        status, _ = self._get("/api/lectura-results")
+        self.assertEqual(status, 403)
+        with TemporaryDirectory() as tmp, patch("ui_server.API_FILES", {"/api/lectura-results": Path(tmp) / "r.json"}):
+            status, body = self._get("/api/lectura-results", token="token-x")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), [])
+
+    def test_run_lectura_freezes_and_launches_read_runner(self):
+        import ui_server
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(ui_server, "ROOT", Path(tmp)),
+            patch.object(ui_server, "load_config", return_value={}),
+            patch("ui_server.debugger_is_listening", return_value=True),
+            patch("ui_server.debugger_http_ready", return_value=True),
+            patch("ui_server.debugger_session_attachable", return_value=True),
+            patch("ui_server.subprocess.Popen") as popen,
+        ):
+            (Path(tmp) / "queues").mkdir()
+            (Path(tmp) / "queues" / "cola_lectura_activa.json").write_text(
+                json.dumps(self._valid_lectura_queue()), encoding="utf-8"
+            )
+            popen.return_value.poll.return_value = None
+            status, payload = self._post("/run-lectura")
+
+            self.assertEqual(status, 202)
+            argv = popen.call_args.args[0]
+            self.assertIn("run_read_intentos_queue.py", argv[1])
+            self.assertIn("--run-id", argv)
+            frozen = Path(tmp) / "queues" / f"lectura_{payload['run_id']}.json"
+            self.assertTrue(frozen.is_file())
+            self.assertEqual(json.loads(frozen.read_text())["run_id"], payload["run_id"])
+            self.assertIn("lectura", ui_server.running_operations)
+        ui_server.running_operations.clear()
+
+    def test_run_lectura_rejects_invalid_queue_without_spawn(self):
+        import ui_server
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(ui_server, "ROOT", Path(tmp)),
+            patch.object(ui_server, "load_config", return_value={}),
+            patch("ui_server.debugger_is_listening", return_value=True),
+            patch("ui_server.debugger_http_ready", return_value=True),
+            patch("ui_server.debugger_session_attachable", return_value=True),
+            patch("ui_server.subprocess.Popen") as popen,
+        ):
+            (Path(tmp) / "queues").mkdir()
+            (Path(tmp) / "queues" / "cola_lectura_activa.json").write_text(
+                json.dumps({"operation": "read_intentos", "leads": [{"lead_id": "x"}]}),
+                encoding="utf-8",
+            )
+            status, payload = self._post("/run-lectura")
+
+        self.assertEqual(status, 400)
+        self.assertIn("inválida", payload["error"])
+        popen.assert_not_called()
+
+    def test_run_lectura_rejects_missing_queue_without_spawn(self):
+        import ui_server
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(ui_server, "ROOT", Path(tmp)),
+            patch.object(ui_server, "load_config", return_value={}),
+            patch("ui_server.debugger_is_listening", return_value=True),
+            patch("ui_server.debugger_http_ready", return_value=True),
+            patch("ui_server.debugger_session_attachable", return_value=True),
+            patch("ui_server.subprocess.Popen") as popen,
+        ):
+            (Path(tmp) / "queues").mkdir()
+            status, payload = self._post("/run-lectura")
+
+        self.assertEqual(status, 400)
+        popen.assert_not_called()
 
 
 class UiServerMonitorTests(unittest.TestCase):
@@ -2753,6 +2855,21 @@ class HistorialApiTests(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read())
 
+    def _post(self, path, payload, token="token-x"):
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}",
+            data=json.dumps(payload).encode(),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        if token:
+            request.add_header("X-Bot-Token", token)
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read())
+
     def _write_json(self, name, entries):
         (self.queue_dir / name).write_text(json.dumps(entries), encoding="utf-8")
 
@@ -2859,6 +2976,100 @@ class HistorialApiTests(unittest.TestCase):
         status, body = self._get("/api/historial")
         self.assertEqual(status, 200)
         self.assertEqual({e["cola"] for e in body["entries"]}, {"documentar"})
+
+    def _seed_monitor_history(self):
+        hdir = Path(self._tmp.name) / "ui_output" / "monitor_history"
+        hdir.mkdir(parents=True, exist_ok=True)
+        (hdir / "monitor_20261130.jsonl").write_text(
+            "\n".join(
+                [
+                    json.dumps({"tipo": "power", "at": "2026-11-30T10:00:00+00:00", "estado": "on"}),
+                    json.dumps({"tipo": "power", "at": "2026-11-30T11:00:00+00:00", "estado": "off"}),
+                    json.dumps({"tipo": "cycle", "at": "2026-11-30T10:02:00+00:00", "ok": True, "en_franja": True, "dur_s": 10}),
+                    json.dumps({"tipo": "lead", "at": "2026-11-30T10:03:00+00:00", "status": "tomado", "bandeja": "AR", "latencia_s": 600}),
+                    json.dumps({"tipo": "error", "at": "2026-11-30T10:06:00+00:00", "clase": "TimeoutException", "bandeja": "AR"}),
+                    "{linea rota",
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+    def test_monitor_historial_sin_token_403(self):
+        status, _ = self._get("/api/monitor/historial", token=None)
+        self.assertEqual(status, 403)
+        status, _ = self._get("/api/monitor/historial/export", token=None)
+        self.assertEqual(status, 403)
+
+    def test_monitor_historial_agrega_eventos_del_rango(self):
+        self._seed_monitor_history()
+        status, body = self._get("/api/monitor/historial?desde=2026-11-30&hasta=2026-11-30")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["uptime_seconds"], 3600)
+        self.assertEqual(body["ciclos"], {"ok": 1, "error": 0})
+        self.assertEqual(body["leads"]["tomados"], 1)
+        self.assertEqual(body["errores"]["por_tipo"], {"TimeoutException": 1})
+        self.assertEqual(body["eventos"]["lead"], 1)
+
+    def test_monitor_historial_export_ndjson(self):
+        self._seed_monitor_history()
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/monitor/historial/export?hasta=2026-11-30"
+        )
+        request.add_header("X-Bot-Token", "token-x")
+        with urllib.request.urlopen(request) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get_content_type(), "application/x-ndjson")
+            self.assertIn("monitor_historial_", response.headers.get("Content-Disposition"))
+            lines = [line for line in response.read().decode("utf-8").splitlines() if line.strip()]
+        self.assertEqual(len(lines), 5)  # la línea rota no se exporta
+        for line in lines:
+            self.assertIn("tipo", json.loads(line))
+
+    def test_monitor_toggle_registra_evento_power(self):
+        status, _ = self._post("/api/monitor/toggle", {}, token="token-x")
+        self.assertEqual(status, 200)
+        hdir = Path(self._tmp.name) / "ui_output" / "monitor_history"
+        events = [e for e in monitor_history.iter_events(hdir) if e.get("tipo") == "power"]
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["motivo"], "toggle_usuario")
+        self.assertEqual(events[0]["estado"], "on")
+        self.assertIn("equipo", events[0]["origen"])
+
+    def test_record_cycle_history_vuelca_ciclo_leads_y_errores(self):
+        import ui_server
+
+        cfg = dict(self.config)
+        state = {"bot_owner": "Ana", "solo_listar": False}
+        events = [
+            {"type": "bandeja_scan", "bandeja": "AR", "rows": 30, "unassigned": 2},
+            {
+                "type": "lead_result",
+                "bandeja": "AR",
+                "status": "tomado",
+                "entry": {
+                    "lead_id": "00QAAA000000000AAA",
+                    "at": "2026-11-30T10:03:00+00:00",
+                    "details": {"fecha_creacion": "30/11/2026 09:50 AM", "nombre": "X"},
+                    "asignado_a": "Ana",
+                },
+            },
+            {"type": "bandeja_error", "bandeja": "CO", "error": "TimeoutException"},
+        ]
+        ui_server._record_cycle_history(cfg, state, events, 42.0, en_franja=True)
+        hdir = Path(self._tmp.name) / "ui_output" / "monitor_history"
+        tipos = [e["tipo"] for e in monitor_history.iter_events(hdir)]
+        self.assertEqual(tipos.count("cycle"), 1)
+        self.assertEqual(tipos.count("lead"), 1)
+        self.assertEqual(tipos.count("error"), 1)
+        lead = next(e for e in monitor_history.iter_events(hdir) if e["tipo"] == "lead")
+        self.assertEqual(lead["bandeja"], "AR")
+        self.assertEqual(lead["asignado_a"], "Ana")
+        self.assertIsNotNone(lead.get("latencia_s"))
+        self.assertNotIn("nombre", lead)  # sin PII: details no viajan
+        cycle = next(e for e in monitor_history.iter_events(hdir) if e["tipo"] == "cycle")
+        self.assertTrue(cycle["ok"])
+        self.assertTrue(cycle["en_franja"])
+        self.assertEqual(cycle["bandejas"][0]["sin_asignar"], 2)
 
     def test_laboratorio_timestamp_se_normaliza_a_at(self):
         self._write_jsonl(

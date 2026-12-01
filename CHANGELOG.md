@@ -17,6 +17,48 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Agregado — Informe de impacto + observabilidad del Monitor
+
+- **Historial del monitor** (`monitor_history.py`): un archivo JSONL por día,
+  sin límite de retención y sin PII. Registra encendidos/apagados (`power`),
+  cada ciclo (duración, en_franja, conteos por bandeja, ok/error), cada
+  resultado de lead (`lead`, con latencia creación→toma) y cada error por
+  tipo (`error`). Cada evento lleva `origen` {usuario, equipo, app_version}
+  para la base compartida futura. Si el I/O falla, el ciclo sigue igual.
+- **`GET /api/monitor/historial`**: agregados del período calculados en el
+  backend — uptime total y en franja, disponibilidad, leads por estado,
+  mediana/p90 de reacción, matriz día×hora de entrantes/tomados, errores
+  por tipo y últimos 20. **`GET /api/monitor/historial/export`**: NDJSON del
+  rango, listo para sincronizar.
+- **Informe de impacto (Menú)**: hero con horas delegadas al bot, horas de
+  vigilancia delegada del monitor, leads gestionados, éxito real (sin casos
+  sin trabajo: ya asignado/ya cerrado/omitidos) y equivalente en jornadas
+  de auxiliar — cada tarjeta compara con el período anterior igual de largo.
+- **Ranking de tareas por tiempo delegado**: una fila por tarea
+  (Documentar, Cierre, Distribución, Apertura, Monitor, Laboratorio aparte),
+  ordenadas por beneficio; clic abre el informe de la tarea.
+- **Pestaña Apertura**: alimentada de los lotes persistidos
+  (`/api/apertura/disponibles`), estados por lead.
+- **Pestaña Monitor**: KPIs de encendido (total y en franja), disponibilidad,
+  leads tomados, leads/hora y reacción mediana; heatmap día-semana×hora de
+  leads entrantes; timeline de disponibilidad por día (encendido/con
+  errores/apagado) y errores por tipo con tabla de los últimos.
+- **Resumen para Dirección**: una página con período, 4 tarjetas de impacto
+  y tabla por tarea — sin IDs de leads ni créditos. Notas metodológicas
+  actualizadas: «horas delegadas» es tiempo que el bot trabajó por el
+  equipo (no lo que tardaría una persona) y la tasa excluye casos sin trabajo.
+- **Pie global** con versión y «procesamiento 100% local» + créditos del
+  creador (se oculta al imprimir).
+
+### Limitación conocida
+
+- Con datos de los primeros días puede darse `uptime_franja_seconds` mayor
+  que `uptime_seconds`: los eventos `power` empezaron a registrarse después
+  que los ciclos ya corrían. Conforme se acumule historial nuevo se
+  estabiliza; el panel usa en franja como medida de vigilancia delegada.
+
+
+
 ### Agregado
 
 - **Laboratorio: leads sin preferencia de contacto**: checkbox "Enviar
@@ -61,7 +103,12 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 - **Créditos del creador** en el pie global de la app (franja con el
   mismo gradiente del header y letras blancas, visible en todas las
   vistas): José Manuel de la Colina · jose.de-la-colina@renault.com.
-  El pie se oculta al imprimir el Resumen para Dirección.
+  El pie se oculta al imprimir el Resumen para Dirección. El mismo pie
+  destaca además "Automatización Gestión de Leads vX.Y.Z — procesamiento
+  100% local…" (antes era una nota gris al final de la página).
+- **Barras por sección desarmadas**: cada fila de barra perdió su cierre
+  `</div>` y las filas se anidaban, descuadrando la grilla de gráficos.
+  Test: `test_ui_monitor.py::UiMonitorViewTests.test_dashboard_bar_rows_are_closed`.
 - **Contraste del header**: los botones Inicio/Laboratorio/Informes ya
   no pierden el texto al pasar el mouse (fondo claro + texto oscuro,
   igual que los botones de la app); la vista activa se marca distinto.

@@ -143,15 +143,104 @@ API_FILES = {
     "/api/laboratorio-results": ROOT / "queues" / "cola_laboratorio_activa.resultado.json",
     "/api/laboratorio-metrics": ROOT / "queues" / "cola_laboratorio_activa.metricas.json",
 }
+
+# Fuentes del historial consolidado (/api/historial): archivo resultado activo
+# de cada cola. Laboratorio acumula JSONL; las demás, un array JSON.
+HISTORY_QUEUES = {
+    "documentar": "cola_activa.resultado.json",
+    "cierre": "cola_cierre_activa.resultado.json",
+    "distribucion": "cola_distribucion_activa.resultado.json",
+    "laboratorio": "cola_laboratorio_activa.resultado.json",
+}
+
+_HISTORY_COMMON_KEYS = {"lead_id", "run_id", "status", "at", "elapsed_seconds"}
+
+
+def _history_source_entries(cola: str, path: Path) -> list:
+    """Entradas crudas de una fuente: array JSON o JSONL tolerante a líneas
+    rotas. Archivo faltante o JSON inválido → fuente vacía."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    if cola == "laboratorio":
+        entries = []
+        for line in text.splitlines():
+            line = line.strip()
+            if line:
+                try:
+                    entries.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        return entries
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return []
+    return data if isinstance(data, list) else []
+
+
+def history_entries(cfg: dict) -> list[dict]:
+    """Historial normalizado de las 4 colas, más reciente primero."""
+    queue_directory = ROOT / cfg.get("queue_directory", "queues")
+    entries = []
+    for cola, filename in HISTORY_QUEUES.items():
+        for item in _history_source_entries(cola, queue_directory / filename):
+            if not isinstance(item, dict):
+                continue
+            entries.append(
+                {
+                    "cola": cola,
+                    "run_id": str(item.get("run_id") or "sin_run"),
+                    "at": str(item.get("at") or item.get("timestamp") or ""),
+                    "lead_id": str(item.get("lead_id") or ""),
+                    "status": str(item.get("status") or ""),
+                    "elapsed_seconds": item.get("elapsed_seconds"),
+                    "extra": {k: v for k, v in item.items() if k not in _HISTORY_COMMON_KEYS},
+                }
+            )
+    entries.sort(key=lambda e: e.get("at") or "", reverse=True)
+    return entries
+
+
 WRITABLE_API = {"/api/queue", "/api/close-queue", "/api/distribucion-queue", "/api/laboratorio-queue"}
 
-current_process: subprocess.Popen | None = None
-# Identifica qué runner tiene la exclusión mutua: la UI muestra la operación
-# activa y el reinicio del navegador se bloquea con cualquiera de las dos.
-current_operation: str | None = None
-# Serializa el congelado de la cola y el arranque del runner: un PUT o una
-# segunda ejecución no pueden mezclarse con la tanda activa.
-run_lock = threading.Lock()
+# Operaciones en curso por tipo: cada runner trabaja en su propia pestaña del
+# navegador dedicado (browser_factory abre una por sesión) y la sesión de
+# Salesforce es compartida, así que documentación/cierre/distribución/
+# laboratorio pueden correr en paralelo entre sí y con los ciclos del
+# monitor. La misma operación pedida dos veces se encola en
+# ``pending_operations`` y arranca apenas se libera su slot.
+running_operations: dict[str, subprocess.Popen] = {}
+# Tareas en cola: corridas (/run*) y operaciones instantáneas bloqueadas por
+# un ciclo/corrida (limpiar listas). Cada entrada: {"route", "operation",
+# "enqueued_at"}. Se despacha cuando su condición se libera.
+pending_operations: list[dict] = []
+# Serializa el congelado de la cola, el arranque del runner y la cola de
+# ejecución: un PUT o una segunda ejecución no pueden mezclarse con la tanda.
+run_lock = threading.RLock()
+
+ROUTE_OPERATION = {
+    "/run": "documentacion",
+    "/run-close": "cierre",
+    "/run-distribucion": "distribucion",
+    "/run-laboratorio": "laboratorio",
+}
+
+# Operaciones instantáneas encolables cuando están bloqueadas por una
+# corrida/ciclo activo. La clave identifica la tarea para deduplicar.
+PENDING_KINDS = (
+    "monitor_clear_results",
+    "distribucion_clear_results",
+    "monitor_check",
+    "restart_browser",
+)
+
+
+def live_operations() -> dict[str, subprocess.Popen]:
+    """Operaciones con proceso vivo. Segura de llamar con o sin ``run_lock``."""
+    with run_lock:
+        return {op: proc for op, proc in running_operations.items() if proc.poll() is None}
 
 # --- Monitor de Bandeja + canal de eventos ------------------------------------
 # Si cambia, actualizar el texto fijo "~2 minutos" de documentador_predictivo.html
@@ -407,7 +496,7 @@ def _maybe_restart_browser(config: dict) -> None:
     Solo ocurre ocioso — monitor_tick ya tiene el lock de ciclo y se salta
     si hay una cola de documentación/cierre corriendo."""
     global browser_started_monotonic
-    if current_process is not None and current_process.poll() is None:
+    if live_operations():
         return
     if time.monotonic() - browser_started_monotonic < AUTO_BROWSER_RESTART_SECONDS:
         return
@@ -732,7 +821,14 @@ def ensure_monitor_window(
         adopted = _adopt_restored_monitor_window(driver, debugger_address, adopt_urls or [])
         monitor_window_handle = adopted
     if monitor_window_handle and monitor_window_handle in driver.window_handles:
-        if driver.current_window_handle != monitor_window_handle:
+        # La pestaña activa del ciclo anterior (p.ej. la del lead tras un
+        # Pick Up) puede haberse cerrado: leer el handle activo muere con
+        # NoSuchWindowException aunque la ventana del monitor siga viva.
+        try:
+            on_monitor = driver.current_window_handle == monitor_window_handle
+        except WebDriverException:
+            on_monitor = False
+        if not on_monitor:
             driver.switch_to.window(monitor_window_handle)
     else:
         try:
@@ -887,7 +983,7 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         return []
     turno_activo = _any_turno_activo(state)
     pause_reason = None
-    if current_process is not None and current_process.poll() is None:
+    if live_operations():
         pause_reason = PAUSE_RUN_ACTIVO
     elif not force and not turno_activo:
         pause_reason = PAUSE_FUERA_DE_HORARIO
@@ -923,9 +1019,14 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         diag_dir = ROOT / config.get("ui_output_directory", "ui_output")
         events = run_cycle(driver, config, state, timeout_seconds, diag_dir=diag_dir)
         # La URL final (reporte o Lead tras un Pick Up) identifica la ventana
-        # si el navegador se reinicia y la restauración la recupera.
-        if getattr(driver, "current_url", None):
-            state["monitor_url"] = driver.current_url
+        # si el navegador se reinicia y la restauración la recupera. Si la
+        # pestaña quedó cerrada el sondeo muere: no amerita error de ciclo.
+        try:
+            final_url = driver.current_url
+        except Exception:  # noqa: BLE001 — sondeo best-effort: pestaña cerrada o sesión sin driver
+            final_url = ""
+        if final_url:
+            state["monitor_url"] = final_url
         touch_cycle(state)
         _note_browser_failure(False, config)
     except Exception as error:  # noqa: BLE001 — un ciclo fallido espera al siguiente
@@ -1003,24 +1104,300 @@ def monitor_loop(config: dict, stop: threading.Event) -> None:
         monitor_tick(config)
 
 
+def enqueue_operation(route: str) -> int:
+    """Agrega la tarea a la cola de ejecución y devuelve su posición (1-based).
+
+    Debe llamarse bajo ``run_lock``. Devuelve la posición existente si la misma
+    tarea ya estaba encolada (deduplicación).
+    """
+    operation = ROUTE_OPERATION.get(route, route)
+    for position, item in enumerate(pending_operations, start=1):
+        if item["route"] == route:
+            return position
+    pending_operations.append(
+        {
+            "route": route,
+            "operation": operation,
+            "enqueued_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+    )
+    broadcast_event(
+        {"type": "operation", "status": "encolado", "operation": operation, "position": len(pending_operations)}
+    )
+    return len(pending_operations)
+
+
+def _drain_pending_locked() -> None:
+    """Despacha las tareas encoladas cuya condición se liberó.
+
+    Debe llamarse bajo ``run_lock``. Las corridas repiten las sondas del
+    navegador al despachar: si el puerto está muerto la tarea queda encolada
+    para el próximo tick (el usuario la ve en la UI).
+    """
+    global monitor_cycle_active
+    cfg = load_config()
+    remaining = []
+    for item in pending_operations:
+        route = item["route"]
+        operation = item["operation"]
+        if route == "monitor_clear_results":
+            if monitor_cycle_active or not cycle_lock.acquire(blocking=False):
+                remaining.append(item)
+                continue
+            try:
+                cfg = load_config()
+                state = monitor_read_state(cfg)
+                removed = clear_results(state)
+                monitor_write_state(cfg, state)
+                broadcast_event({"type": "monitor", "status": "results_cleared"})
+                broadcast_event(
+                    {"type": "operation", "status": "iniciado", "operation": operation, "removed": removed}
+                )
+            except Exception as error:  # noqa: BLE001 — el error se reporta y se sigue
+                broadcast_event(
+                    {"type": "operation", "status": "error", "operation": operation, "motivo": str(error)[:200]}
+                )
+            finally:
+                cycle_lock.release()
+            continue
+        if route == "distribucion_clear_results":
+            if "distribucion" in live_operations():
+                remaining.append(item)
+                continue
+            try:
+                API_FILES["/api/distribucion-results"].unlink(missing_ok=True)
+                broadcast_event({"type": "operation", "status": "iniciado", "operation": operation})
+            except OSError as error:
+                broadcast_event(
+                    {"type": "operation", "status": "error", "operation": operation, "motivo": str(error)[:200]}
+                )
+            continue
+        if route == "monitor_check":
+            # La revisión manual solo tiene sentido con el navegador libre:
+            # con corrida viva el ciclo se autopausaría (run_activo).
+            if monitor_cycle_active or live_operations():
+                remaining.append(item)
+                continue
+            if start_manual_check(cfg):
+                broadcast_event({"type": "operation", "status": "iniciado", "operation": operation})
+            else:
+                remaining.append(item)  # lock ocupado: reintenta el próximo tick
+            continue
+        if route == "restart_browser":
+            if live_operations() or monitor_cycle_active:
+                remaining.append(item)
+                continue
+            broadcast_event({"type": "operation", "status": "iniciado", "operation": operation})
+            threading.Thread(target=restart_browser, args=(cfg,), daemon=True).start()
+            continue
+        # Corrida encolada: su slot de operación debe estar libre y el
+        # navegador respondiendo. Sin navegador sano la tarea queda encolada
+        # (un solo aviso; al recuperarse despacha sola en el próximo tick).
+        if operation in live_operations():
+            remaining.append(item)
+            continue
+        debugger_address = cfg.get("debugger_address", "127.0.0.1:9222")
+        if not (debugger_is_listening(debugger_address) and debugger_http_ready(debugger_address)):
+            if not item.get("aviso"):
+                item["aviso"] = True
+                broadcast_event(
+                    {
+                        "type": "operation",
+                        "status": "error",
+                        "operation": operation,
+                        "motivo": "el navegador del bot no responde; la tarea sigue encolada",
+                    }
+                )
+            remaining.append(item)
+            continue
+        if not start_operation_run(route, cfg):
+            # Cola inválida o congelado fallido: queda encolada para el
+            # próximo tick — el error ya se emitió como evento.
+            remaining.append(item)
+    pending_operations[:] = remaining
+
+
+def start_operation_run(route: str, cfg: dict) -> bool:
+    """Arranca el runner de ``route`` encolada.
+
+    Debe llamarse bajo ``run_lock`` con el navegador ya sondeado. Emite un
+    evento de error si no puede arrancar (sin respuesta HTTP porque el
+    despacho es asíncrono).
+    """
+    operation = ROUTE_OPERATION[route]
+    queue_directory = ROOT / cfg["queue_directory"]
+    queue_directory.mkdir(parents=True, exist_ok=True)
+    run_id = "run_" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_" + secrets.token_hex(3)
+    _code, error = _start_run(route, cfg, queue_directory, run_id)
+    if error:
+        broadcast_event({"type": "operation", "status": "error", "operation": operation, "motivo": error})
+        return False
+    broadcast_event({"type": "operation", "status": "iniciado", "operation": operation, "run_id": run_id})
+    return True
+
+
+def _ensure_browser_ready(cfg: dict, route: str) -> str | None:
+    """Sonda el navegador dedicado y lo reinicia una vez si el puerto trabó.
+
+    Devuelve el mensaje de error o ``None`` cuando el navegador está listo.
+    La rama agent-browser del laboratorio no usa WebDriver: con que el
+    endpoint CDP responda alcanza (la CLI se adjunta sola).
+    """
+    debugger_address = cfg.get("debugger_address", "127.0.0.1:9222")
+    if not debugger_is_listening(debugger_address):
+        return (
+            "El navegador dedicado del bot no está abierto. "
+            "Abrilo con INICIAR.bat o el botón 'Reiniciar navegador del bot' y volvé a intentar."
+        )
+    selenium_probe = debugger_session_attachable
+    if route == "/run-laboratorio":
+        try:
+            lab_payload = json.loads(
+                (ROOT / cfg.get("queue_directory", "queues") / ACTIVE_LABORATORY_QUEUE).read_text(encoding="utf-8")
+            )
+            if validate_laboratory_queue(lab_payload).get("engine", "") == "agent_browser":
+                selenium_probe = lambda cfg_, addr_: True  # noqa: E731
+        except (OSError, ValueError, json.JSONDecodeError):
+            pass
+    if debugger_http_ready(debugger_address) and selenium_probe(cfg, debugger_address):
+        return None
+    restart_browser(cfg)
+    if debugger_http_ready(debugger_address) and selenium_probe(cfg, debugger_address):
+        return None
+    return (
+        "El puerto de depuración del navegador dedicado quedó trabado y el "
+        "reinicio automático no lo recuperó. Cerrá la ventana del bot y abrila con INICIAR.bat."
+    )
+
+
+def _start_run(route: str, cfg: dict, queue_directory: Path, run_id: str) -> tuple[int, str | None]:
+    """Congela la cola de ``route`` y lanza su runner en ``running_operations``.
+
+    Devuelve ``(status, error)``: error ``None`` cuando el proceso arrancó.
+    Lo usa el POST /run* directo y el despachador de la cola de ejecución.
+    """
+    operation = ROUTE_OPERATION[route]
+    if route == "/run-close":
+        active_path = queue_directory / ACTIVE_CLOSE_QUEUE
+        try:
+            validate_close_queue(json.loads(active_path.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            return 400, f"Cola de cierre inválida: {error}"
+        try:
+            frozen_path = freeze_active_close_queue(queue_directory, run_id)
+        except OSError:
+            return 500, "no se pudo congelar la cola de cierre"
+        command = [
+            sys.executable,
+            str(ROOT / "run_close_queue.py"),
+            "--auto",
+            "--run-id",
+            run_id,
+            "--results",
+            str(queue_directory / "cola_cierre_activa.resultado.json"),
+            str(frozen_path),
+        ]
+    elif route == "/run-distribucion":
+        active_path = queue_directory / ACTIVE_DISTRIBUCION_QUEUE
+        try:
+            validate_distribucion_queue(json.loads(active_path.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            return 400, f"Cola de distribución inválida: {error}"
+        try:
+            frozen_path = freeze_active_distribucion_queue(queue_directory, run_id)
+        except OSError:
+            return 500, "no se pudo congelar la cola de distribución"
+        # Cada corrida arranca con resultados limpios: el runner appendea y la
+        # UI no debe mezclar corridas (una prueba seguida de una real quedaba
+        # con estados viejos).
+        (queue_directory / "cola_distribucion_activa.resultado.json").unlink(missing_ok=True)
+        command = [
+            sys.executable,
+            str(ROOT / "run_distribucion_queue.py"),
+            "--auto",
+            "--run-id",
+            run_id,
+            "--results",
+            str(queue_directory / "cola_distribucion_activa.resultado.json"),
+            str(frozen_path),
+        ]
+    elif route == "/run-laboratorio":
+        active_path = queue_directory / ACTIVE_LABORATORY_QUEUE
+        try:
+            validate_laboratory_queue(json.loads(active_path.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError, ValueError) as error:
+            return 400, f"Cola del laboratorio inválida: {error}"
+        try:
+            frozen_path = freeze_queue(
+                active_path,
+                queue_directory / f"laboratorio_{run_id}.json",
+                run_id,
+            )
+        except OSError:
+            return 500, "no se pudo congelar la cola del laboratorio"
+        # Resultados limpios por corrida: el runner appendea JSONL y la UI no
+        # debe mezclar ejecuciones (reanudar reusa la misma cola).
+        results_path = queue_directory / "cola_laboratorio_activa.resultado.json"
+        results_path.unlink(missing_ok=True)
+        command = [
+            sys.executable,
+            str(ROOT / "run_laboratory_queue.py"),
+            "--auto",
+            "--run-id",
+            run_id,
+            "--results",
+            str(results_path),
+            "--metrics",
+            str(queue_directory / "cola_laboratorio_activa.metricas.json"),
+            str(frozen_path),
+        ]
+    else:
+        try:
+            frozen_path = freeze_active_queue(queue_directory, run_id)
+        except OSError:
+            return 500, "no se pudo congelar la cola activa"
+        try:
+            load_queue_file(str(frozen_path), queue_directory)
+        except (OSError, ValueError):
+            return 400, "Cola de documentación vacía o inválida. Revisá los intentos pendientes."
+        command = [
+            sys.executable,
+            str(ROOT / "run_document_queue.py"),
+            "--auto",
+            "--run-id",
+            run_id,
+            "--results",
+            str(queue_directory / "cola_activa.resultado.json"),
+            "--snapshots",
+            str(ROOT / cfg.get("ui_output_directory", "ui_output") / "cola_activa.snapshots.json"),
+            "--metrics",
+            str(queue_directory / "cola_activa.metricas.json"),
+            str(frozen_path),
+        ]
+    # Si la corrida anterior del mismo tipo terminó entre ticks del watcher,
+    # se emite su run_finished acá: sin esto el evento se pierde al pisar la
+    # entrada y la UI no muestra el resumen de esa corrida.
+    stale = running_operations.pop(operation, None)
+    if stale is not None and stale.poll() is not None:
+        broadcast_event({"type": "run_finished", "operation": operation, "exit_code": stale.returncode})
+    running_operations[operation] = subprocess.Popen(command, cwd=str(ROOT))
+    return 200, None
+
+
 def run_status_watcher(stop: threading.Event) -> None:
-    """Emite un evento cuando un run de documentación/cierre termina.
+    """Emite un evento por cada corrida que termina y drena la cola de tareas.
 
     Reemplaza el polling de la UI: el estado del bot llega por SSE en el momento
-    del cambio en vez de releerse cada pocos segundos.
+    del cambio en vez de releerse cada pocos segundos. Con operaciones en
+    paralelo cada una reporta su propio ``run_finished``.
     """
-    was_running = current_process is not None and current_process.poll() is None
     while not stop.wait(RUN_STATUS_POLL_SECONDS):
-        running = current_process is not None and current_process.poll() is None
-        if was_running and not running:
-            broadcast_event(
-                {
-                    "type": "run_finished",
-                    "operation": current_operation,
-                    "exit_code": None if current_process is None else current_process.returncode,
-                }
-            )
-        was_running = running
+        with run_lock:
+            finished = [op for op, proc in running_operations.items() if proc.poll() is not None]
+            for op in finished:
+                proc = running_operations.pop(op)
+                broadcast_event({"type": "run_finished", "operation": op, "exit_code": proc.returncode})
+            _drain_pending_locked()
 
 
 def app_version() -> str:
@@ -1347,7 +1724,7 @@ def make_handler(token: str, config: dict | None = None):
                 "paused_reason": state["paused_reason"],
                 "last_cycle_at": state["last_cycle_at"],
                 "cycle_running": monitor_cycle_active,
-                "bot_running": current_process is not None and current_process.poll() is None,
+                "bot_running": bool(live_operations()),
                 "bandejas": state["bandejas"],
                 "schedule": state["schedule"],
                 "equipo": state.get("equipo", []),
@@ -1400,6 +1777,9 @@ def make_handler(token: str, config: dict | None = None):
                                 "desde": lote.get("desde"),
                                 "hasta": lote.get("hasta"),
                                 "creado": lote.get("creado"),
+                                "leads": [
+                                    {"lead_id": lead_id, **entry} for lead_id, entry in lote.get("leads", {}).items()
+                                ],
                             }
                             for lote in apertura_store.lotes(_apertura_store_dir(cfg))
                         ],
@@ -1428,10 +1808,10 @@ def make_handler(token: str, config: dict | None = None):
                 ui_output = ROOT / cfg.get("ui_output_directory", "ui_output")
                 store = LaboratoryStore(store_path_for(ui_output))
                 latest = store.latest_run() or {}
-                running = current_process is not None and current_process.poll() is None
+                running = "laboratorio" in live_operations()
                 payload = {
                     "bot_running": running,
-                    "operation": current_operation if running else None,
+                    "operation": "laboratorio" if running else None,
                     "latest_run": latest,
                     "runs": store.recent_runs(20),
                 }
@@ -1504,17 +1884,43 @@ def make_handler(token: str, config: dict | None = None):
                 self._send(200, {"results": entries})
                 return
             if route == "/status":
-                running = current_process is not None and current_process.poll() is None
+                with run_lock:
+                    live = sorted(live_operations())
+                    dead = [p for p in running_operations.values() if p.poll() is not None]
+                    pending = [item["operation"] for item in pending_operations]
                 self._send(
                     200,
                     {
-                        "running": running,
-                        "operation": current_operation if running else None,
-                        "exit_code": None if running or current_process is None else current_process.returncode,
+                        "running": bool(live),
+                        "operations": live,
+                        "operation": live[0] if live else None,
+                        "exit_code": dead[0].returncode if dead else None,
+                        "pending_operations": pending,
                         "monitor_cycle": monitor_cycle_active,
                         "version": app_version(),
                     },
                 )
+                return
+            if route == "/api/historial":
+                if not self._authorized():
+                    self._send(403, {"error": "token inválido o ausente"})
+                    return
+                cfg = config or load_config()
+                params = parse_qs(urlparse(self.path).query)
+                cola = str((params.get("cola") or [""])[0]).strip()
+                status_filter = str((params.get("status") or [""])[0]).strip()
+                desde = str((params.get("desde") or [""])[0]).strip()
+                hasta = str((params.get("hasta") or [""])[0]).strip()
+                entries = history_entries(cfg)
+                if cola:
+                    entries = [e for e in entries if e["cola"] == cola]
+                if status_filter:
+                    entries = [e for e in entries if e["status"] == status_filter]
+                if desde:
+                    entries = [e for e in entries if e["at"][:10] >= desde[:10]]
+                if hasta:
+                    entries = [e for e in entries if e["at"][:10] <= hasta[:10]]
+                self._send(200, {"entries": entries})
                 return
             if route in API_FILES:
                 if not self._authorized():
@@ -1701,7 +2107,6 @@ def make_handler(token: str, config: dict | None = None):
             self._send(200, response)
 
         def do_POST(self) -> None:
-            global current_process
             route = urlparse(self.path).path
             if not self._authorized():
                 self._send(403, {"error": "token inválido o ausente"})
@@ -1835,7 +2240,16 @@ def make_handler(token: str, config: dict | None = None):
                 return
             if route == "/api/monitor/clear-results":
                 if not cycle_lock.acquire(blocking=False):
-                    self._send(409, {"error": "hay una revision del monitor en curso; reintenta al finalizar"})
+                    with run_lock:
+                        position = enqueue_operation("monitor_clear_results")
+                    self._send(
+                        202,
+                        {
+                            "status": "encolado",
+                            "position": position,
+                            "mensaje": "Hay una revisión del monitor en curso: la lista se limpia apenas termine.",
+                        },
+                    )
                     return
                 try:
                     cfg = config or load_config()
@@ -1846,6 +2260,29 @@ def make_handler(token: str, config: dict | None = None):
                     cycle_lock.release()
                 broadcast_event({"type": "monitor", "status": "results_cleared"})
                 self._send(200, {"status": "lista limpiada", "removed": removed})
+                return
+            if route == "/api/distribucion/clear-results":
+                # El runner appendea al archivo durante la corrida: limpiar a
+                # mitad mezclaría corridas — mismo motivo por el que cada run
+                # arranca con el resultado borrado.
+                if "distribucion" in live_operations():
+                    with run_lock:
+                        position = enqueue_operation("distribucion_clear_results")
+                    self._send(
+                        202,
+                        {
+                            "status": "encolado",
+                            "position": position,
+                            "mensaje": "La distribución está corriendo: la lista se limpia apenas termine.",
+                        },
+                    )
+                    return
+                try:
+                    API_FILES["/api/distribucion-results"].unlink(missing_ok=True)
+                except OSError as error:
+                    self._send(500, {"error": f"no se pudo limpiar la lista: {error}"})
+                    return
+                self._send(200, {"status": "lista limpiada"})
                 return
             if route == "/api/monitor/toggle":
                 cfg = config or load_config()
@@ -1913,11 +2350,23 @@ def make_handler(token: str, config: dict | None = None):
                 self._send(200, {"ok": True})
                 return
             if route == "/api/monitor/check":
-                # Revisión manual: corre ya, sin importar toggle ni franja horaria.
-                if start_manual_check(config or load_config()):
-                    self._send(202, {"status": "revision en curso"})
+                # Revisión manual: corre ya, sin importar toggle ni franja
+                # horaria. Con ciclo o corrida en curso se encola (arranca
+                # apenas termine) en vez de rechazar con 409.
+                cfg = config or load_config()
+                if monitor_cycle_active or live_operations() or not start_manual_check(cfg):
+                    with run_lock:
+                        position = enqueue_operation("monitor_check")
+                    self._send(
+                        202,
+                        {
+                            "status": "encolado",
+                            "position": position,
+                            "mensaje": "Hay un bot o una revisión en curso: la revisión manual corre apenas termine.",
+                        },
+                    )
                 else:
-                    self._send(409, {"error": "ya hay una revision en curso"})
+                    self._send(202, {"status": "revision en curso"})
                 return
             if route == "/api/reload":
                 # Reinicio intencional: el proceso sale con 0 y el guardián
@@ -1927,13 +2376,19 @@ def make_handler(token: str, config: dict | None = None):
                 threading.Timer(0.4, _force_clean_exit).start()
                 return
             if route == "/api/restart-browser":
-                if current_process is not None and current_process.poll() is None:
-                    self._send(409, {"error": "el bot está corriendo; esperá a que termine"})
-                    return
-                if monitor_cycle_active:
+                live = live_operations()
+                if live or monitor_cycle_active:
+                    # El reinicio tumba el navegador compartido: se encola y
+                    # corre solo apenas termine la última corrida/ciclo.
+                    with run_lock:
+                        position = enqueue_operation("restart_browser")
                     self._send(
-                        409,
-                        {"error": "el monitor está revisando las bandejas; esperá a que termine el ciclo"},
+                        202,
+                        {
+                            "status": "encolado",
+                            "position": position,
+                            "mensaje": "Hay tareas en curso: el navegador del bot se reinicia apenas terminen.",
+                        },
                     )
                     return
                 self._send(202, {"status": "reiniciando el navegador del bot"})
@@ -1971,78 +2426,39 @@ def make_handler(token: str, config: dict | None = None):
                 else:
                     self._send(400, {"error": "action inválida (detener|reanudar)"})
                     return
-            if route not in ("/run", "/run-close", "/run-distribucion", "/run-laboratorio"):
+            if route not in ROUTE_OPERATION:
                 self._send(404, {"error": "ruta desconocida"})
                 return
+            operation = ROUTE_OPERATION[route]
             with run_lock:
-                if current_process is not None and current_process.poll() is None:
-                    self._send(409, {"status": "ya esta corriendo", "operation": current_operation})
-                    return
-                if monitor_cycle_active:
+                if operation in live_operations():
+                    # Misma operación ocupada: se encola y arranca sola apenas
+                    # termine la corrida actual (avisado por evento y en /status).
+                    position = enqueue_operation(route)
                     self._send(
-                        409,
+                        202,
                         {
-                            "error": "El Monitor de Bandeja está revisando Salesforce en este "
-                            "momento. Esperá unos segundos a que termine el ciclo y reintentá."
+                            "status": "encolado",
+                            "operation": operation,
+                            "position": position,
+                            "mensaje": "La tarea quedó encolada: se ejecuta apenas termine la corrida actual.",
                         },
                     )
                     return
+                # Operaciones distintas corren en paralelo: cada runner usa su
+                # propia pestaña del navegador dedicado y los ciclos del monitor
+                # usan su ventana fija — no se pisan.
                 cfg = config or load_config()
-                debugger_address = cfg.get("debugger_address", "127.0.0.1:9222")
-                if not debugger_is_listening(debugger_address):
-                    self._send(
-                        503,
-                        {
-                            "error": "El navegador dedicado del bot no está abierto. "
-                            "Abrilo con INICIAR.bat o el botón "
-                            "'Reiniciar navegador del bot' y volvé a intentar.",
-                        },
-                    )
+                browser_error = _ensure_browser_ready(cfg, route)
+                if browser_error:
+                    self._send(503, {"error": browser_error})
                     return
-                # Un puerto trabado puede responder /json y aun así colgar la
-                # sesión de Selenium: la sonda es la prueba decisiva. Si falla
-                # se reinicia el navegador dedicado una sola vez, todavía sin
-                # tocar ningún Lead; si tampoco revive, se rechaza la tanda.
-                # La rama agent-browser del laboratorio no usa WebDriver: con
-                # que el endpoint CDP responda alcanza (la CLI se adjunta sola).
-                selenium_probe = debugger_session_attachable
-                if route == "/run-laboratorio":
-                    try:
-                        lab_payload = json.loads(
-                            (ROOT / cfg.get("queue_directory", "queues") / ACTIVE_LABORATORY_QUEUE).read_text(
-                                encoding="utf-8"
-                            )
-                        )
-                        lab_engine = validate_laboratory_queue(lab_payload).get("engine", "")
-                        if lab_engine == "agent_browser":
-                            selenium_probe = lambda cfg_, addr_: True  # noqa: E731
-                    except (OSError, ValueError, json.JSONDecodeError):
-                        pass
-                if not (debugger_http_ready(debugger_address) and selenium_probe(cfg, debugger_address)):
-                    restart_browser(cfg)
-                    if not (debugger_http_ready(debugger_address) and selenium_probe(cfg, debugger_address)):
-                        self._send(
-                            503,
-                            {
-                                "error": "El puerto de depuración del navegador dedicado "
-                                "quedó trabado y el reinicio automático no lo recuperó. "
-                                "Cerrá la ventana del bot y abrila con INICIAR.bat.",
-                            },
-                        )
-                        return
                 queue_directory = ROOT / "queues"
                 queue_directory.mkdir(parents=True, exist_ok=True)
                 run_id = "run_" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_" + secrets.token_hex(3)
-                if route == "/run-close":
-                    started = self._start_close_run(cfg, queue_directory, run_id)
-                elif route == "/run-distribucion":
-                    started = self._start_distribucion_run(cfg, queue_directory, run_id)
-                elif route == "/run-laboratorio":
-                    started = self._start_laboratory_run(cfg, queue_directory, run_id)
-                else:
-                    started = self._start_document_run(cfg, queue_directory, run_id)
-                if not started:
-                    # La respuesta de error ya la envió el helper.
+                code, error = _start_run(route, cfg, queue_directory, run_id)
+                if error:
+                    self._send(code, {"error": error})
                     return
             queue_name = {
                 "/run-close": ACTIVE_CLOSE_QUEUE,
@@ -2050,139 +2466,6 @@ def make_handler(token: str, config: dict | None = None):
                 "/run-laboratorio": ACTIVE_LABORATORY_QUEUE,
             }.get(route, ACTIVE_QUEUE)
             self._send(202, {"status": "iniciado", "queue": queue_name, "run_id": run_id})
-
-        def _start_document_run(self, cfg: dict, queue_directory: Path, run_id: str) -> bool:
-            global current_process, current_operation
-            try:
-                frozen_path = freeze_active_queue(queue_directory, run_id)
-            except OSError:
-                self._send(500, {"error": "no se pudo congelar la cola activa"})
-                return False
-            try:
-                load_queue_file(str(frozen_path), queue_directory)
-            except (OSError, ValueError):
-                self._send(400, {"error": "Cola de documentación vacía o inválida. Revisá los intentos pendientes."})
-                return False
-            current_operation = "documentacion"
-            current_process = subprocess.Popen(
-                [
-                    sys.executable,
-                    str(ROOT / "run_document_queue.py"),
-                    "--auto",
-                    "--run-id",
-                    run_id,
-                    "--results",
-                    str(queue_directory / "cola_activa.resultado.json"),
-                    "--snapshots",
-                    str(ROOT / cfg.get("ui_output_directory", "ui_output") / "cola_activa.snapshots.json"),
-                    "--metrics",
-                    str(queue_directory / "cola_activa.metricas.json"),
-                    str(frozen_path),
-                ],
-                cwd=str(ROOT),
-            )
-            return True
-
-        def _start_close_run(self, cfg: dict, queue_directory: Path, run_id: str) -> bool:
-            global current_process, current_operation
-            active_path = queue_directory / ACTIVE_CLOSE_QUEUE
-            try:
-                validate_close_queue(json.loads(active_path.read_text(encoding="utf-8")))
-            except (OSError, json.JSONDecodeError, ValueError) as error:
-                self._send(400, {"error": f"Cola de cierre inválida: {error}"})
-                return False
-            try:
-                frozen_path = freeze_active_close_queue(queue_directory, run_id)
-            except OSError:
-                self._send(500, {"error": "no se pudo congelar la cola de cierre"})
-                return False
-            current_operation = "cierre"
-            current_process = subprocess.Popen(
-                [
-                    sys.executable,
-                    str(ROOT / "run_close_queue.py"),
-                    "--auto",
-                    "--run-id",
-                    run_id,
-                    "--results",
-                    str(queue_directory / "cola_cierre_activa.resultado.json"),
-                    str(frozen_path),
-                ],
-                cwd=str(ROOT),
-            )
-            return True
-
-        def _start_distribucion_run(self, cfg: dict, queue_directory: Path, run_id: str) -> bool:
-            global current_process, current_operation
-            active_path = queue_directory / ACTIVE_DISTRIBUCION_QUEUE
-            try:
-                validate_distribucion_queue(json.loads(active_path.read_text(encoding="utf-8")))
-            except (OSError, json.JSONDecodeError, ValueError) as error:
-                self._send(400, {"error": f"Cola de distribución inválida: {error}"})
-                return False
-            try:
-                frozen_path = freeze_active_distribucion_queue(queue_directory, run_id)
-            except OSError:
-                self._send(500, {"error": "no se pudo congelar la cola de distribución"})
-                return False
-            # Cada corrida arranca con resultados limpios: el runner
-            # appendea y la UI no debe mezclar corridas (una prueba seguida
-            # de una real quedaba con estados viejos).
-            (queue_directory / "cola_distribucion_activa.resultado.json").unlink(missing_ok=True)
-            current_operation = "distribucion"
-            current_process = subprocess.Popen(
-                [
-                    sys.executable,
-                    str(ROOT / "run_distribucion_queue.py"),
-                    "--auto",
-                    "--run-id",
-                    run_id,
-                    "--results",
-                    str(queue_directory / "cola_distribucion_activa.resultado.json"),
-                    str(frozen_path),
-                ],
-                cwd=str(ROOT),
-            )
-            return True
-
-        def _start_laboratory_run(self, cfg: dict, queue_directory: Path, run_id: str) -> bool:
-            global current_process, current_operation
-            active_path = queue_directory / ACTIVE_LABORATORY_QUEUE
-            try:
-                validate_laboratory_queue(json.loads(active_path.read_text(encoding="utf-8")))
-            except (OSError, json.JSONDecodeError, ValueError) as error:
-                self._send(400, {"error": f"Cola del laboratorio inválida: {error}"})
-                return False
-            try:
-                frozen_path = freeze_queue(
-                    active_path,
-                    queue_directory / f"laboratorio_{run_id}.json",
-                    run_id,
-                )
-            except OSError:
-                self._send(500, {"error": "no se pudo congelar la cola del laboratorio"})
-                return False
-            # Resultados limpios por corrida: el runner appendea JSONL y la UI
-            # no debe mezclar ejecuciones (reanudar reusa la misma cola).
-            results_path = queue_directory / "cola_laboratorio_activa.resultado.json"
-            results_path.unlink(missing_ok=True)
-            current_operation = "laboratorio"
-            current_process = subprocess.Popen(
-                [
-                    sys.executable,
-                    str(ROOT / "run_laboratory_queue.py"),
-                    "--auto",
-                    "--run-id",
-                    run_id,
-                    "--results",
-                    str(results_path),
-                    "--metrics",
-                    str(queue_directory / "cola_laboratorio_activa.metricas.json"),
-                    str(frozen_path),
-                ],
-                cwd=str(ROOT),
-            )
-            return True
 
         def log_message(self, *_args) -> None:
             pass
@@ -2223,9 +2506,11 @@ def main() -> int:
     finally:
         monitor_stop.set()
         _drop_monitor_driver()
-        if current_process is not None and current_process.poll() is None:
-            print("Deteniendo el bot en curso...")
-            current_process.terminate()
+        live = live_operations()
+        if live:
+            print(f"Deteniendo el bot en curso ({', '.join(live)})...")
+            for operation in live:
+                running_operations[operation].terminate()
         server.server_close()
     return 0
 

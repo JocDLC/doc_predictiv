@@ -748,5 +748,38 @@ class CloseSummaryTests(unittest.TestCase):
         self.assertIn("cycle_elapsed_seconds", metrics)
 
 
+class FailLeadMotivoTests(unittest.TestCase):
+    """El motivo del error viaja al *.resultado.json para que la UI lo
+    muestre sin abrir el log."""
+
+    def test_fail_lead_records_the_motive_in_the_result(self):
+        import logging
+        from selenium.common.exceptions import WebDriverException
+
+        class FakeDriver:
+            def save_screenshot(self, path):
+                Path(path).write_bytes(b"png")
+
+        logger = logging.getLogger("test_close_fail_motivo")
+        logger.addHandler(logging.NullHandler())
+
+        with TemporaryDirectory() as tmp:
+            results_path = Path(tmp) / "r.json"
+            run_close_queue.fail_lead(
+                FakeDriver(),
+                Path(tmp),
+                logger,
+                results_path,
+                "00Q000000000001AAA",
+                "guardado_sin_verificar",
+                "run-test",
+                WebDriverException("session closed"),
+            )
+            entry = json.loads(results_path.read_text(encoding="utf-8"))[0]
+
+        self.assertEqual(entry["status"], "error")
+        self.assertIn("WebDriverException", entry["motivo"])
+
+
 if __name__ == "__main__":
     unittest.main()

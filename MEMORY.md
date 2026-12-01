@@ -774,3 +774,23 @@ detrás de otras sí rinde por las flags anti-occlusion.
 - Tras cualquier `driver.get` a la ficha, leer campos exige
   `reload_record`/`wait_closure_state` (el shell carga ~5 s antes que el
   registro; leer antes da "no persistido" en falso).
+
+## Corridas en paralelo + cola de ejecución (2026-11-24)
+
+- `running_operations` (dict operación→Popen) reemplazó al slot único
+  `current_process`/`current_operation` en `ui_server.py`. Las 4 operaciones
+  (documentacion/cierre/distribucion/laboratorio) corren en paralelo: cada
+  runner abre su propia pestaña (`bot_work_tab_handle`) y el monitor usa su
+  ventana fija (`monitor_window_handle`); no se pisan.
+- `pending_operations` + `enqueue_operation`/`_drain_pending_locked`: pedir
+  la misma operación ocupada o limpiar listas con ciclo/corrida activa
+  responde `202 {status:"encolado"}` (nunca 409) y `run_status_watcher`
+  despacha al liberarse. El PUT de la cola NO se bloquea: el despacho
+  congela el archivo en el momento de arrancar (última escritura gana).
+- `run_lock` es RLock: `live_operations()` lo toma internamente (los
+  handlers HTTP también pueden tenerlo tomado).
+- `/status` reporta `operations` + `pending_operations`; `operation` y
+  `exit_code` quedan por compatibilidad. SSE nuevo: `operation`
+  (encolado|iniciado|error) + `run_finished` por operación.
+- `/api/laboratorio/control` reanudar cae en el flujo `/run*` compartido:
+  también encola.

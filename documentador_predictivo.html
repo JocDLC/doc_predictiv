@@ -17,7 +17,10 @@
     --shadow-md: 0 4px 12px rgba(39,50,68,.06);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+  .app-footer { margin-top: auto; background: linear-gradient(90deg, #1d4ed8, #6d28d9); color: #fff; text-align: center; font-size: 12.5px; padding: 10px 16px; box-shadow: var(--shadow-sm); }
+  .app-footer a { color: #fff; text-decoration: none; }
+  .app-footer a:is(:hover, :focus-visible) { text-decoration: underline; }
   header { background: linear-gradient(90deg, #1d4ed8, #6d28d9); color: #fff; padding: 14px 28px; box-shadow: var(--shadow-sm); display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .brand-mark { width: 22px; height: 30px; flex: 0 0 auto; fill: #fff; }
   .brand-name { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
@@ -42,19 +45,25 @@
   .module-card:is(:hover, :focus-visible) :is(.module-icon, .module-num) { background: rgba(255,255,255,.16); }
   .module-card:is(:hover, :focus-visible) .module-icon { fill: #fff; }
   .prepare-app { max-width: 1000px; margin: 24px auto; }
-  .lab-header-btn { margin-left: auto; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.45); color: #fff; }
-.lab-header-btn:is(:hover, :focus-visible) { background: rgba(255,255,255,.28); color: #fff; }
+  .lab-header-btn { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.45); color: #fff; }
+  /* Al aclarar el fondo el texto blanco se perdía: hover/foco pasan a la
+     misma superficie clara + texto oscuro que los botones de la app. */
+  .lab-header-btn:is(:hover, :focus-visible) { background: #eef2f7; border-color: #eef2f7; color: var(--heading); }
+  .lab-header-btn.is-active { background: #fff; border-color: #fff; color: var(--accent); font-weight: 700; }
+  .header-home-btn { margin-left: auto; }
 .lab-banner { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #fffbeb; color: #92400e; font-size: 13px; margin-top: 10px; }
 .lab-banner.info { background: #eff6ff; color: #1e40af; }
 .lab-status-ok { color: #15803d; font-weight: 600; }
 .lab-status-warn { color: #b45309; font-weight: 600; }
 .lab-status-error { color: #b91c1c; font-weight: 600; }
 .lab-cell-detail { font-size: 12px; color: var(--muted); }
-.prepare-header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 18px; }
+.prepare-header { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 18px; text-align: center; }
   .prepare-header h2 { margin: 0; color: var(--heading); font-size: 24px; }
+  .view-title { margin: 12px 0 16px; color: var(--heading); font-size: 24px; text-align: center; }
   .prepare-header p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 14px; }
   .prepare-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow-sm); }
   .prepare-card h3 { margin: 0 0 8px; font-size: 16px; color: var(--heading); }
+  .label-required { color: #991b1b; font-weight: 600; }
   .prepare-dropzone { border: 2px dashed var(--accent); border-radius: 12px; padding: 32px 20px; text-align: center; cursor: pointer; background: #fbfdff; }
   .prepare-dropzone.drag { background: #eef2ff; }
   .prepare-dropzone strong { display: block; font-size: 17px; margin-bottom: 6px; }
@@ -79,6 +88,20 @@
   #dropzone .big { font-size: 20px; color: var(--text); font-weight: 600; }
 
   .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 16px 0; }
+  .config-top { display: flex; align-items: flex-start; gap: 10px; }
+  .config-top > details.config { flex: 1; }
+  .config-top > .btn { margin-top: 16px; }
+  .toolbar-filters { margin-bottom: 0; }
+  .filter-label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  details.more-actions { position: relative; margin-left: auto; }
+  details.more-actions > summary { list-style: none; }
+  details.more-actions > summary::-webkit-details-marker { display: none; }
+  .more-actions-menu { position: absolute; right: 0; top: calc(100% + 6px); display: flex; flex-direction: column; gap: 6px; min-width: 230px; padding: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-sm); z-index: 30; }
+  .more-actions-menu .btn { width: 100%; text-align: left; }
+  summary.more-actions-btn { background: linear-gradient(90deg, #1d4ed8, #6d28d9); border-color: transparent; color: #fff; }
+  summary.more-actions-btn:hover { background: linear-gradient(90deg, #1e40af, #5b21b6); color: #fff; }
+  .manual-bar { display: flex; justify-content: flex-end; margin: 6px 0 10px; font-size: 12px; }
+  .manual-bar .offset-label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
   .toolbar input[type=search] { flex: 1; min-width: 220px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
   .toolbar select { padding: 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #fff; }
   input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
@@ -115,7 +138,7 @@
   .time-intermedio { background: #fff4de; color: #b26a00; }
   .time-alto { background: #fdecea; color: #c62828; }
   .queue-panel { max-width: 900px; margin: 24px auto; background: var(--card); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow-sm); }
-  .queue-panel h2 { margin: 0 0 8px; font-size: 20px; }
+  .queue-panel h2 { margin: 0 0 8px; font-size: 20px; text-align: center; }
   .queue-row { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .queue-doc { flex-basis: 100%; margin-top: 4px; background: #f8fafc; border: 1px solid var(--border);
     border-radius: 8px; padding: 8px 10px; font-family: Consolas, monospace; font-size: 12px;
@@ -128,6 +151,8 @@
   .queue-close { flex-basis: 100%; margin-top: 4px; display: flex; align-items: center; gap: 12px;
     flex-wrap: wrap; font-size: 12px; color: var(--muted); }
   .queue-close .close-badge { margin-left: auto; }
+  .queue-error-detail { flex-basis: 100%; font-size: 11px; color: #b91c1c; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
   .closure-bar { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
   .country-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fafbfd; }
   .country-flag { display: inline-block; width: 26px; height: 18px; border-radius: 3px; border: 1px solid rgba(0,0,0,.18); flex: none; }
@@ -279,6 +304,9 @@
   .dist-table td.dist-cell-ok { background: #dcfce7; color: #166534; font-weight: 600; }
   .dist-table td.dist-cell-error { background: #fee2e2; color: #991b1b; font-weight: 600; }
   .dist-persona, .dist-persona-sel { width: 100%; box-sizing: border-box; }
+  /* Informe de corrida (Distribuir / Laboratorio): panel destacado para que
+     el resumen final se distinga del resto de la tarjeta. */
+  .run-report { white-space: pre-line; background: #eef2ff; border: 1px solid #c7d2fe; border-left: 4px solid #3730a3; border-radius: 10px; padding: 12px 16px; font-size: 13px; line-height: 1.65; color: #312e81; margin: 2px 0 10px; }
   .monitor-table td .cell { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
   .monitor-table td.hint { font-size: inherit; margin-top: 0; }
   .monitor-table td.monitor-empty { line-height: 1.4; padding: 24px 8px; text-align: center; color: var(--muted); font-size: 13px; }
@@ -296,9 +324,85 @@
   .monitor-table th.over { outline: 2px dashed var(--accent); outline-offset: -2px; }
   .cols-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; background: var(--card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,.15); padding: 10px 12px; min-width: 210px; max-height: 55vh; overflow: auto; }
   .cols-panel label { display: flex; gap: 6px; align-items: center; font-size: 12px; padding: 2px 0; cursor: pointer; white-space: nowrap; }
+  /* ---------- Dashboard Productividad e impacto ---------- */
+  .dash-view { max-width: 1180px; margin: 0 auto; width: 100%; }
+  .dash-hero { position: relative; margin-bottom: 14px; }
+  .dash-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; }
+  .dash-chip { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 999px; padding: 6px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .dash-chip:is(:hover, :focus-visible) { border-color: var(--accent); color: var(--accent); }
+  .dash-chip.is-active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dash-filters input[type="date"], .dash-filters input[type="text"] { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; }
+  .dash-filters .dash-spacer { flex: 1; }
+  .dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin: 14px 0; }
+  .dash-kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px 14px 20px; box-shadow: 0 2px 10px rgba(15,23,42,.07); position: relative; overflow: hidden; }
+  .dash-kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--kpi-accent, var(--accent)); }
+  .dash-kpi .kpi-head { display: flex; align-items: center; gap: 8px; }
+  .dash-kpi .kpi-ico { width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--kpi-soft, #eef2ff); color: var(--kpi-accent, var(--accent)); flex-shrink: 0; }
+  .dash-kpi .kpi-ico svg { width: 15px; height: 15px; fill: currentColor; }
+  .dash-kpi .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; font-weight: 700; }
+  .dash-kpi .kpi-value { font-size: 27px; font-weight: 800; color: var(--heading); margin-top: 6px; line-height: 1.1; }
+  .dash-kpi .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .dash-charts { display: grid; grid-template-columns: 1.15fr .85fr 1.1fr; gap: 14px; margin-bottom: 14px; }
+  .dash-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; box-shadow: 0 2px 10px rgba(15,23,42,.07); }
+  .dash-card h3 { margin: 0 0 10px; font-size: 14px; color: var(--heading); }
+  .dash-bar-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; cursor: pointer; border-radius: 8px; padding: 3px 6px; }
+  .dash-bar-row:is(:hover, :focus-visible) { background: var(--surface-soft); }
+  .dash-bar-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .dash-bar-name { width: 96px; font-size: 12.5px; font-weight: 600; color: var(--text); flex-shrink: 0; }
+  .dash-bar-track { flex: 1; height: 22px; background: var(--surface-soft); border-radius: 6px; overflow: hidden; }
+  .dash-bar-fill { display: block; height: 100%; border-radius: 6px; min-width: 3px; transition: width .4s ease; }
+  .dash-bar-val { width: 128px; font-size: 12px; font-weight: 700; color: var(--heading); text-align: right; flex-shrink: 0; }
+  .dash-bar-val small { display: block; font-weight: 400; font-size: 10.5px; color: var(--muted); }
+  .dash-bar-row.is-lab .dash-bar-fill { background-image: repeating-linear-gradient(45deg, transparent, transparent 4px, rgba(255,255,255,.45) 4px, rgba(255,255,255,.45) 8px); }
+  .dash-donut-wrap { display: flex; align-items: center; justify-content: center; padding: 4px 0 2px; }
+  .dash-donut-legend { display: flex; justify-content: center; gap: 16px; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .dash-donut-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  #dashTrend { min-height: 150px; }
+  #dashTrend svg { width: 100%; height: 150px; display: block; }
+  .dash-trend-legend { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+  .dash-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 16px 0 10px; }
+  .dash-tab { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px 8px 0 0; border-bottom: none; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .dash-tab:is(:hover, :focus-visible) { color: var(--accent); }
+  .dash-tab.is-active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .hist-run { border: 1px solid var(--border); border-radius: 8px; background: var(--card); margin: 8px 0; }
+  .hist-run > summary { cursor: pointer; padding: 9px 12px; font-size: 13px; }
+  .hist-run.is-sim > summary { background: #fef9c3; border-radius: 8px; }
+  .hist-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0 8px; }
+  .hist-table th, .hist-table td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; }
+  .hist-table th { background: #eef2ff; color: #3730a3; }
+  .dash-tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+  .dash-tag-sim { background: #fef08a; color: #854d0e; }
+  .dash-tag-lab { background: #fed7aa; color: #9a3412; }
+  .dash-more { margin: 10px 0; }
+  @media (max-width: 1050px) { .dash-charts { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 720px) { .dash-charts { grid-template-columns: 1fr; } .dash-bar-name { width: 74px; } }
+  /* Resumen para Dirección: en pantalla queda oculto; al imprimir es lo
+     único visible — sin leads, sin créditos, sin la app detrás. */
+  #dashResumenPrint { display: none; }
+  @media print {
+    header, footer, #appContainer, #connLost, .module-grid { display: none !important; }
+    #dashResumenPrint { display: block !important; color: #111; font-family: inherit; max-width: 800px; margin: 0 auto; }
+    #dashResumenPrint h1 { font-size: 20px; margin: 0 0 4px; }
+    #dashResumenPrint h2 { font-size: 15px; margin: 18px 0 6px; }
+    #dashResumenPrint table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0; }
+    #dashResumenPrint th, #dashResumenPrint td { border: 1px solid #999; padding: 5px 8px; text-align: left; }
+    #dashResumenPrint th { background: #eee; }
+    #dashResumenPrint .meta { color: #444; font-size: 12px; }
+    #dashResumenPrint .nota { font-size: 11.5px; color: #333; margin-top: 14px; }
+  }
   @media (max-width: 1100px) { .monitor-table { font-size: 10.5px; } .monitor-table th, .monitor-table td { padding: 1px 4px; } .monitor-table td .cell { max-width: 120px; } }
   #connLost { position: fixed; top: 0; left: 0; right: 0; background: #fdecea; color: #c62828;
     text-align: center; font-size: 13px; font-weight: 600; padding: 7px; z-index: 20; }
+  /* Cola de ejecución de tareas: visible en todas las vistas mientras haya
+     algo encolado — cada tarea corre apenas termine lo que la bloquea. */
+  #taskQueue { position: fixed; bottom: 14px; right: 14px; z-index: 30; max-width: 320px;
+    background: #eef2ff; border: 1px solid #c7d2fe; border-left: 4px solid #3730a3;
+    border-radius: 10px; padding: 10px 14px; font-size: 12.5px; color: #312e81;
+    box-shadow: 0 8px 24px rgba(15,23,42,.18); }
+  #taskQueue strong { display: block; font-size: 11.5px; text-transform: uppercase;
+    letter-spacing: .4px; margin-bottom: 4px; }
+  #taskQueue ul { margin: 0; padding-left: 16px; }
+  #taskQueue li { margin: 2px 0; }
   footer.note { text-align:center; font-size: 11px; color: var(--muted); margin-top: 30px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
@@ -310,9 +414,12 @@
   <span class="brand-sub">GBS REC</span>
   <h1>Automatizaci&oacute;n Gesti&oacute;n de Leads</h1>
   <span class="sub">Procesamiento local &mdash; ning&uacute;n dato se env&iacute;a a servidores externos</span>
+  <button class="btn lab-header-btn header-home-btn" id="headerHomeBtn" title="Volver al inicio">Inicio</button>
   <button class="btn lab-header-btn" id="openLaboratorio" title="Área de pruebas: envío de WhatsApp con agent-browser y Selenium">Laboratorio</button>
+  <button class="btn lab-header-btn" id="headerMenuBtn" title="Productividad e impacto — informes de corridas del bot">Informes</button>
 </header>
 <div id="connLost" class="hidden">Conexión perdida con el servidor del bot — reintentando…</div>
+<div id="taskQueue" class="hidden"><strong>Tareas encoladas — corren apenas termine lo actual</strong><ul id="taskQueueList"></ul></div>
 
 <div class="container" id="appContainer">
   <section id="viewHome" class="home">
@@ -351,16 +458,47 @@
     <p class="hint"><strong>Para documentar con el bot:</strong> inici&aacute; sesi&oacute;n en <strong>Salesforce</strong> (con 2FA si lo pide) en la pesta&ntilde;a de al lado. El bot solo puede escribir mientras la sesi&oacute;n est&eacute; activa.</p>
   </section>
 
+  <section id="viewDashboard" class="hidden dash-view">
+    <div class="dash-hero">
+      <h2 class="view-title">Productividad e impacto</h2>
+      <p style="text-align:center;color:var(--muted);margin:-8px 0 4px;font-size:14px">Resultados del bot en el período — el <strong>tiempo medido del bot</strong> se muestra separado del ahorro humano.</p>
+    </div>
+    <div class="prepare-card dash-filters">
+      <button class="dash-chip" data-dash-period="7d">Últimos 7 días</button>
+      <button class="dash-chip is-active" data-dash-period="30d">Últimos 30 días</button>
+      <button class="dash-chip" data-dash-period="all">Todo</button>
+      <button class="dash-chip" data-dash-period="custom">Rango…</button>
+      <span id="dashCustom" class="hidden" style="display:inline-flex;align-items:center;gap:6px">
+        <input type="date" id="dashDesde" aria-label="Desde"> <span class="hint">→</span> <input type="date" id="dashHasta" aria-label="Hasta">
+      </span>
+      <input type="text" id="dashStatus" placeholder="Estado (detalle y CSV)" style="width:190px" title="Filtra las filas del detalle de corridas y el CSV — no cambia las tarjetas">
+      <span class="dash-spacer"></span>
+      <button class="btn small" id="dashReload" title="Vuelve a leer el historial de corridas">Actualizar</button>
+      <button class="btn small" id="dashExport" title="Descarga el subconjunto filtrado en CSV compatible con Excel">Exportar CSV</button>
+      <button class="btn small" id="dashResumen" title="Vista imprimible con cifras agregadas del período — sin datos de leads">Resumen para Dirección</button>
+    </div>
+    <div class="hint" id="dashMsg" style="margin:4px 2px"></div>
+    <div id="dashContent" class="hidden">
+      <div class="dash-kpis" id="dashKpis"></div>
+      <div class="dash-charts">
+        <div class="dash-card"><h3 id="dashBarsTitle">Volumen por sección</h3><div id="dashBars"></div><div class="hint" style="margin-top:6px">Tocá una barra para abrir el informe de esa sección.</div></div>
+        <div class="dash-card"><h3 id="dashDonutTitle">Tasa de confirmación</h3><div id="dashDonut"></div><div class="dash-donut-legend"><span><span class="dash-donut-dot" style="background:#059669"></span>Confirmados</span><span><span class="dash-donut-dot" style="background:#e2e8f0"></span>Resto</span></div></div>
+        <div class="dash-card"><h3 id="dashTrendTitle">Volumen por día</h3><div id="dashTrend"></div><div class="dash-trend-legend"><span id="dashTrendFrom"></span><span id="dashTrendTo"></span></div></div>
+      </div>
+      <div class="dash-tabs" id="dashTabs"></div>
+      <div id="dashRuns"></div>
+    </div>
+  </section>
+
   <section id="viewPrepare" class="hidden">
     <div class="prepare-app">
       <div class="prepare-header">
         <h2>Preparar campa&ntilde;a predictiva</h2>
-        <button class="btn" id="backFromPrepare">Inicio</button>
         <p>Cargá el export de Salesforce, revisá el mapeo y descargá el archivo listo para Wolkvox.</p>
       </div>
       <div class="prepare-card" id="prepareUploadCard">
         <h3>1. Cargar base de Salesforce</h3>
-        <div class="prepare-dropzone" id="prepareDropzone"><strong>Arrastrá aquí el archivo CSV</strong><span>o hacé clic para seleccionarlo. Se procesa únicamente en este navegador.</span><input type="file" id="prepareFileInput" accept=".csv,.txt" class="hidden"></div>
+        <div class="prepare-dropzone" id="prepareDropzone"><strong>Arrastrá aquí el archivo</strong><span>o hacé clic para seleccionarlo (.csv o .xlsx). Se procesa únicamente en esta máquina.</span><input type="file" id="prepareFileInput" accept=".csv,.txt,.xlsx" class="hidden"></div>
       </div>
       <div id="prepareSetup" class="hidden">
         <div class="prepare-card">
@@ -382,15 +520,17 @@
   </section>
 
   <section id="viewDocumentar" class="hidden">
+  <h2 class="view-title">Documentar predictivo</h2>
   <div id="dropzone">
-    <p class="big">Arrastr&aacute; aqu&iacute; el archivo del predictivo (.csv)</p>
+    <p class="big">Arrastr&aacute; aqu&iacute; el archivo del predictivo (.csv o .xlsx)</p>
     <p>o hac&eacute; clic para elegirlo</p>
     <p style="font-size:12px">El archivo crudo, tal cual se descarga: <i>predictive-Leads_en_curso_...csv</i></p>
-    <input type="file" id="fileInput" accept=".csv,.txt" class="hidden">
+    <input type="file" id="fileInput" accept=".csv,.txt,.xlsx" class="hidden">
   </div>
 
   <div id="app" class="hidden">
 
+  <div class="config-top">
     <details class="config">
       <summary>Configuraci&oacute;n</summary>
       <div class="config-section">
@@ -416,19 +556,24 @@
         <button class="btn small" id="clearRecovery">Eliminar recuperaci&oacute;n local</button>
       </div>
     </details>
+    <button class="btn" id="helpButton" title="Ver atajos de teclado (?)">Atajos (?)</button>
+  </div>
 
-    <div class="toolbar">
+    <div class="toolbar toolbar-filters">
       <input type="search" id="search" placeholder="Buscar por nombre, ID de lead o tel&eacute;fono...">
-      <select id="filterState">
-        <option value="all">Todos</option>
-        <option value="pending" selected>Pendientes</option>
-        <option value="done">Documentados</option>
-        <option value="bot">Documentados por bot</option>
-        <option value="manual">Documentados manual</option>
-      </select>
+      <label class="filter-label">Mostrar:
+        <select id="filterState">
+          <option value="all">Todos</option>
+          <option value="pending" selected>Pendientes</option>
+          <option value="done">Documentados</option>
+          <option value="bot">Documentados por bot</option>
+          <option value="manual">Documentados manual</option>
+          <option value="closed">Cerrados por el bot</option>
+        </select>
+      </label>
       <select id="filterAgent"><option value="all">Todos los agentes</option></select>
-      <label class="offset-label" title="Número del último INT anotado en Salesforce para los leads pendientes.">Último N&deg; en SF: <input type="number" id="globalOffset" class="offset-input" min="0" value="0"></label>
-      <button class="btn" id="exportQueue" title="Descarga un JSON con los leads pendientes para el bot de Salesforce. Guardalo en automation_salesforce\queues\.">Exportar cola para bot</button>
+    </div>
+    <div class="toolbar toolbar-actions">
       <select id="selectScope" class="sel-scope" title="Marcar o desmarcar el checkbox 'Cola' de los leads">
         <option value="">Seleccionar…</option>
         <option value="pending">Pendientes</option>
@@ -436,18 +581,25 @@
         <option value="none">Ninguno</option>
       </select>
       <button class="btn primary" id="selectPending" title="Marca el checkbox 'Cola' en todos los leads pendientes de documentar, de una sola vez.">Seleccionar pendientes</button>
-      <button class="btn" id="exportSelection" title="Exporta una cola solo con los leads marcados en su checkbox 'Cola'.">Exportar selección</button>
       <button class="btn" id="openQueue" title="Ver la cola viva que el bot documenta automáticamente.">Ir a cola del bot</button>
-      <button class="btn" id="importResults" title="Marca como documentados por bot los leads con estado 'guardado' de un archivo *.resultado.json.">Importar resultado del bot</button>
-      <input id="resultFile" type="file" accept="application/json,.json" class="hidden">
-      <button class="btn" id="importSnapshots">Importar snapshots del bot</button>
-      <input id="snapshotFile" type="file" accept="application/json,.json" class="hidden">
-      <button class="btn" id="exportCorrections" title="Exporta los borradores locales editados (distintos del snapshot confirmado) como cola de corrección. Guardala en automation_salesforce\ui_output\.">Exportar correcciones</button>
-      <button class="btn" id="helpButton" title="Ver atajos de teclado (?)">Atajos (?)</button>
       <button class="btn" id="loadOther">Cargar otro archivo</button>
-      <button class="btn" id="backToHome">Inicio</button>
+      <details class="more-actions" id="moreActions">
+        <summary class="btn more-actions-btn" title="Acciones del bot y exportaciones">M&aacute;s acciones</summary>
+        <div class="more-actions-menu" id="moreActionsMenu">
+          <button class="btn" id="exportQueue" title="Descarga un JSON con los leads pendientes para el bot de Salesforce. Guardalo en automation_salesforce\queues\.">Exportar cola para bot</button>
+          <button class="btn" id="exportSelection" title="Exporta una cola solo con los leads marcados en su checkbox 'Cola'.">Exportar selección</button>
+          <button class="btn" id="importResults" title="Marca como documentados por bot los leads con estado 'guardado' de un archivo *.resultado.json.">Importar resultado del bot</button>
+          <input id="resultFile" type="file" accept="application/json,.json" class="hidden">
+          <button class="btn" id="importSnapshots">Importar snapshots del bot</button>
+          <input id="snapshotFile" type="file" accept="application/json,.json" class="hidden">
+          <button class="btn" id="exportCorrections" title="Exporta los borradores locales editados (distintos del snapshot confirmado) como cola de corrección. Guardala en automation_salesforce\ui_output\.">Exportar correcciones</button>
+        </div>
+      </details>
       <span class="stats" id="stats"></span>
       <div class="progressbar"><div id="pbar"></div></div>
+    </div>
+    <div class="manual-bar">
+      <label class="offset-label" title="Número del último INT anotado en Salesforce para los leads pendientes. Solo aplica a la documentación manual.">Documentación manual — Último N&deg; en SF: <input type="number" id="globalOffset" class="offset-input" min="0" value="0"></label>
     </div>
 
     <div id="list"></div>
@@ -477,7 +629,7 @@
         <span class="stats" id="queueSyncState">Carpeta no vinculada</span>
       </div>
       <div class="monitor-banner monitor-info hidden" id="queueMonitorAlert">
-        &#9888; El <strong>Monitor de Bandeja</strong> est&aacute; revisando las bandejas ahora: los bots de documentar y cierre no pueden correr en este momento. Esper&aacute; unos segundos a que termine el ciclo y reintent&aacute;.
+        &#9888; El <strong>Monitor de Bandeja</strong> est&aacute; revisando las bandejas ahora. Usa su propia ventana del navegador: los bots pueden correr en paralelo sin esperar.
       </div>
       <div class="actions closure-bar">
         <span class="closure-title">Cierre de Leads:</span>
@@ -604,9 +756,6 @@
         </div>
         <div class="monitor-table-wrap"><table class="monitor-table" id="monitorTable"></table></div>
       </div>
-      <div class="actions" style="margin-top:16px">
-        <button class="btn" id="backFromMonitor">Inicio</button>
-      </div>
     </div>
   </section>
 
@@ -614,7 +763,6 @@
     <div class="prepare-app">
       <div class="prepare-header">
         <h2>Distribuir leads</h2>
-        <button class="btn" id="backFromDistribuir">Inicio</button>
         <p>Cargá la base de leads del horario no hábil (.xlsx o .csv), revisá a quién va cada uno y ejecutá la reasignación en Salesforce. No escribe comentarios: solo cambia el propietario.</p>
       </div>
       <div class="prepare-card" id="distUploadCard">
@@ -630,7 +778,7 @@
             <div class="field"><label for="mapDistId">Lead ID *</label><select id="mapDistId"></select></div>
             <div class="field"><label for="mapDistPersona">Persona destino *</label><select id="mapDistPersona"></select></div>
             <div class="field"><label for="mapDistAuxiliar">Auxiliar actual (opcional, para reparto)</label><select id="mapDistAuxiliar"></select></div>
-            <div class="field"><label for="mapDistContacto">Preferred mean of contact (opcional, WhatsApp)</label><select id="mapDistContacto"></select></div>
+            <div class="field"><label for="mapDistContacto">Preferencia de contacto (opcional, WhatsApp)</label><select id="mapDistContacto"></select></div>
             <div class="field"><label for="mapDistNombre">Nombre del lead (opcional)</label><select id="mapDistNombre"></select></div>
             <div class="field"><label for="mapDistApellido">Apellido del lead (opcional)</label><select id="mapDistApellido"></select></div>
           </div>
@@ -681,9 +829,12 @@
         </div>
       </div>
       <div class="prepare-card hidden" id="distResultsCard">
-          <h3>Resultados</h3>
+          <div class="actions" style="justify-content:space-between;align-items:center">
+            <h3 style="margin:0">Resultados</h3>
+            <button class="btn" id="distClearResults" title="Borra solo la lista de resultados guardada en el servidor; no modifica Salesforce ni la cola de distribución">Limpiar lista</button>
+          </div>
           <div class="monitor-dryrun-banner hidden" id="distSimBanner">Simulación — nada se guardó en Salesforce</div>
-          <div id="distRunState" class="hint"></div>
+          <div id="distRunState" class="run-report"></div>
           <div class="monitor-table-wrap"><table class="dist-table" id="distResultsTable"></table></div>
           <details id="distWhatsappResults" class="hidden" style="margin-top:10px">
             <summary style="cursor:pointer;font-weight:600">Reasignación WhatsApp</summary>
@@ -698,7 +849,6 @@
     <div class="prepare-app">
       <div class="prepare-header">
         <h2>Laboratorio WhatsApp</h2>
-        <button class="btn" id="backFromLaboratorio">Inicio</button>
         <p>Área de pruebas del envío de WhatsApp con el botón de Salesforce. <strong>Verificar</strong> lee cada lead sin cambiar nada; <strong>Ejecutar</strong> documenta el intento (<em>N INT Se env&iacute;a WhatsApp</em>) en Otra informaci&oacute;n y pulsa <em>Send To Whatsapp</em> — solo Argentina + preferencia WhatsApp.</p>
       </div>
       <div class="lab-banner info" id="labEngineBanner">Motor de prueba: <strong id="labEngineStatus">consultando…</strong></div>
@@ -712,14 +862,14 @@
       <div id="labSetup" class="hidden">
         <div class="prepare-card">
           <h3>2. Elegir hoja y columnas</h3>
-          <div class="hint">Solo es obligatorio el Lead ID: país y preferencia se verifican en Salesforce antes de enviar.</div>
+          <div class="hint">Obligatorios: Lead ID y Preferencia de contacto — la preferencia define a quiénes se les envía WhatsApp. El país se verifica en Salesforce antes de enviar.</div>
           <div class="prepare-fields">
             <div class="field" id="labSheetField"><label for="labSheet">Hoja del archivo</label><select id="labSheet"></select></div>
-            <div class="field"><label for="mapLabId">Lead ID *</label><select id="mapLabId"></select></div>
+            <div class="field"><label for="mapLabId" class="label-required">Lead ID *</label><select id="mapLabId"></select></div>
             <div class="field"><label for="mapLabNombre">Nombre (opcional)</label><select id="mapLabNombre"></select></div>
             <div class="field"><label for="mapLabApellido">Apellido (opcional)</label><select id="mapLabApellido"></select></div>
             <div class="field"><label for="mapLabPais">País (opcional, vista previa)</label><select id="mapLabPais"></select></div>
-            <div class="field"><label for="mapLabContacto">Preferred mean of contact (opcional)</label><select id="mapLabContacto"></select></div>
+            <div class="field"><label for="mapLabContacto" class="label-required">Preferencia de contacto *</label><select id="mapLabContacto"></select></div>
           </div>
           <div class="actions"><button class="btn primary" id="labPreview">Ver vista previa</button><button class="btn" id="labOtherFile">Cargar otro archivo</button></div>
         </div>
@@ -746,6 +896,9 @@
           <div class="monitor-table-wrap"><table class="dist-table" id="labTable"></table></div>
           <div class="lab-banner hidden" id="labRealBanner">⚠️ <strong>EJECUCIÓN REAL</strong> — el bot escribe en Salesforce y envía WhatsApp a los leads tildados. Verificá primero en modo prueba.</div>
           <div class="actions" style="margin-top:12px">
+            <label class="monitor-option" title="Los leads sin preferencia de contacto declarada (celda vacía) también reciben el WhatsApp"><input type="checkbox" id="labSinPreferencia"> Enviar también a quienes no indicaron preferencia (campo vacío)</label>
+          </div>
+          <div class="actions" style="margin-top:12px">
             <button class="btn" id="labVerify">Verificar selección (sin cambios)</button>
             <button class="btn primary" id="labRun">Ejecutar envíos reales</button>
             <button class="btn" id="labStop" disabled>Detener</button>
@@ -754,7 +907,7 @@
         </div>
         <div class="prepare-card hidden" id="labResultsCard">
           <h3>Resultados</h3>
-          <div id="labRunState" class="hint"></div>
+          <div id="labRunState" class="run-report"></div>
           <div class="monitor-table-wrap"><table class="dist-table" id="labResultsTable"></table></div>
           <div class="actions" style="margin-top:12px"><button class="btn" id="labRefresh">Actualizar resultados</button></div>
         </div>
@@ -764,6 +917,10 @@
 
   <footer class="note">Automatizaci&oacute;n Gesti&oacute;n de Leads <span id="appVersion"></span>&mdash; procesamiento 100% local (los archivos nunca se suben a ning&uacute;n servidor)</footer>
 </div>
+
+<!-- Resumen para Dirección: solo existe para impresión — cifras agregadas,
+     sin identificadores de leads ni créditos del creador. -->
+<div id="dashResumenPrint" aria-hidden="true"></div>
 
 <div id="shortcutModal" class="shortcut-modal hidden" role="dialog" aria-modal="true" aria-labelledby="shortcutTitle">
   <div class="shortcut-dialog">
@@ -825,6 +982,7 @@ const selectedIds = new Set();
 // Selección de cierre, independiente de la de documentación: leadId → motivo.
 let closureSelection = {};
 let lastClosureStatus = {};
+let lastClosureMotivo = {};
 const CLOSURE_REASON_LABELS = { ilocalizable: "Ilocalizable", deja_de_interactuar: "Deja de interactuar" };
 const CLOSURE_STATUS_LABELS = {
   cerrado_verificado: "cerrado",
@@ -841,7 +999,8 @@ function closeBadgeHtml(leadId) {
   const status = lastClosureStatus[leadId];
   if (!status) return "";
   const cls = status === "cerrado_verificado" || status === "ya_cerrado" ? "bot" : "parcial";
-  return `<span class="badge st-${cls} close-badge">${CLOSURE_STATUS_LABELS[status] || status}</span>`;
+  const motivo = lastClosureMotivo[leadId];
+  return `<span class="badge st-${cls} close-badge"${motivo ? ` title="${escapeHTML(motivo)}"` : ""}>${CLOSURE_STATUS_LABELS[status] || status}</span>`;
 }
 function isClosedByBot(lead) {
   return ["cerrado_verificado", "ya_cerrado"].includes(lastClosureStatus[lead.id]);
@@ -1469,6 +1628,7 @@ function applyBotResult(item) {
     progress[item.lead_id] = {
       ...base,
       lastErrorAt: String(item.at || ""),
+      lastError: String(item.motivo || ""),
       botRunId: String(item.run_id || ""),
     };
     return "error";
@@ -1666,18 +1826,18 @@ async function runClosure() {
       method: "POST",
       headers: { "X-Bot-Token": token },
     });
+    let payload = {};
+    try { payload = await response.json(); } catch { payload = {}; }
     botRunInProgress = response.status === 202;
     closeRunInProgress = response.status === 202;
     botCompletionShown = false;
-    let serverError = "";
-    if (response.status !== 202) {
-      try { serverError = (await response.json()).error || ""; } catch { serverError = ""; }
-    }
     queueSyncInfo = response.status === 202
-      ? "Cierre iniciado — los estados se actualizan solos."
+      ? (payload.status === "encolado"
+        ? "Cierre encolado — arranca apenas termine la corrida actual."
+        : "Cierre iniciado — los estados se actualizan solos.")
       : (response.status === 403
         ? (botSessionStale = true, STALE_SESSION_MSG)
-        : (serverError || (response.status === 409 ? "El bot ya está corriendo." : `Respuesta inesperada del bot (${response.status}).`)));
+        : (payload.error || `Respuesta inesperada del bot (${response.status}).`));
     updateQueueSyncState();
     if (response.status !== 202) alert(`No se pudo iniciar el cierre.\n\n${queueSyncInfo}`);
   } catch {
@@ -1786,6 +1946,405 @@ function formatElapsedTotal(seconds) {
   return minutes < 60 ? `${minutes}m ${rest}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m ${rest}s`;
 }
 
+// ---------- Dashboard Productividad e impacto (menú del header) ----------
+// Secciones del historial: las tres primeras son producción (suman a las
+// tarjetas ejecutivas); laboratorio se informa aparte y nunca se mezcla.
+const DASH_COLAS = [
+  { code: "documentar", label: "Documentar", color: "#2563eb", success: new Set(["guardado"]), prod: true },
+  { code: "cierre", label: "Cierre", color: "#059669", success: new Set(["cerrado_verificado"]), prod: true },
+  { code: "distribucion", label: "Distribución", color: "#7c3aed", success: new Set(["reasignado"]), prod: true },
+  { code: "laboratorio", label: "Laboratorio", color: "#d97706", success: new Set(["documentado_enviado"]), prod: false },
+];
+const DASH_COLA = Object.fromEntries(DASH_COLAS.map(c => [c.code, c]));
+const DASH_STATUS_LABELS = {
+  guardado: "guardado", parcial: "guardado parcial", omitido: "omitido", error: "error",
+  cerrado_verificado: "cerrado verificado", ya_cerrado: "ya estaba cerrado",
+  conversion_pendiente: "conversión pendiente", conversion_no_verificada: "conversión no verificada",
+  revision: "revisión", documentado_enviado: "documentado + enviado",
+  documentado_wa_no_confirmado: "documentado, WA sin confirmar", documentado_wa_error: "documentado, error WA",
+  error_documentacion: "error de documentación", no_elegible: "no elegible", omitido_duplicado: "omitido (duplicado)",
+  apto: "apto", bloqueado: "bloqueado", auditada: "auditada", audit_discrepancia: "auditoría: discrepancia",
+  audit_sin_reserva: "auditoría: sin reserva", detectado: "detectado", tomado: "tomado",
+};
+function dashStatusLabel(cola, status) {
+  if (cola === "distribucion") return distStatusLabel(status);
+  return DASH_STATUS_LABELS[status] || String(status || "?");
+}
+// Simulación: estados prueba_* o entradas con modo "prueba" — se ven pero
+// no suman a producción ni a confirmados.
+function dashEsPrueba(e) {
+  return String(e.status || "").startsWith("prueba") || (e.extra && e.extra.modo === "prueba");
+}
+
+let dashEntries = [];
+let dashReq = 0;            // epoch: solo la última petición escribe el DOM
+let dashPeriod = "30d";     // 7d | 30d | all | custom
+let dashSection = "resumen";
+let dashRunLimit = 20;
+const DASH_RUN_PAGE = 20;
+
+function dashIsoLocal(d) {
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+// Rango inclusivo [desde, hasta] en fechas YYYY-MM-DD (misma semántica que
+// el filtro del endpoint sobre at[:10]).
+function dashRange() {
+  if (dashPeriod === "all") return { desde: "", hasta: "" };
+  const hoy = new Date();
+  const hasta = dashIsoLocal(hoy);
+  if (dashPeriod === "custom") {
+    return { desde: $("dashDesde").value || "", hasta: $("dashHasta").value || hasta };
+  }
+  const dias = dashPeriod === "7d" ? 6 : 29;
+  const desde = dashIsoLocal(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - dias));
+  return { desde, hasta };
+}
+
+function dashFiltered() {
+  const { desde, hasta } = dashRange();
+  return dashEntries.filter(e => {
+    const d = (e.at || "").slice(0, 10);
+    return (!desde || d >= desde) && (!hasta || d <= hasta);
+  });
+}
+
+// Entradas del detalle: período + sección activa + filtro de estado.
+function dashDetailEntries() {
+  const status = $("dashStatus").value.trim();
+  return dashFiltered().filter(e =>
+    (dashSection === "resumen" || e.cola === dashSection) &&
+    (!status || e.status === status));
+}
+
+async function dashLoad() {
+  const req = ++dashReq;
+  const msg = $("dashMsg");
+  msg.textContent = "Cargando historial…";
+  try {
+    const body = await botApi("/api/historial");
+    if (req !== dashReq) return; // el usuario cambió de período antes de que llegara
+    dashEntries = body.entries || [];
+    dashRenderAll();
+  } catch (error) {
+    if (req !== dashReq) return;
+    $("dashContent").classList.add("hidden");
+    msg.textContent = `No se pudo cargar el historial: ${error.message || error}`;
+  }
+}
+
+// Estadísticas por cola sobre las entradas del período (sin filtro de estado:
+// ese filtro es solo para el detalle y el CSV).
+function dashStats(entries) {
+  const stats = {};
+  for (const c of DASH_COLAS) stats[c.code] = { n: 0, ok: 0, sim: 0, times: [] };
+  for (const e of entries) {
+    const cola = DASH_COLA[e.cola];
+    if (!cola) continue;
+    const s = stats[e.cola];
+    if (dashEsPrueba(e)) { s.sim += 1; continue; }
+    s.n += 1;
+    if (cola.success.has(e.status)) s.ok += 1;
+    if (typeof e.elapsed_seconds === "number" && Number.isFinite(e.elapsed_seconds) && e.elapsed_seconds >= 0) {
+      s.times.push(e.elapsed_seconds);
+    }
+  }
+  return stats;
+}
+
+function dashMedian(nums) {
+  if (!nums.length) return null;
+  const a = [...nums].sort((x, y) => x - y);
+  const mid = Math.floor(a.length / 2);
+  return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+}
+
+function dashRenderAll() {
+  const entries = dashFiltered();
+  const stats = dashStats(entries);
+  const prod = DASH_COLAS.filter(c => c.prod);
+  const tot = { n: 0, ok: 0, sim: 0, times: [] };
+  for (const c of prod) {
+    tot.n += stats[c.code].n; tot.ok += stats[c.code].ok; tot.sim += stats[c.code].sim;
+    tot.times.push(...stats[c.code].times);
+  }
+  const labN = stats.laboratorio.n + stats.laboratorio.sim;
+  const tasa = tot.n ? Math.round((tot.ok / tot.n) * 100) : null;
+  const mediana = dashMedian(tot.times);
+  const tiempoTotal = tot.times.reduce((a, b) => a + b, 0);
+  const { desde, hasta } = dashRange();
+  $("dashMsg").textContent = entries.length
+    ? `${entries.length} registros en el período${desde ? ` (${desde} → ${hasta || "hoy"})` : ""} · Laboratorio informado aparte (${labN})`
+    : "Sin resultados para esos filtros.";
+  $("dashContent").classList.toggle("hidden", !entries.length);
+  if (!entries.length) { $("dashRuns").innerHTML = ""; return; }
+
+  const kpis = [
+    { label: "Registros procesados", value: String(tot.n), sub: "documentar + cierre + distribución",
+      accent: "#2563eb", soft: "#dbeafe", ico: "M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z" },
+    { label: "Confirmados", value: String(tot.ok), sub: tasa != null ? `${tasa}% de lo procesado` : "—",
+      accent: "#059669", soft: "#d1fae5", ico: "M12 2a10 10 0 100 20 10 10 0 000-20zm-1.7 14.4l-4-4 1.4-1.4 2.6 2.6 6.6-6.6 1.4 1.4z" },
+    { label: "Tiempo medido del bot", value: tot.times.length ? formatElapsedTotal(tiempoTotal) : "Sin medición", sub: `${tot.times.length}/${tot.n} con tiempo`,
+      accent: "#7c3aed", soft: "#ede9fe", ico: "M12 2a10 10 0 100 20 10 10 0 000-20zm1 5h-2v6l5.2 3.1 1-1.7-4.2-2.4z" },
+    { label: "Mediana por lead", value: mediana != null ? `${formatElapsedTotal(mediana)}` : "Sin medición", sub: "tiempo registrado por lead",
+      accent: "#0891b2", soft: "#cffafe", ico: "M15 1H9v2h6V1zm-3 4a8 8 0 100 16 8 8 0 000-16zm1 9h-2V9h2v5z" },
+    { label: "Ahorro humano", value: "Aún no estimado", sub: "requiere referencia manual validada",
+      accent: "#d97706", soft: "#fef3c7", ico: "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z" },
+  ];
+  $("dashKpis").innerHTML = kpis.map(k =>
+    `<div class="dash-kpi" style="--kpi-accent:${k.accent};--kpi-soft:${k.soft}">` +
+    `<div class="kpi-head"><span class="kpi-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${k.ico}"/></svg></span>` +
+    `<span class="kpi-label">${escapeHTML(k.label)}</span></div>` +
+    `<div class="kpi-value">${escapeHTML(k.value)}</div><div class="kpi-sub">${escapeHTML(k.sub)}</div></div>`).join("");
+
+  dashRenderBars(stats);
+  dashRenderDonut(tot);
+  dashRenderTrend(entries);
+  dashRenderTabs();
+  dashRenderRuns();
+}
+
+// Barras por sección: volumen procesado (laboratorio rayado, fuera de
+// producción). Clic o Enter abre la sección.
+function dashRenderBars(stats) {
+  const max = Math.max(1, ...DASH_COLAS.map(c => stats[c.code].n + stats[c.code].sim));
+  $("dashBars").innerHTML = DASH_COLAS.map(c => {
+    const s = stats[c.code];
+    const n = s.n + s.sim;
+    const med = dashMedian(s.times);
+    const sub = `${s.ok} conf.${med != null ? ` · med ${formatElapsedTotal(med)}` : ""}`;
+    return `<div class="dash-bar-row${c.prod ? "" : " is-lab"}" role="button" tabindex="0" data-cola="${c.code}" title="${escapeHTML(c.label)} — abrir informe">` +
+      `<span class="dash-bar-name">${escapeHTML(c.label)}</span>` +
+      `<span class="dash-bar-track"><span class="dash-bar-fill" style="width:${(n / max) * 100}%;background:${c.color}"></span></span>` +
+      `<span class="dash-bar-val">${n} reg.<small>${escapeHTML(sub)}</small></span>`;
+  }).join("");
+  $("dashBars").querySelectorAll(".dash-bar-row").forEach(row => {
+    const go = () => dashSetSection(row.dataset.cola);
+    row.addEventListener("click", go);
+    row.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });
+  });
+}
+
+// Donut de tasa de confirmación de producción (documentar + cierre +
+// distribución). SVG nativo: pista gris + arco verde con el % en el centro.
+function dashRenderDonut(tot) {
+  const box = $("dashDonut");
+  const tasa = tot.n ? Math.round((tot.ok / tot.n) * 100) : null;
+  if (tasa == null) {
+    box.innerHTML = '<div class="dash-donut-wrap"><span class="hint">Sin registros de producción en el período.</span></div>';
+    return;
+  }
+  const C = 2 * Math.PI * 56;
+  const arc = (tasa / 100) * C;
+  box.innerHTML =
+    `<div class="dash-donut-wrap"><svg viewBox="0 0 150 150" width="140" height="140" role="img" aria-label="Tasa de confirmación ${tasa}%">` +
+    `<circle cx="75" cy="75" r="56" fill="none" stroke="#e2e8f0" stroke-width="16"/>` +
+    `<circle cx="75" cy="75" r="56" fill="none" stroke="#059669" stroke-width="16" stroke-linecap="round" ` +
+    `stroke-dasharray="${arc.toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 75 75)"/>` +
+    `<text x="75" y="71" text-anchor="middle" font-size="30" font-weight="800" fill="var(--heading)">${tasa}%</text>` +
+    `<text x="75" y="92" text-anchor="middle" font-size="11" fill="var(--muted)">${tot.ok}/${tot.n} confirmados</text>` +
+    `</svg></div>`;
+}
+
+// Tendencia diaria de volumen del período (producción + laboratorio).
+function dashRenderTrend(entries) {
+  const { desde, hasta } = dashRange();
+  const porDia = {};
+  for (const e of entries) {
+    const d = (e.at || "").slice(0, 10);
+    if (d) porDia[d] = (porDia[d] || 0) + 1;
+  }
+  let days = Object.keys(porDia).sort();
+  if (dashPeriod === "all" || dashPeriod === "custom") {
+    if (days.length > 60) days = days.slice(-60);
+  } else {
+    const f = new Date(desde + "T00:00:00"), t = new Date(hasta + "T00:00:00");
+    days = [];
+    for (let d = new Date(f); d <= t; d.setDate(d.getDate() + 1)) days.push(dashIsoLocal(d));
+  }
+  const max = Math.max(1, ...days.map(d => porDia[d] || 0));
+  const box = $("dashTrend");
+  const W = Math.max(280, box.clientWidth || 320);
+  const H = 150, PAD_L = 26, PAD_R = 10, PAD_T = 12, PAD_B = 18;
+  const iw = W - PAD_L - PAD_R, ih = H - PAD_T - PAD_B;
+  const step = days.length > 1 ? iw / (days.length - 1) : 0;
+  const pt = (d, i) => {
+    const n = porDia[d] || 0;
+    return { x: PAD_L + (days.length > 1 ? i * step : iw / 2), y: PAD_T + ih - (n / max) * ih, n, d };
+  };
+  const pts = days.map(pt);
+  const line = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const yMid = Math.ceil(max / 2);
+  const yv = v => PAD_T + ih - (v / max) * ih;
+  const grid = [0, yMid, max].map(v =>
+    `<line x1="${PAD_L}" y1="${yv(v).toFixed(1)}" x2="${W - PAD_R}" y2="${yv(v).toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>` +
+    `<text x="${PAD_L - 5}" y="${(yv(v) + 3.5).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--muted)">${v}</text>`).join("");
+  const area = pts.length
+    ? `<polygon points="${PAD_L},${PAD_T + ih} ${line} ${W - PAD_R},${PAD_T + ih}" fill="url(#dashTrendGrad)"/>` : "";
+  box.innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Volumen por día">` +
+    `<defs><linearGradient id="dashTrendGrad" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="#2563eb" stop-opacity=".28"/><stop offset="1" stop-color="#2563eb" stop-opacity="0"/>` +
+    `</linearGradient></defs>` +
+    grid + area +
+    `<polyline points="${line}" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>` +
+    pts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="#fff" stroke="#2563eb" stroke-width="2"><title>${p.d}: ${p.n} reg.</title></circle>`).join("") +
+    `</svg>`;
+  $("dashTrendFrom").textContent = days[0] || "";
+  $("dashTrendTo").textContent = days[days.length - 1] || "";
+}
+
+function dashRenderTabs() {
+  const tabs = [{ code: "resumen", label: "Resumen" }, ...DASH_COLAS.map(c => ({ code: c.code, label: c.label }))];
+  $("dashTabs").innerHTML = tabs.map(t =>
+    `<button class="dash-tab${dashSection === t.code ? " is-active" : ""}" data-tab="${t.code}">${escapeHTML(t.label)}</button>`).join("");
+  $("dashTabs").querySelectorAll(".dash-tab").forEach(btn =>
+    btn.addEventListener("click", () => dashSetSection(btn.dataset.tab)));
+}
+
+function dashSetSection(code) {
+  dashSection = code === "resumen" ? "resumen" : code;
+  dashRunLimit = DASH_RUN_PAGE;
+  dashRenderTabs();
+  dashRenderRuns();
+}
+
+function dashRunDuration(items) {
+  let min = "", max = "", botSecs = 0, hasElapsed = false;
+  for (const e of items) {
+    if (e.at) {
+      if (!min || e.at < min) min = e.at;
+      if (e.at > max) max = e.at;
+    }
+    if (typeof e.elapsed_seconds === "number" && Number.isFinite(e.elapsed_seconds) && e.elapsed_seconds >= 0) {
+      botSecs += e.elapsed_seconds; hasElapsed = true;
+    }
+  }
+  const span = min && max ? Math.max(0, (Date.parse(max) - Date.parse(min)) / 1000) : 0;
+  return { span, botSecs: hasElapsed ? botSecs : null };
+}
+
+function dashRenderRuns() {
+  const box = $("dashRuns");
+  const entries = dashDetailEntries();
+  if (!entries.length) {
+    box.innerHTML = '<p class="hint" style="padding:10px 4px">Sin resultados para esos filtros.</p>';
+    return;
+  }
+  const runs = new Map();
+  for (const e of entries) {
+    const key = `${e.cola}|${e.run_id || "sin_run"}`;
+    if (!runs.has(key)) runs.set(key, []);
+    runs.get(key).push(e);
+  }
+  const maxAt = items => items.reduce((m, e) => (e.at > m ? e.at : m), "");
+  const keys = [...runs.keys()].sort((a, b) => maxAt(runs.get(b)).localeCompare(maxAt(runs.get(a))));
+  const shown = keys.slice(0, dashRunLimit);
+  box.innerHTML = shown.map(key => {
+    const items = runs.get(key);
+    const cola = DASH_COLA[items[0].cola];
+    const counts = {};
+    for (const e of items) {
+      const lbl = dashStatusLabel(items[0].cola, e.status || "?");
+      counts[lbl] = (counts[lbl] || 0) + 1;
+    }
+    const { span, botSecs } = dashRunDuration(items);
+    const countsTxt = Object.entries(counts).map(([s, n]) => `${escapeHTML(s)}: ${n}`).join(" · ");
+    const times = [
+      span > 0 ? `duración ${formatElapsedTotal(span)}` : "",
+      botSecs != null ? `bot ${formatElapsedTotal(botSecs)}` : "",
+    ].filter(Boolean).join(" · ");
+    const fecha = (items[0].at || "").slice(0, 10);
+    const runId = items[0].run_id === "sin_run" ? "sin corrida identificable" : items[0].run_id;
+    const sim = items.some(dashEsPrueba);
+    const tags =
+      (sim ? '<span class="dash-tag dash-tag-sim">simulación</span>' : "") +
+      (cola && !cola.prod ? '<span class="dash-tag dash-tag-lab">laboratorio</span>' : "");
+    const lead = items.length === 1 ? "lead" : "leads";
+    return `<details class="hist-run${sim ? " is-sim" : ""}"><summary><strong>${escapeHTML(cola ? cola.label : items[0].cola)}</strong> · ${escapeHTML(runId)} · ${escapeHTML(fecha)} — ${items.length} ${lead} (${countsTxt})${times ? " — " + times : ""}${tags}</summary></details>`;
+  }).join("") +
+  (keys.length > dashRunLimit
+    ? `<div class="dash-more"><button class="btn small" id="dashMore">Ver más (${keys.length - dashRunLimit} corridas restantes)</button></div>`
+    : "");
+  // El detalle por lead se construye al expandir — no se monta al cargar.
+  box.querySelectorAll(".hist-run").forEach((det, i) => {
+    const items = runs.get(shown[i]);
+    det.addEventListener("toggle", function onToggle() {
+      if (!det.open || det.dataset.loaded) return;
+      det.dataset.loaded = "1";
+      const rows = items.map(e => `<tr><td>${escapeHTML(e.lead_id)}</td><td>${escapeHTML(dashStatusLabel(e.cola, e.status))}</td>` +
+        `<td>${typeof e.elapsed_seconds === "number" ? formatElapsedTotal(e.elapsed_seconds) : "—"}</td>` +
+        `<td>${escapeHTML((e.at || "").replace("T", " ").slice(0, 19))}</td></tr>`).join("");
+      det.insertAdjacentHTML("beforeend",
+        `<table class="hist-table"><thead><tr><th>Lead</th><th>Estado</th><th>Tiempo</th><th>Fecha</th></tr></thead><tbody>${rows}</tbody></table>`);
+    });
+  });
+  const more = $("dashMore");
+  if (more) more.addEventListener("click", () => { dashRunLimit += DASH_RUN_PAGE; dashRenderRuns(); });
+}
+
+// Resumen para Dirección: agregados del período — nunca lead IDs, campos
+// operativos ni los datos del creador.
+function dashResumenDireccion() {
+  const entries = dashFiltered();
+  if (!entries.length) { alert("No hay datos del período para resumir."); return; }
+  const stats = dashStats(entries);
+  const { desde, hasta } = dashRange();
+  const periodo = desde ? `${desde} → ${hasta || "hoy"}` : "todo el historial";
+  const filas = DASH_COLAS.map(c => {
+    const s = stats[c.code];
+    const med = dashMedian(s.times);
+    const tSum = s.times.reduce((a, b) => a + b, 0);
+    return `<tr><td>${escapeHTML(c.label)}${c.prod ? "" : " (pruebas)"}</td><td>${s.n}</td><td>${s.ok}</td>` +
+      `<td>${s.sim || "—"}</td><td>${s.times.length ? `${s.times.length}/${s.n}` : "Sin medición"}</td>` +
+      `<td>${med != null ? formatElapsedTotal(med) : "—"}</td><td>${s.times.length ? formatElapsedTotal(tSum) : "—"}</td></tr>`;
+  }).join("");
+  $("dashResumenPrint").innerHTML =
+    `<h1>Productividad e impacto — resumen del período</h1>` +
+    `<p class="meta">Período: ${escapeHTML(periodo)} · Generado: ${escapeHTML(dashIsoLocal(new Date()))} · Fuente: historial local de corridas del bot</p>` +
+    `<h2>Resultados por sección</h2>` +
+    `<table><thead><tr><th>Sección</th><th>Procesados</th><th>Confirmados</th><th>Simulados</th><th>Cobertura tiempo</th><th>Mediana/lead</th><th>Tiempo medido</th></tr></thead><tbody>${filas}</tbody></table>` +
+    `<p class="nota"><strong>Notas metodológicas:</strong> «Procesados» cuenta registros de resultado del período (incluye reintentos), no leads únicos. ` +
+    `«Confirmados» solo estados de éxito de la operación; simulaciones y pruebas no se cuentan. El «tiempo medido del bot» es la suma del tiempo registrado por lead — no equivale a horas de trabajo humano. ` +
+    `El ahorro humano requiere una referencia manual validada: <strong>ahorro aún no estimado</strong>. Laboratorio es un área de pruebas y no se suma a producción.</p>`;
+  window.print();
+}
+
+function historialCsvCell(value) {
+  const text = String(value ?? "");
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+// CSV del subconjunto visible: período + sección activa + estado filtrado.
+function dashExportCsv() {
+  const entries = dashDetailEntries();
+  if (!entries.length) {
+    alert("No hay datos del informe para exportar en la vista actual.");
+    return;
+  }
+  const extraKeys = [...new Set(entries.flatMap(e => Object.keys(e.extra || {})))].sort();
+  const header = ["cola", "run_id", "at", "lead_id", "status", "elapsed_seconds", ...extraKeys];
+  const lines = [header.join(",")];
+  for (const e of entries) {
+    lines.push([
+      e.cola, e.run_id, e.at, e.lead_id, e.status,
+      typeof e.elapsed_seconds === "number" ? e.elapsed_seconds : "",
+      ...extraKeys.map(k => {
+        const value = e.extra ? e.extra[k] : null;
+        return value == null ? "" : (typeof value === "object" ? JSON.stringify(value) : value);
+      }),
+    ].map(historialCsvCell).join(","));
+  }
+  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `historial_corridas_${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 // Línea opcional con el tiempo total del ciclo; ausente si la métrica no
 // llega (archivo viejo o corrida manual sin métricas).
 function cycleElapsedLine(metrics) {
@@ -1812,19 +2371,38 @@ function productivityMessage(metrics) {
     cycleElapsedLine(metrics);
 }
 
-async function notifyBotCompletion() {
+// finishedOp identifica qué corrida terminó ("documentacion"|"cierre"); sin
+// él (sondeo de la vista) se deduce por closeRunInProgress cuando ya no queda
+// nada vivo ni encolado. Con ejecución en paralelo cada corrida resume la suya.
+async function notifyBotCompletion(finishedOp, exitCode) {
   if (!botRunInProgress || !(await botDirGranted())) return;
   try {
     const status = SERVER_MODE
       ? await botApi("/status")
       : await (await fetch(`http://127.0.0.1:${(await readBotFile("ui_output", "bot_session.json")).port}/status`)).json();
-    if (status.running) return;
-    botRunInProgress = false;
-    if (status.exit_code !== null && status.exit_code !== 0) {
-      const hint = status.exit_code === 2
+    const ops = Array.isArray(status.operations)
+      ? status.operations
+      : (status.running && status.operation ? [status.operation] : []);
+    const pend = status.pending_operations || [];
+    const sigueDocOCierre = ["documentacion", "cierre"].some(o => ops.includes(o) || pend.includes(o));
+    if (finishedOp !== undefined && finishedOp !== "documentacion" && finishedOp !== "cierre") {
+      // Corrida de otro tipo (distribución/laboratorio): solo actualiza el
+      // seguimiento de documentación/cierre; su resumen lo da su propia vista.
+      botRunInProgress = sigueDocOCierre;
+      return;
+    }
+    if (finishedOp === undefined) {
+      // Sin evento concreto: solo resume cuando ya no queda nada por terminar.
+      if (sigueDocOCierre) return;
+      finishedOp = closeRunInProgress ? "cierre" : "documentacion";
+      exitCode = status.exit_code;
+    }
+    botRunInProgress = sigueDocOCierre;
+    if (exitCode !== null && exitCode !== 0 && exitCode !== undefined) {
+      const hint = exitCode === 2
         ? "No se pudo procesar la cola: está vacía o es inválida (código 2). Revisá la selección y los intentos pendientes. Para cerrar Leads, usá 'Ejecutar cierre'."
-        : `El bot terminó con un error (código ${status.exit_code}). Revisá el resultado de la corrida antes de reintentar; no se confirmó la causa del fallo.`;
-      closeRunInProgress = false;
+        : `El bot terminó con un error (código ${exitCode}). Revisá el resultado de la corrida antes de reintentar; no se confirmó la causa del fallo.`;
+      if (finishedOp === "cierre") closeRunInProgress = false;
       queueSyncInfo = hint;
       updateQueueSyncState();
       if (!botCompletionShown) {
@@ -1834,19 +2412,24 @@ async function notifyBotCompletion() {
       renderQueueList();
       return;
     }
-    if (status.operation === "cierre" || closeRunInProgress) {
+    if (finishedOp === "cierre") {
       closeRunInProgress = false;
       const results = await readBotFile("queues", CLOSE_QUEUE_RESULT_NAME);
       const counts = {};
       if (Array.isArray(results)) {
+        // El archivo acumula corridas históricas: el último run_id del
+        // arreglo es la corrida que acaba de terminar — solo ella se resume.
+        const lastRunId = results.map(item => item && item.run_id).filter(Boolean).pop();
         results.forEach(item => {
-          if (item && item.run_id) counts[item.status] = (counts[item.status] || 0) + 1;
+          if (item && item.run_id === lastRunId) counts[item.status] = (counts[item.status] || 0) + 1;
         });
       }
       const detalle = Object.entries(counts)
         .map(([status, count]) => `${count} ${CLOSURE_STATUS_LABELS[status] || status}`)
         .join("\n");
-      const mensaje = `Cierre finalizado\n\n${detalle || "Sin resultados registrados."}`;
+      let closeMetrics = null;
+      try { closeMetrics = await readBotFile("queues", CLOSE_QUEUE_METRICS_NAME); } catch { /* métricas opcionales */ }
+      const mensaje = `Cierre finalizado\n\n${detalle || "Sin resultados registrados."}${cycleElapsedLine(closeMetrics)}`;
       queueSyncInfo = mensaje.replaceAll("\n", " · ");
       updateQueueSyncState();
       if (!botCompletionShown) {
@@ -1871,7 +2454,7 @@ async function notifyBotCompletion() {
 // los call_id que su evidencia identifica; los registros legados quedan como
 // históricos. La cola se reescribe solo cuando el bot NO está corriendo,
 // para no mezclar la tanda activa con la edición en vivo.
-async function pollBotResults() {
+async function pollBotResults(finishedOp, exitCode) {
   if (!(await botDirGranted())) return;
   const leadIds = new Set(leads.map(lead => lead.id));
   try {
@@ -1911,7 +2494,7 @@ async function pollBotResults() {
       closeResults.forEach(item => applyCloseResult(item, leadIds));
     }
   } catch { /* sin corrida de cierre todavía */ }
-  await notifyBotCompletion();
+  await notifyBotCompletion(finishedOp, exitCode);
   // Mientras el bot corre la cola congelada no se toca; al terminar, los
   // leads documentados salen solos para que la próxima corrida no los repita.
   if (!botRunInProgress) await writeActiveQueue();
@@ -1924,6 +2507,7 @@ async function pollBotResults() {
 function applyCloseResult(item, leadIds) {
   if (!item || typeof item.lead_id !== "string" || !leadIds.has(item.lead_id) || !item.run_id) return "ignorado";
   lastClosureStatus[item.lead_id] = item.status;
+  lastClosureMotivo[item.lead_id] = String(item.motivo || "");
   if ((item.status === "cerrado_verificado" || item.status === "ya_cerrado")
     && closureSelection[item.lead_id] !== undefined) {
     delete closureSelection[item.lead_id];
@@ -1970,7 +2554,8 @@ function renderQueueList() {
       `<span class="spacer"></span>` +
       `<button class="btn small queue-open">Abrir en Salesforce</button>` +
       (isDone(lead) ? `<button class="btn small queue-remove">Quitar</button>` : ``) +
-      `<span class="badge st-${badgeClass}">${QUEUE_STATUS_LABELS[status] || status}</span>`;
+      `<span class="badge st-${badgeClass}"${record.lastError ? ` title="${escapeHTML(record.lastError)}"` : ""}>${QUEUE_STATUS_LABELS[status] || status}</span>` +
+      (record.lastError ? `<div class="queue-error-detail">${escapeHTML(record.lastError)}</div>` : "");
     row.querySelector(".queue-open").addEventListener("click", () => {
       window.open(sfBase.replace(/\/+$/, "") + "/" + lead.id, "_blank");
     });
@@ -1985,12 +2570,11 @@ function renderQueueList() {
     const closeWrap = document.createElement("div");
     closeWrap.className = "queue-close";
     const included = closureSelection[lead.id] !== undefined;
-    const closeStatus = lastClosureStatus[lead.id];
     closeWrap.innerHTML =
       `<label class="check"><input type="checkbox" class="close-check"${included ? " checked" : ""}> Incluir en cierre</label>` +
       `<label class="check"><input type="radio" name="closeReason_${lead.id}" value="ilocalizable"${closureSelection[lead.id] === "ilocalizable" ? " checked" : ""}> Ilocalizable</label>` +
       `<label class="check"><input type="radio" name="closeReason_${lead.id}" value="deja_de_interactuar"${closureSelection[lead.id] === "deja_de_interactuar" ? " checked" : ""}> Deja de interactuar</label>` +
-      (closeStatus ? `<span class="badge st-${closeStatus === "cerrado_verificado" || closeStatus === "ya_cerrado" ? "bot" : "parcial"} close-badge">${CLOSURE_STATUS_LABELS[closeStatus] || closeStatus}</span>` : "");
+      closeBadgeHtml(lead.id);
     row.appendChild(closeWrap);
     closeWrap.querySelector(".close-check").addEventListener("change", event => {
       if (event.target.checked) closureSelection[lead.id] = closureSelection[lead.id] || "";
@@ -2404,7 +2988,7 @@ function renderAperturaPreview(body) {
     html += '<table class="monitor-table"><thead><tr><th></th><th>Lead ID</th><th>Nombre</th><th>Creado</th></tr></thead><tbody>';
     candidatos.forEach(c => {
       html += `<tr><td><input type="checkbox" class="apertura-check" value="${escapeHTML(c.lead_id)}" checked></td>` +
-        `<td>${escapeHTML(c.lead_id)}</td><td>${escapeHTML(c.nombre || "")}</td><td>${escapeHTML(c.fecha_creacion || "")}</td></tr>`;
+        `<td><div class="cell">${escapeHTML(c.lead_id)}</div></td><td><div class="cell">${escapeHTML(c.nombre || "")}</div></td><td><div class="cell">${escapeHTML(c.fecha_creacion || "")}</div></td></tr>`;
     });
     html += "</tbody></table>";
     html += '<div class="actions" style="margin-top:8px"><button class="btn primary" id="aperturaConfirmBtn">Tomar seleccionados</button></div>';
@@ -2413,7 +2997,7 @@ function renderAperturaPreview(body) {
     html += `<details style="margin-top:8px"><summary class="hint">Ver ${excluidos.length} excluidos (no elegibles)</summary>` +
       '<table class="monitor-table"><thead><tr><th>Lead ID</th><th>Creado</th><th>Motivo</th></tr></thead><tbody>';
     excluidos.forEach(e => {
-      html += `<tr><td>${escapeHTML(e.lead_id)}</td><td>${escapeHTML(e.fecha_creacion || "")}</td><td>${escapeHTML(e.clasificacion || "")}</td></tr>`;
+      html += `<tr><td><div class="cell">${escapeHTML(e.lead_id)}</div></td><td><div class="cell">${escapeHTML(e.fecha_creacion || "")}</div></td><td><div class="cell">${escapeHTML(e.clasificacion || "")}</div></td></tr>`;
     });
     html += "</tbody></table></details>";
   }
@@ -2450,10 +3034,37 @@ function renderAperturaResultados(body) {
   let html = `<div class="hint" style="margin:6px 0"><strong>${ok}/${resultados.length} tomados</strong> — disponibles en Distribuir leads${body.lote_id ? ` (lote ${escapeHTML(body.lote_id)})` : ""}</div>`;
   html += '<table class="monitor-table"><thead><tr><th>Lead ID</th><th>Resultado</th><th>Propietario</th></tr></thead><tbody>';
   resultados.forEach(r => {
-    html += `<tr><td>${escapeHTML(r.lead_id)}</td><td>${escapeHTML(r.estado)}</td><td>${escapeHTML(r.propietario || "")}</td></tr>`;
+    html += `<tr><td><div class="cell">${escapeHTML(r.lead_id)}</div></td><td><div class="cell">${escapeHTML(r.estado)}</div></td><td><div class="cell">${escapeHTML(r.propietario || "")}</div></td></tr>`;
   });
   html += "</tbody></table>";
   box.innerHTML = html;
+}
+
+// Historial persistido: los resultados sobreviven a un F5 — se releen de
+// /api/apertura/disponibles al abrir el panel (el lote vive en disco).
+async function aperturaHistorial() {
+  if (aperturaPreviewData) return; // hay un preview/resultado fresco: no pisarlo
+  try {
+    const body = await monitorApi("/api/apertura/disponibles");
+    const lotes = (body.lotes || []).filter(l => (l.leads || []).length);
+    if (!lotes.length) return;
+    const box = $("aperturaResult");
+    let html = '<div class="hint" style="margin:6px 0">Recogidas anteriores (persistidas — no se pierden al recargar):</div>';
+    lotes.forEach(lote => {
+      const leads = lote.leads || [];
+      const ok = leads.filter(l => l.estado === "tomado_confirmado").length;
+      const pend = leads.filter(l => l.estado === "tomado_confirmado" && !l.consumido).length;
+      html += `<details style="margin-top:4px"><summary class="hint"><strong>${escapeHTML(lote.bandeja || "")}</strong> ${escapeHTML(lote.desde || "")} → ${escapeHTML(lote.hasta || "")} · ${ok}/${leads.length} tomados · ${pend} sin distribuir</summary>`;
+      html += '<table class="monitor-table"><thead><tr><th>Lead ID</th><th>Resultado</th><th>Propietario</th><th>Distribuido</th></tr></thead><tbody>';
+      leads.forEach(r => {
+        html += `<tr><td><div class="cell">${escapeHTML(r.lead_id)}</div></td><td><div class="cell">${escapeHTML(r.estado || "")}</div></td>` +
+          `<td><div class="cell">${escapeHTML(r.propietario || "")}</div></td><td><div class="cell">${r.consumido ? "sí" : "no"}</div></td></tr>`;
+      });
+      html += "</tbody></table></details>";
+    });
+    box.innerHTML = html;
+    box.classList.remove("hidden");
+  } catch (_) { /* sin historial accesible: el panel queda como estaba */ }
 }
 
 // Mensajes del panel de configuración: error en rojo, ok en verde —
@@ -3184,9 +3795,12 @@ async function toggleMonitor() {
 async function checkMonitorNow() {
   const button = $("monitorCheck");
   button.disabled = true;
-  $("monitorStatus").textContent = "Revisión manual en curso — puede tardar hasta 1 minuto…";
   try {
-    await monitorApi("/api/monitor/check", { method: "POST" });
+    const result = await monitorApi("/api/monitor/check", { method: "POST" });
+    $("monitorStatus").textContent = result.status === "encolado"
+      ? (result.mensaje || "Revisión encolada — corre apenas termine lo actual.")
+      : "Revisión manual en curso — puede tardar hasta 1 minuto…";
+    refreshTaskQueue();
   } catch (error) {
     $("monitorStatus").textContent = `No se pudo iniciar la revisión: ${error.message}`;
   } finally {
@@ -3250,8 +3864,12 @@ async function clearMonitorResults() {
   button.disabled = true;
   try {
     const result = await monitorApi("/api/monitor/clear-results", { method: "POST" });
-    await loadMonitorState();
-    showMonitorBanner(`Lista limpiada: ${result.removed || 0} registro(s) eliminado(s).`);
+    if (result.status === "encolado") {
+      showMonitorBanner(result.mensaje || "La lista se limpia apenas termine el ciclo del monitor.");
+    } else {
+      await loadMonitorState();
+      showMonitorBanner(`Lista limpiada: ${result.removed || 0} registro(s) eliminado(s).`);
+    }
   } catch (error) {
     alert(`No se pudo limpiar la lista.\n\n${error.message}`);
   } finally {
@@ -3280,6 +3898,32 @@ function showMonitorBanner(text) {
   banner.classList.remove("hidden");
 }
 
+// Cola de ejecución visible: el panel fijo muestra qué tareas esperan su
+// turno (operación ocupada, ciclo del monitor, limpiezas bloqueadas). Se
+// relee del servidor en cada evento — nunca se deduce del lado cliente.
+const TASK_LABELS = {
+  documentacion: "Documentación de leads",
+  cierre: "Cierre de leads",
+  distribucion: "Distribución de leads",
+  laboratorio: "Laboratorio WhatsApp",
+  monitor_clear_results: "Limpiar lista del monitor",
+  distribucion_clear_results: "Limpiar lista de distribución",
+  monitor_check: "Revisión manual del monitor",
+  restart_browser: "Reiniciar navegador del bot",
+};
+
+async function refreshTaskQueue() {
+  try {
+    const status = await monitorApi("/status");
+    const pending = status.pending_operations || [];
+    const box = $("taskQueue");
+    box.classList.toggle("hidden", !pending.length);
+    $("taskQueueList").innerHTML = pending
+      .map(op => `<li>${escapeHTML(TASK_LABELS[op] || op)}</li>`)
+      .join("");
+  } catch { /* sin servidor: el panel queda como estaba */ }
+}
+
 // Canal de eventos del servidor: una conexión EventSource reemplaza al polling.
 // Solo se actualiza la página cuando el servidor empuja una novedad real.
 async function connectBotEvents() {
@@ -3290,22 +3934,103 @@ async function connectBotEvents() {
   } catch { return; }
   const events = new EventSource(`${endpoint.base}/api/events?token=${endpoint.token}`);
   botEvents = events;
-  events.onopen = () => $("connLost").classList.add("hidden");
+  events.onopen = () => { $("connLost").classList.add("hidden"); refreshTaskQueue(); };
   events.onerror = () => $("connLost").classList.remove("hidden"); // EventSource reintenta solo
   events.onmessage = message => {
     let event;
     try { event = JSON.parse(message.data); } catch { return; }
     if (event.type === "run_finished") {
       // pollBotResults → notifyBotCompletion confirma el estado y muestra el
-      // resumen final; no tocar botRunInProgress acá o salta el aviso.
-      pollBotResults();
-      distRunning = false;
-      loadDistribucionResults();
+      // resumen final de la operación que terminó; no tocar botRunInProgress
+      // acá o salta el aviso.
+      pollBotResults(event.operation, event.exit_code);
+      refreshTaskQueue();
+      if (event.operation === "distribucion") {
+        distRunning = false;
+        // Un run que muere no deja métricas: sin este aviso el informe
+        // queda vacío y la interrupción pasa en silencio. Se marca primero
+        // para que el resumen (si llega) no duplique el alert.
+        if (event.exit_code != null && event.exit_code !== 0 && !distCompletionShown) {
+          distCompletionShown = true;
+          alert(`La distribución terminó con un error (código ${event.exit_code}). Revisá los resultados antes de reintentar; los leads sin procesar quedan en la lista.`);
+        }
+        loadDistribucionResults();
+      }
       if (event.operation === "laboratorio") {
         labRunning = false;
         $("labStop").disabled = true;
         $("labResume").disabled = false;
         loadLabResults();
+      }
+      return;
+    }
+    if (event.type === "operation") {
+      // Ciclo de vida de la cola de ejecución: una tarea encolada arranca sola
+      // al liberarse su slot; cada cambio llega a todas las pestañas abiertas.
+      refreshTaskQueue();
+      if (event.status === "encolado") {
+        queueSyncInfo = event.mensaje || `${event.operation}: tarea encolada.`;
+        updateQueueSyncState();
+        return;
+      }
+      if (event.status === "iniciado") {
+        if (event.operation === "documentacion" || event.operation === "cierre") {
+          botRunInProgress = true;
+          if (event.operation === "cierre") closeRunInProgress = true;
+          botCompletionShown = false;
+          pollBotResults();
+          return;
+        }
+        if (event.operation === "distribucion") {
+          distRunning = true;
+          distCompletionShown = false;
+          $("distResultsCard").classList.remove("hidden");
+          $("distRunState").textContent = "Distribución en curso…";
+          loadDistribucionResults();
+          clearInterval(distPollTimer);
+          distPollTimer = setInterval(() => { if (distRunning) loadDistribucionResults(); else clearInterval(distPollTimer); }, 4000);
+          return;
+        }
+        if (event.operation === "laboratorio") {
+          labLastRunId = event.run_id || labLastRunId;
+          labRunning = true;
+          $("labStop").disabled = false;
+          $("labResume").disabled = true;
+          $("labResultsCard").classList.remove("hidden");
+          $("labRunState").textContent = "Ejecución en curso…";
+          loadLabResults();
+          clearInterval(labPollTimer);
+          labPollTimer = setInterval(() => { if (labRunning) loadLabResults(); else clearInterval(labPollTimer); }, 4000);
+          return;
+        }
+        if (event.operation === "monitor_clear_results") {
+          loadMonitorState();
+          showMonitorBanner("Lista del monitor limpiada.");
+          return;
+        }
+        if (event.operation === "distribucion_clear_results") {
+          $("distResultsTable").innerHTML = "";
+          $("distResultsCard").classList.add("hidden");
+          return;
+        }
+        if (event.operation === "monitor_check") {
+          const line = $("monitorStatus");
+          if (line) line.textContent = "Revisión manual en curso — puede tardar hasta 1 minuto…";
+          return;
+        }
+        if (event.operation === "restart_browser") {
+          queueSyncInfo = "Reiniciando el navegador del bot…";
+          updateQueueSyncState();
+          return;
+        }
+        return;
+      }
+      if (event.status === "error") {
+        const detalle = `${event.operation}: ${event.motivo || "no se pudo ejecutar la tarea"}`;
+        queueSyncInfo = detalle;
+        updateQueueSyncState();
+        showMonitorBanner(detalle);
+        return;
       }
       return;
     }
@@ -3395,18 +4120,18 @@ async function runBot() {
       method: "POST",
       headers: { "X-Bot-Token": token },
     });
+    let payload = {};
+    try { payload = await response.json(); } catch { payload = {}; }
     botRunInProgress = response.status === 202;
     closeRunInProgress = false;
     botCompletionShown = false;
-    let serverError = "";
-    if (response.status !== 202) {
-      try { serverError = (await response.json()).error || ""; } catch { serverError = ""; }
-    }
     queueSyncInfo = response.status === 202
-      ? "Bot iniciado — los estados se actualizan solos."
+      ? (payload.status === "encolado"
+        ? "Documentación encolada — arranca apenas termine la corrida actual."
+        : "Bot iniciado — los estados se actualizan solos.")
       : (response.status === 403
         ? (botSessionStale = true, STALE_SESSION_MSG)
-        : (serverError || (response.status === 409 ? "El bot ya está corriendo." : `Respuesta inesperada del bot (${response.status}).`)));
+        : (payload.error || `Respuesta inesperada del bot (${response.status}).`));
     updateQueueSyncState();
     if (response.status !== 202) alert(`No se pudo iniciar el bot.\n\n${queueSyncInfo}`);
   } catch {
@@ -3438,9 +4163,15 @@ async function openQueueView() {
     try {
       const status = await botApi("/status");
       monitorCycleRunning = !!status.monitor_cycle;
-      if (!botRunInProgress && status.running) {
+      const ops = Array.isArray(status.operations) ? status.operations : (status.operation ? [status.operation] : []);
+      const pend = status.pending_operations || [];
+      if (!botRunInProgress && (ops.includes("documentacion") || ops.includes("cierre") || pend.includes("documentacion") || pend.includes("cierre"))) {
         botRunInProgress = true;
-        closeRunInProgress = status.operation === "cierre";
+        closeRunInProgress = ops.includes("cierre") || pend.includes("cierre");
+        if (pend.includes("documentacion") || pend.includes("cierre")) {
+          queueSyncInfo = "Hay una tarea encolada: arranca apenas termine la corrida actual.";
+          updateQueueSyncState();
+        }
       }
     } catch { /* servidor no disponible */ }
   }
@@ -3456,21 +4187,26 @@ async function openQueueView() {
 
 // ---------- UI ----------
 const $ = s => document.getElementById(s);
-const VIEW_IDS = ["viewHome", "viewPrepare", "viewDocumentar", "viewQueue", "viewMonitor", "viewDistribuir", "viewLaboratorio"];
+const VIEW_IDS = ["viewHome", "viewPrepare", "viewDocumentar", "viewQueue", "viewMonitor", "viewDistribuir", "viewLaboratorio", "viewDashboard"];
 
 function showView(id) {
   VIEW_IDS.forEach(viewId => $(viewId).classList.toggle("hidden", viewId !== id));
   // El monitor usa toda la pantalla: las demás vistas quedan centradas.
   const container = $("appContainer");
   if (container) container.classList.toggle("monitor-wide", id === "viewMonitor");
+  // Botón del header marcado según la vista visible (no cuenta como hover).
+  const headerViews = { headerHomeBtn: "viewHome", openLaboratorio: "viewLaboratorio", headerMenuBtn: "viewDashboard" };
+  Object.entries(headerViews).forEach(([btnId, viewId]) => {
+    const btn = $(btnId);
+    if (btn) btn.classList.toggle("is-active", viewId === id);
+  });
   // F5 vuelve a esta misma vista.
   try { localStorage.setItem("dp_view", id); } catch { /* modo archivo sin storage */ }
 }
 
 $("openPrepare").addEventListener("click", () => showView("viewPrepare"));
 $("openDocument").addEventListener("click", () => showView("viewDocumentar"));
-$("backFromPrepare").addEventListener("click", () => showView("viewHome"));
-$("backToHome").addEventListener("click", () => showView("viewHome"));
+$("headerHomeBtn").addEventListener("click", () => showView("viewHome"));
 $("exportCorrections").addEventListener("click", downloadCorrections);
 $("importSnapshots").addEventListener("click", () => $("snapshotFile").click());
 $("snapshotFile").addEventListener("change", event => {
@@ -3493,13 +4229,34 @@ $("exportSelection").addEventListener("click", () => {
 });
 $("openQueue").addEventListener("click", openQueueView);
 $("openMonitor").addEventListener("click", openMonitorView);
-$("backFromMonitor").addEventListener("click", () => showView("viewHome"));
+
 $("openDistribuir").addEventListener("click", openDistribuirView);
-$("backFromDistribuir").addEventListener("click", () => showView("viewHome"));
+
 $("monitorToggle").addEventListener("click", toggleMonitor);
 $("monitorCheck").addEventListener("click", checkMonitorNow);
 $("aperturaPreview").addEventListener("click", aperturaVerPendientes);
 $("aperturaBandeja").addEventListener("change", aperturaZonaUpdate);
+$("aperturaPanel").addEventListener("toggle", () => { if ($("aperturaPanel").open) aperturaHistorial(); });
+$("headerMenuBtn").addEventListener("click", () => {
+  showView("viewDashboard");
+  dashLoad();
+});
+$("dashReload").addEventListener("click", dashLoad);
+$("dashExport").addEventListener("click", dashExportCsv);
+$("dashResumen").addEventListener("click", dashResumenDireccion);
+$("dashStatus").addEventListener("input", dashRenderRuns);
+$("dashDesde").addEventListener("change", () => { if (dashPeriod === "custom") dashRenderAll(); });
+$("dashHasta").addEventListener("change", () => { if (dashPeriod === "custom") dashRenderAll(); });
+// querySelectorAll a nivel document no existe en el harness mínimo de los
+// tests UI — el guard lo mantiene opcional sin tocar el comportamiento real.
+(typeof document.querySelectorAll === "function" ? document.querySelectorAll("[data-dash-period]") : []).forEach(chip => {
+  chip.addEventListener("click", () => {
+    dashPeriod = chip.dataset.dashPeriod;
+    document.querySelectorAll("[data-dash-period]").forEach(c => c.classList.toggle("is-active", c === chip));
+    $("dashCustom").classList.toggle("hidden", dashPeriod !== "custom");
+    if (dashPeriod !== "custom" || $("dashDesde").value) dashRenderAll();
+  });
+});
 $("monitorLoginAlert").addEventListener("click", () => $("monitorLoginAlert").classList.add("hidden"));
 $("monitorDryRun").addEventListener("change", toggleDryRun);
 $("monitorWhatsapp").addEventListener("change", toggleWhatsapp);
@@ -3618,8 +4375,11 @@ async function restartBotBrowser() {
       alert(STALE_SESSION_MSG);
       return;
     }
-    if (response.status === 409) {
-      alert("El bot está corriendo; esperá a que termine antes de reiniciar el navegador.");
+    const payload = await response.json().catch(() => ({}));
+    if (payload.status === "encolado") {
+      queueSyncInfo = payload.mensaje || "Reinicio encolado — corre apenas terminen las tareas en curso.";
+      updateQueueSyncState();
+      refreshTaskQueue();
       return;
     }
     if (!response.ok) alert("No se pudo reiniciar el navegador del bot.");
@@ -3695,12 +4455,9 @@ function renderMappingGrid() {
   PREPARE_FIELDS.forEach(([key]) => $("map-" + key).addEventListener("change", event => { prepareMapping[key] = event.target.value; }));
 }
 
-function loadPrepareCSV(text) {
-  const firstLine = text.split(/\r?\n/, 1)[0] || "";
-  const delimiter = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ";" : ",";
-  const parsed = parseDelimited(text.replace(/^\uFEFF/, ""), delimiter);
-  prepareHeaders = parsed.headers;
-  prepareRows = parsed.rows;
+function setPrepareData(headers, rows) {
+  prepareHeaders = headers;
+  prepareRows = rows;
   if (!prepareRows.length) { alert("No encontré filas para preparar en el archivo."); return; }
   prepareMapping = Object.fromEntries(PREPARE_FIELDS.map(([key, , aliases]) => [key, detectColumn(prepareHeaders, aliases)]));
   $("prepareSetup").classList.remove("hidden");
@@ -3708,7 +4465,23 @@ function loadPrepareCSV(text) {
   renderMappingGrid();
 }
 
-function loadPrepareFile(file) {
+function loadPrepareCSV(text) {
+  const firstLine = text.split(/\r?\n/, 1)[0] || "";
+  const delimiter = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ";" : ",";
+  const parsed = parseDelimited(text.replace(/^\uFEFF/, ""), delimiter);
+  setPrepareData(parsed.headers, parsed.rows);
+}
+
+async function loadPrepareFile(file) {
+  if (/\.xlsx$/i.test(file.name)) {
+    try {
+      const sheet = await parseFirstSheetOnServer(file);
+      setPrepareData(sheet.headers, sheet.rows);
+    } catch (error) {
+      alert(`No se pudo leer el Excel: ${error.message || error}\n\nEl parseo lo hace el servidor del bot: verificá que esté corriendo (INICIAR.bat).`);
+    }
+    return;
+  }
   const reader = new FileReader();
   reader.onload = () => loadPrepareCSV(reader.result);
   reader.readAsText(file, "utf-8");
@@ -3812,7 +4585,16 @@ function loadCSVContent(text, name, size, saveRecovery = true) {
   }
 }
 
-function loadFile(file) {
+async function loadFile(file) {
+  if (/\.xlsx$/i.test(file.name)) {
+    try {
+      const sheet = await parseFirstSheetOnServer(file);
+      loadCSVContent(sheetToCSVText(sheet), file.name, file.size);
+    } catch (error) {
+      alert(`No se pudo leer el Excel: ${error.message || error}\n\nEl parseo lo hace el servidor del bot: verificá que esté corriendo (INICIAR.bat).`);
+    }
+    return;
+  }
   const reader = new FileReader();
   reader.onload = () => loadCSVContent(reader.result, file.name, file.size);
   reader.readAsText(file, "windows-1252");
@@ -3865,6 +4647,12 @@ $("clearRecovery").addEventListener("click", () => {
 $("search").addEventListener("input", render);
 $("filterState").addEventListener("change", render);
 $("filterAgent").addEventListener("change", render);
+// Menú "Más acciones": se cierra al elegir una opción o al tocar fuera.
+$("moreActionsMenu").addEventListener("click", () => { $("moreActions").open = false; });
+document.addEventListener("click", event => {
+  const menu = $("moreActions");
+  if (menu.open && !menu.contains(event.target)) menu.open = false;
+});
 $("globalOffset").addEventListener("input", e => {
   globalOffset = Math.max(0, +e.target.value || 0);
   localStorage.setItem("dp_globalOffset_" + fileKey, JSON.stringify(globalOffset));
@@ -3885,15 +4673,18 @@ function render() {
 
   const botCount = leads.filter(l => docStatus(l) === "bot").length;
   const manualCount = leads.filter(l => docStatus(l) === "manual").length;
+  const closedCount = leads.filter(isClosedByBot).length;
   const doneCount = botCount + manualCount;
   $("stats").textContent =
-    `${doneCount} / ${leads.length} documentados · ${botCount} por bot · ${manualCount} manual`;
+    `${doneCount} / ${leads.length} documentados · ${botCount} por bot · ${manualCount} manual` +
+    (closedCount ? ` · ${closedCount} cerrados` : "");
   $("pbar").style.width = leads.length ? (100 * doneCount / leads.length) + "%" : "0";
 
   leads.forEach(lead => {
     const done = isDone(lead);
     if (st === "pending" && done) return;
     if (st === "done" && !done) return;
+    if (st === "closed" && !isClosedByBot(lead)) return;
     if ((st === "bot" || st === "manual") && docStatus(lead) !== st) return;
     if (ag !== "all" && lead.agente !== ag) return;
     if (q && !(lead.nombre.toLowerCase().includes(q) || lead.id.toLowerCase().includes(q) || lead.tel.includes(q))) return;
@@ -4144,6 +4935,8 @@ let distFileName = "";
 let distPreviewRows = [];
 let distRunning = false;
 let distPollTimer = null;
+// true por defecto: resultados de corridas anteriores no alertan al recargar.
+let distCompletionShown = true;
 // Equipo del día del reparto equitativo (persistido en el servidor) y la
 // última lista "Reasignación WhatsApp" calculada en esta sesión.
 let distEquipo = [];
@@ -4168,11 +4961,15 @@ async function restoreDistribucionRun() {
   } catch { /* sin cola activa */ }
   try {
     const status = await botApi("/status");
-    if (status.running && status.operation === "distribucion") {
+    const ops = Array.isArray(status.operations) ? status.operations : (status.operation ? [status.operation] : []);
+    const distEncolada = (status.pending_operations || []).includes("distribucion");
+    if (ops.includes("distribucion") || distEncolada) {
       distRunning = true;
+      distCompletionShown = false;
       clearInterval(distPollTimer);
       distPollTimer = setInterval(() => { if (distRunning) loadDistribucionResults(); else clearInterval(distPollTimer); }, 4000);
       $("distResultsCard").classList.remove("hidden");
+      if (distEncolada) $("distRunState").textContent = "Distribución encolada — arranca apenas termine la corrida actual.";
     }
   } catch { /* servidor no disponible */ }
   loadDistribucionResults();
@@ -4198,6 +4995,33 @@ function distFileToBase64(file) {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
+}
+
+// Excel compartido (Preparar + BD principal): el .xlsx lo parsea el servidor
+// con la misma ruta de Distribución; devuelve la primera hoja con datos.
+async function parseFirstSheetOnServer(file) {
+  const content_b64 = await distFileToBase64(file);
+  const parsed = await monitorApi("/api/distribucion/parse", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filename: file.name, content_b64 }),
+  });
+  const sheets = parsed.sheets || [];
+  if (!sheets.length) throw new Error("El archivo no tiene hojas con datos.");
+  if (sheets.length > 1) {
+    alert(`El archivo tiene ${sheets.length} hojas; se usó "${sheets[0].name}".`);
+  }
+  return sheets[0];
+}
+
+// La BD principal consume texto CSV (también lo guarda para rearmar la
+// sesión): la hoja parseada se re-serializa con ';' — separador que el
+// export de Wolkvox ya usa — y los valores se saneban como en wolkvoxCell.
+function sheetToCSVText(sheet) {
+  const cell = value => String(value ?? "").replace(/[;\r\n]/g, " ").trim();
+  const lines = [sheet.headers.map(cell).join(";")];
+  sheet.rows.forEach(row => lines.push(sheet.headers.map(header => cell(row[header])).join(";")));
+  return lines.join("\r\n");
 }
 
 async function loadDistribFile(file) {
@@ -4344,7 +5168,7 @@ function renderDistAperturaPanel(body) {
   html += '<table class="monitor-table"><thead><tr><th></th><th>Lead ID</th><th>Bandeja</th><th>Tomado</th><th>Lote</th></tr></thead><tbody>';
   disp.forEach(d => {
     html += `<tr><td><input type="checkbox" class="dist-apertura-check" value="${escapeHTML(d.lead_id)}" checked></td>` +
-      `<td>${escapeHTML(d.lead_id)}</td><td>${escapeHTML(d.bandeja || "")}</td><td>${escapeHTML(d.tomado || "")}</td><td class="hint">${escapeHTML(loteLabel(d.lote_id))}</td></tr>`;
+      `<td><div class="cell">${escapeHTML(d.lead_id)}</div></td><td><div class="cell">${escapeHTML(d.bandeja || "")}</div></td><td><div class="cell">${escapeHTML(d.tomado || "")}</div></td><td class="hint"><div class="cell">${escapeHTML(loteLabel(d.lote_id))}</div></td></tr>`;
   });
   html += '</tbody></table><div class="actions" style="margin-top:8px"><button class="btn small" id="distAperturaAgregar">Sumar seleccionados</button></div>';
   panel.innerHTML = html;
@@ -4607,10 +5431,13 @@ async function runDistribucion() {
       body: JSON.stringify(queue),
     });
     if (saved.monitor_activo && !confirm("El Monitor de Bandeja está activo y puede tomar los mismos leads mientras corre el lote.\n\n¿Continuar igual? (podés pausarlo desde la vista Monitor)")) return;
-    await monitorApi("/run-distribucion", { method: "POST" });
+    const resp = await monitorApi("/run-distribucion", { method: "POST" });
     distRunning = true;
+    distCompletionShown = false;
     $("distResultsCard").classList.remove("hidden");
-    $("distRunState").textContent = prueba ? "Simulación en curso…" : "Distribución en curso…";
+    $("distRunState").textContent = resp.status === "encolado"
+      ? "Distribución encolada — arranca apenas termine la corrida actual."
+      : (prueba ? "Simulación en curso…" : "Distribución en curso…");
     loadDistribucionResults();
     clearInterval(distPollTimer);
     distPollTimer = setInterval(() => { if (distRunning) loadDistribucionResults(); else clearInterval(distPollTimer); }, 4000);
@@ -4620,6 +5447,29 @@ async function runDistribucion() {
 }
 
 const DIST_STATUS_ORDER = ["reasignado", "ya_asignado", "cola_excluida"];
+
+// Informe final de la corrida de distribución: conteos por estado con su
+// etiqueta legible (los incidentes quedan nombrados), tiempo por lead y
+// total del ciclo — el mismo informe que documentar/cierre al terminar.
+function distSummaryMessage(metrics, etiquetaRun, procesados) {
+  if (!metrics || !metrics.status_counts) return "";
+  const counts = metrics.status_counts;
+  const detalle = Object.keys(counts)
+    .sort((a, b) => {
+      const ia = DIST_STATUS_ORDER.indexOf(a), ib = DIST_STATUS_ORDER.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
+    })
+    .map(status => `${counts[status]} ${distStatusLabel(status)}`)
+    .join("\n");
+  const elapsed = metrics.elapsed_seconds;
+  const porLead = elapsed
+    ? `\nTiempo por lead: promedio ${elapsed.mean}s · mediana ${elapsed.median}s · rango ${elapsed.min}s–${elapsed.max}s`
+    : "";
+  const total = metrics.cycle_elapsed_seconds != null
+    ? `\nTiempo total: ${formatElapsedTotal(metrics.cycle_elapsed_seconds)}`
+    : "";
+  return `${etiquetaRun} finalizada\n\n${metrics.sample_size ?? procesados} procesados\n${detalle}${porLead}${total}`;
+}
 
 async function loadDistribucionResults() {
   let entries;
@@ -4639,9 +5489,23 @@ async function loadDistribucionResults() {
   $("distResultsCard").classList.remove("hidden");
   $("distSimBanner").classList.toggle("hidden", !esSimulacion);
   const etiquetaRun = esSimulacion ? "Simulación" : "Distribución";
+  let distMetrics = null;
+  if (!distRunning) {
+    try { distMetrics = await monitorApi("/api/distribucion-metrics"); } catch { /* métricas opcionales */ }
+  }
+  const distTotal = distMetrics && distMetrics.cycle_elapsed_seconds != null
+    ? ` · total ${formatElapsedTotal(distMetrics.cycle_elapsed_seconds)}`
+    : "";
+  const informe = distRunning ? "" : distSummaryMessage(distMetrics, etiquetaRun, entries.length);
   $("distRunState").textContent = distRunning
     ? `${etiquetaRun} en curso… ${entries.length} procesados.`
-    : `${etiquetaRun} terminada — ${entries.length} procesados.`;
+    : (informe || `${etiquetaRun} terminada — ${entries.length} procesados${distTotal}.`);
+  // Al terminar la corrida lanzada desde esta sesión, el informe final se
+  // anuncia una sola vez — igual que el resumen de documentar y cierre.
+  if (!distRunning && informe && !distCompletionShown) {
+    distCompletionShown = true;
+    alert(informe);
+  }
   $("distResultsTable").innerHTML = `<thead><tr><th>Lead ID</th><th>Lead</th><th>Persona</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody>` +
     rows.map(row => {
       const entry = byId[row.leadId];
@@ -4657,6 +5521,28 @@ async function loadDistribucionResults() {
   // La lista WhatsApp del último reparto de esta sesión acompaña los
   // resultados mientras dure la corrida y después.
   renderDistWhatsapp();
+}
+
+async function clearDistribucionResults() {
+  const confirmed = confirm(
+    "Esto borrará solo la lista de resultados guardada en el servidor; no modifica Salesforce ni la cola de distribución. ¿Continuar?",
+  );
+  if (!confirmed) return;
+  const button = $("distClearResults");
+  button.disabled = true;
+  try {
+    const result = await monitorApi("/api/distribucion/clear-results", { method: "POST" });
+    if (result.status === "encolado") {
+      $("distRunState").textContent = result.mensaje || "La lista se limpia apenas termine la corrida.";
+    } else {
+      $("distResultsTable").innerHTML = "";
+      $("distResultsCard").classList.add("hidden");
+    }
+  } catch (error) {
+    alert(`No se pudo limpiar la lista.\n\n${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 $("distDropzone").addEventListener("click", () => $("distFileInput").click());
@@ -4783,6 +5669,36 @@ function labStatusLabel(entry) {
   return rest ? `${label}: ${block} (${rest})` : `${label}: ${block}`;
 }
 
+// Informe final de la ejecución del laboratorio: por motor, estados con
+// etiqueta legible, tiempos por lead y los motivos de bloqueo como
+// incidentes. Devuelve "" sin métricas (el llamador muestra la línea simple).
+function labSummaryMessage(metrics, entries) {
+  if (!metrics || !metrics.engines || typeof metrics.engines !== "object") return "";
+  const engineLines = Object.entries(metrics.engines).map(([engine, info]) => {
+    const estados = Object.entries(info.statuses || {})
+      .map(([status, count]) => `${count} ${LAB_STATUS_LABELS[status] || status}`)
+      .join(" · ");
+    const el = info.elapsed_seconds;
+    const porLead = el && el.mean != null
+      ? `\nTiempo por lead (${engine}): promedio ${el.mean}s · mediana ${el.median}s · rango ${el.min}s–${el.max}s`
+      : "";
+    return `${engine}: ${estados}${porLead}`;
+  }).join("\n");
+  const bloques = {};
+  (entries || []).forEach(e => {
+    const key = String(e.detail || "").split(":")[0];
+    const label = LAB_BLOCK_LABELS[key];
+    if (label) bloques[label] = (bloques[label] || 0) + 1;
+  });
+  const incidentes = Object.keys(bloques).length
+    ? `\nIncidentes: ${Object.entries(bloques).map(([label, n]) => `${n} ${label}`).join(" · ")}`
+    : "";
+  const total = metrics.cycle_elapsed_seconds != null
+    ? `\nTiempo total: ${formatElapsedTotal(metrics.cycle_elapsed_seconds)}`
+    : "";
+  return `Ejecución finalizada\n\n${metrics.unique_leads ?? (entries || []).length} leads procesados\n${engineLines}${incidentes}${total}`;
+}
+
 function labStatusClass(entry) {
   if (!entry) return "";
   const status = String(entry.status || "");
@@ -4854,7 +5770,7 @@ async function loadLabFile(file) {
 function buildLabPreview() {
   const sheet = currentLabSheet();
   if (!sheet) return;
-  if (!labMapping.id) { alert("Seleccioná la columna Lead ID."); return; }
+  if (!labMapping.id || !labMapping.contacto) { alert("Seleccioná las columnas obligatorias: Lead ID y Preferencia de contacto."); return; }
   labRows = sheet.rows.map(row => {
     const leadId = (row[labMapping.id] || "").trim();
     return {
@@ -4914,6 +5830,7 @@ function labQueuePayload(mode) {
     dataset_id: labFileName,
     source_file: labFileName,
     batch_size: batch,
+    permitir_sin_preferencia: $("labSinPreferencia").checked,
     leads,
   };
 }
@@ -4937,10 +5854,13 @@ async function labStart(mode) {
     const started = await monitorApi("/run-laboratorio", { method: "POST" });
     labLastRunId = started.run_id || "";
     labRunning = true;
-    $("labStop").disabled = false;
+    const encolado = started.status === "encolado";
+    $("labStop").disabled = encolado;
     $("labResume").disabled = true;
     $("labResultsCard").classList.remove("hidden");
-    $("labRunState").textContent = mode === "prueba" ? "Verificación en curso…" : "Ejecución en curso…";
+    $("labRunState").textContent = encolado
+      ? "Laboratorio encolado — arranca apenas termine la corrida actual."
+      : (mode === "prueba" ? "Verificación en curso…" : "Ejecución en curso…");
     loadLabResults();
     clearInterval(labPollTimer);
     labPollTimer = setInterval(() => { if (labRunning) loadLabResults(); else clearInterval(labPollTimer); }, 4000);
@@ -4983,14 +5903,33 @@ async function loadLabResults() {
   $("labResultsCard").classList.remove("hidden");
   const enviados = entries.filter(e => e.status === "documentado_enviado").length;
   const bloqueados = entries.filter(e => ["bloqueado", "error", "error_documentacion"].includes(e.status)).length;
+  let labMetrics = null;
+  if (!labRunning) {
+    try { labMetrics = await monitorApi("/api/laboratorio-metrics"); } catch { /* métricas opcionales */ }
+  }
+  const labTotal = labMetrics && labMetrics.cycle_elapsed_seconds != null
+    ? ` · total ${formatElapsedTotal(labMetrics.cycle_elapsed_seconds)}`
+    : "";
+  let labStale = false;
+  if (labRunning) {
+    try {
+      const labStatus = await monitorApi("/api/laboratorio/status");
+      labStale = Boolean(labStatus && labStatus.sin_progreso);
+    } catch { /* status opcional */ }
+  }
+  const labStaleNote = labStale
+    ? " · sin progreso reciente: la corrida puede estar trabada"
+    : "";
+  const labInforme = labRunning ? "" : labSummaryMessage(labMetrics, entries);
   $("labRunState").textContent = labRunning
-    ? `En curso… ${entries.length} procesados.`
-    : `Terminado — ${entries.length} procesados · ${enviados} enviados · ${bloqueados} con error/bloqueo.`;
+    ? `En curso… ${entries.length} procesados.${labStaleNote}`
+    : labInforme
+      || `Terminado — ${entries.length} procesados · ${enviados} enviados · ${bloqueados} con error/bloqueo${labTotal}.`;
   renderLabResults(entries);
 }
 
 $("openLaboratorio").addEventListener("click", openLaboratorioView);
-$("backFromLaboratorio").addEventListener("click", () => showView("viewHome"));
+
 $("labDropzone").addEventListener("click", () => $("labFileInput").click());
 $("labFileInput").addEventListener("change", event => {
   const [file] = event.target.files;
@@ -5074,8 +6013,10 @@ $("labResume").addEventListener("click", async () => {
     });
     labLastRunId = started.run_id || labLastRunId;
     labRunning = true;
-    $("labStop").disabled = false;
+    const encolado = started.status === "encolado";
+    $("labStop").disabled = encolado;
     $("labResume").disabled = true;
+    if (encolado) $("labRunState").textContent = "Reanudar encolado — arranca apenas termine la corrida actual.";
     loadLabResults();
     clearInterval(labPollTimer);
     labPollTimer = setInterval(() => { if (labRunning) loadLabResults(); else clearInterval(labPollTimer); }, 4000);
@@ -5090,7 +6031,9 @@ if (lastView === "viewMonitor") openMonitorView();
 else if (lastView === "viewQueue") openQueueView();
 else if (lastView === "viewDistribuir") openDistribuirView();
 else if (lastView === "viewLaboratorio") openLaboratorioView();
+else if (lastView === "viewDashboard") { showView("viewDashboard"); dashLoad(); }
 else if (VIEW_IDS.includes(lastView) && lastView !== "viewDocumentar") showView(lastView);
 </script>
+<footer class="app-footer">Dise&ntilde;o y desarrollo: <strong>Jos&eacute; Manuel de la Colina</strong> &middot; <a href="mailto:jose.de-la-colina@renault.com">jose.de-la-colina@renault.com</a></footer>
 </body>
 </html>

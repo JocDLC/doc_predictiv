@@ -114,7 +114,8 @@ def fail_lead(
         run_id,
         elapsed_seconds,
         stage_seconds,
-        extra={"country": country} if country else None,
+        # El motivo viaja al resultado para que la UI lo muestre sin abrir logs.
+        extra={"country": country, "motivo": reason_text[:300]} if country else {"motivo": reason_text[:300]},
     )
     record_result(results_path, entry)
     return entry

@@ -17,6 +17,15 @@ PRIMERA VEZ (solo una vez)
    IMPORTANTE: extrae TODO el contenido, no abras la app
    desde dentro del ZIP.
 
+   DÓNDE EXTRAERLO (importante):
+   En esta empresa el Escritorio y Documentos se sincronizan con
+   OneDrive — la app NO puede quedar ahí. Extrae el ZIP en una
+   carpeta local, por ejemplo:
+       C:\DocumentadorPredictivo\
+   Si lo dejás en Escritorio/Documentos (OneDrive), el bot
+   pierde o corrompe sus archivos de estado y puede fallar o
+   mostrar errores fantasma.
+
 2. Doble clic en:  INICIAR.bat
 
    Se abren automáticamente:

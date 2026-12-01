@@ -149,8 +149,46 @@ class VerifyLeadTests(unittest.TestCase):
         outcome = lab.verify_lead(browser, lead_sin_pais, CONFIG)
         self.assertEqual(outcome["status"], STATUS_APTO)
 
+    def test_preferencia_vacia_elegible_solo_con_opcion(self):
+        lead_vacio = {**LEAD, "preferencia": ""}
+        browser = FakeBrowser(ar_fields())
+        outcome = lab.verify_lead(
+            browser, lead_vacio, CONFIG, permitir_sin_preferencia=True
+        )
+        self.assertEqual(outcome["status"], STATUS_APTO)
+        # Sin la opción el vacío sigue bloqueado y ni abre la ficha.
+        browser_sin_opcion = FakeBrowser(ar_fields())
+        outcome = lab.verify_lead(browser_sin_opcion, lead_vacio, CONFIG)
+        self.assertEqual(outcome["status"], STATUS_NO_ELEGIBLE)
+        self.assertFalse(hasattr(browser_sin_opcion, "lead_id"))
+
+    def test_preferencia_no_whatsapp_sigue_bloqueada_con_opcion(self):
+        # La opción solo habilita el campo vacío: "Llamada" sigue fuera.
+        lead_llamada = {**LEAD, "preferencia": "Llamada"}
+        browser = FakeBrowser(ar_fields())
+        outcome = lab.verify_lead(
+            browser, lead_llamada, CONFIG, permitir_sin_preferencia=True
+        )
+        self.assertEqual(outcome["status"], STATUS_NO_ELEGIBLE)
+        self.assertFalse(hasattr(browser, "lead_id"))
+
 
 class SendForLeadTests(unittest.TestCase):
+    def test_send_preferencia_vacia_envia_con_opcion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tmp_store(tmp)
+            browser = FakeBrowser(ar_fields())
+            outcome = lab.send_for_lead(
+                browser,
+                {**LEAD, "preferencia": ""},
+                CONFIG,
+                store,
+                "camp",
+                permitir_sin_preferencia=True,
+            )
+            self.assertEqual(outcome["status"], STATUS_ENVIADO)
+            self.assertEqual(browser.wa_clicks, 1)
+
     def test_documents_history_and_sends(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = tmp_store(tmp)

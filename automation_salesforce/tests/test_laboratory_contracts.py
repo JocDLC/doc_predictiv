@@ -71,6 +71,29 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             canonical_lead_id("abc")
 
+    def test_permitir_sin_preferencia_viaja_por_el_contrato(self):
+        queue = validate_laboratory_queue(
+            {
+                "operation": LAB_OPERATION,
+                "mode": "prueba",
+                "engine": "selenium",
+                "leads": [LEAD],
+                "permitir_sin_preferencia": True,
+            }
+        )
+        self.assertTrue(queue["permitir_sin_preferencia"])
+
+    def test_permitir_sin_preferencia_default_apagado(self):
+        queue = validate_laboratory_queue(
+            {
+                "operation": LAB_OPERATION,
+                "mode": "prueba",
+                "engine": "selenium",
+                "leads": [LEAD],
+            }
+        )
+        self.assertFalse(queue["permitir_sin_preferencia"])
+
     def test_country_and_preference_matching(self):
         self.assertTrue(is_argentina("Argentina"))
         self.assertTrue(is_argentina("argentina "))

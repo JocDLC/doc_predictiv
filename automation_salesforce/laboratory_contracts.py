@@ -207,6 +207,9 @@ def validate_laboratory_queue(payload: object) -> dict:
         "run_id": normalize_whitespace(payload.get("run_id")),
         "source_file": normalize_whitespace(payload.get("source_file")),
         "schema_version": int(payload.get("schema_version") or LAB_SCHEMA_VERSION),
+        # Opción de la UI: los leads sin preferencia declarada (celda vacía)
+        # también son elegibles para el envío.
+        "permitir_sin_preferencia": bool(payload.get("permitir_sin_preferencia")),
     }
 
 
@@ -219,6 +222,7 @@ def build_queue(
     dataset_id: str = "",
     batch_size: int = LAB_BATCH_SIZE_DEFAULT,
     source_file: str = "",
+    permitir_sin_preferencia: bool = False,
 ) -> dict:
     """Arma el payload de cola (lo usa la UI y los tests)."""
     return validate_laboratory_queue(
@@ -232,5 +236,6 @@ def build_queue(
             "batch_size": batch_size,
             "source_file": source_file,
             "leads": leads,
+            "permitir_sin_preferencia": permitir_sin_preferencia,
         }
     )

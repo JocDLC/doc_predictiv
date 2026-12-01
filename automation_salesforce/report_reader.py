@@ -123,9 +123,8 @@ while (current) {
     if (oy !== 'visible' && oy !== 'clip') {
         const range = current.scrollHeight - current.clientHeight;
         if (range > bestRange) { bestRange = range; best = current; }
+        current = current.parentElement || (root && root.host) || null;
     }
-    const root = current.getRootNode ? current.getRootNode() : null;
-    current = current.parentElement || (root && root.host) || null;
 }
 if (best) {
     const before = best.scrollTop;

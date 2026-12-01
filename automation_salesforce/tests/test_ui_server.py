@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -60,14 +61,22 @@ class UiServerApiTests(unittest.TestCase):
     """El servidor sirve la app y expone los archivos operativos por token."""
 
     def setUp(self):
+        import ui_server
+
+        ui_server.running_operations.clear()
+        ui_server.pending_operations.clear()
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler("token-x"))
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
     def tearDown(self):
+        import ui_server
+
         self.server.shutdown()
         self.server.server_close()
+        ui_server.running_operations.clear()
+        ui_server.pending_operations.clear()
 
     def _get(self, path, token=None):
         request = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}")
@@ -214,40 +223,62 @@ class UiServerApiTests(unittest.TestCase):
             self.assertFalse(ui_server.debugger_session_attachable(cfg, "127.0.0.1:9222"))
         create.assert_called_once()
 
-    def test_restart_browser_refuses_while_the_bot_runs(self):
+    def test_restart_browser_enqueues_while_the_bot_runs(self):
         import ui_server
 
         runner = unittest.mock.Mock()
         runner.poll.return_value = None
-        ui_server.current_process = runner
+        ui_server.running_operations["documentacion"] = runner
         try:
-            request = urllib.request.Request(
-                f"http://127.0.0.1:{self.port}/api/restart-browser",
-                method="POST",
-                headers={"X-Bot-Token": "token-x"},
-            )
-            with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(request)
-            self.assertEqual(ctx.exception.code, 409)
+            status, payload = self._post("/api/restart-browser")
+            self.assertEqual(status, 202)
+            self.assertEqual(payload["status"], "encolado")
+            self.assertEqual(ui_server.pending_operations[0]["route"], "restart_browser")
         finally:
-            ui_server.current_process = None
+            ui_server.running_operations.clear()
 
-    def test_restart_browser_refuses_while_monitor_cycle_active(self):
+    def test_restart_browser_enqueues_while_monitor_cycle_active(self):
+        """El reinicio tumba el navegador compartido: con ciclo/corrida en
+        curso se encola (202) y corre apenas termine — nunca a mitad."""
         import ui_server
 
         ui_server.monitor_cycle_active = True
         try:
-            request = urllib.request.Request(
-                f"http://127.0.0.1:{self.port}/api/restart-browser",
-                method="POST",
-                headers={"X-Bot-Token": "token-x"},
-            )
-            with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(request)
-            self.assertEqual(ctx.exception.code, 409)
-            self.assertIn("monitor", ctx.exception.read().decode("utf-8"))
+            status, payload = self._post("/api/restart-browser")
+            self.assertEqual(status, 202)
+            self.assertEqual(payload["status"], "encolado")
+            self.assertEqual(ui_server.pending_operations[0]["route"], "restart_browser")
         finally:
             ui_server.monitor_cycle_active = False
+
+    def test_restart_browser_enqueues_while_a_run_is_live(self):
+        import ui_server
+
+        runner = unittest.mock.Mock()
+        runner.poll.return_value = None
+        ui_server.running_operations["documentacion"] = runner
+        try:
+            status, payload = self._post("/api/restart-browser")
+            self.assertEqual(status, 202)
+            self.assertEqual(payload["status"], "encolado")
+        finally:
+            ui_server.running_operations.clear()
+
+    def test_restart_browser_enqueued_runs_when_idle(self):
+        """Despachado sin corridas ni ciclo: el reinicio sale en segundo plano."""
+        import ui_server
+
+        with patch("ui_server.restart_browser") as restart:
+            ui_server.pending_operations.append(
+                {"route": "restart_browser", "operation": "restart_browser"}
+            )
+            with ui_server.run_lock:
+                ui_server._drain_pending_locked()
+            self.assertEqual(ui_server.pending_operations, [])
+            deadline = time.time() + 2
+            while not restart.called and time.time() < deadline:
+                time.sleep(0.01)
+            restart.assert_called_once()
 
     def test_restart_browser_opens_only_the_missing_tabs(self):
         import ui_server
@@ -385,7 +416,7 @@ class UiServerApiTests(unittest.TestCase):
             frozen = Path(tmp) / "queues" / f"{payload['run_id']}.json"
             self.assertTrue(frozen.is_file())
             self.assertEqual(json.loads(frozen.read_text())["run_id"], payload["run_id"])
-        ui_server.current_process = None
+        ui_server.running_operations.clear()
 
     def test_run_rejects_empty_documentation_even_after_a_previous_process(self):
         import ui_server
@@ -395,7 +426,7 @@ class UiServerApiTests(unittest.TestCase):
         with (
             TemporaryDirectory() as tmp,
             patch.object(ui_server, "ROOT", Path(tmp)),
-            patch.object(ui_server, "current_process", previous),
+            patch.dict(ui_server.running_operations, {"documentacion": previous}),
             patch.object(ui_server, "load_config", return_value={}),
             patch("ui_server.debugger_is_listening", return_value=True),
             patch("ui_server.debugger_http_ready", return_value=True),
@@ -494,8 +525,7 @@ class UiServerApiTests(unittest.TestCase):
             restart.assert_called_once()
             self.assertEqual(probe.call_count, 2)
             popen.assert_called_once()
-        ui_server.current_process = None
-        ui_server.current_operation = None
+        ui_server.running_operations.clear()
 
     def _post(self, path):
         request = urllib.request.Request(
@@ -577,9 +607,8 @@ class UiServerApiTests(unittest.TestCase):
             frozen = Path(tmp) / "queues" / f"cierre_{payload['run_id']}.json"
             self.assertTrue(frozen.is_file())
             self.assertEqual(json.loads(frozen.read_text())["run_id"], payload["run_id"])
-            self.assertEqual(ui_server.current_operation, "cierre")
-        ui_server.current_process = None
-        ui_server.current_operation = None
+            self.assertIn("cierre", ui_server.running_operations)
+        ui_server.running_operations.clear()
 
     def test_run_close_rejects_invalid_queue_without_spawn(self):
         import ui_server
@@ -627,28 +656,36 @@ class UiServerApiTests(unittest.TestCase):
 
         runner = unittest.mock.Mock()
         runner.poll.return_value = None
-        ui_server.current_process = runner
-        ui_server.current_operation = "cierre"
+        ui_server.running_operations["cierre"] = runner
         try:
             status, body = self._get("/status")
         finally:
-            ui_server.current_process = None
-            ui_server.current_operation = None
-        self.assertEqual(json.loads(body)["operation"], "cierre")
+            ui_server.running_operations.clear()
+        payload = json.loads(body)
+        self.assertEqual(payload["operation"], "cierre")
+        self.assertIn("cierre", payload["operations"])
 
 
 class UiServerMonitorTests(unittest.TestCase):
     """Endpoints y ciclo del Monitor de Bandeja."""
 
     def setUp(self):
+        import ui_server
+
+        ui_server.running_operations.clear()
+        ui_server.pending_operations.clear()
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler("token-x"))
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
     def tearDown(self):
+        import ui_server
+
         self.server.shutdown()
         self.server.server_close()
+        ui_server.running_operations.clear()
+        ui_server.pending_operations.clear()
 
     def _request(self, method, path, payload=None, token="token-x"):
         request = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", method=method)
@@ -1128,15 +1165,20 @@ class UiServerMonitorTests(unittest.TestCase):
         finally:
             ui_server.event_subscribers.remove(broken)
 
-    def test_manual_check_endpoint_accepts_and_rejects_duplicates(self):
+    def test_manual_check_endpoint_accepts_and_enqueues_duplicates(self):
+        import ui_server
+
         with patch("ui_server.start_manual_check", return_value=True) as start:
             status, _ = self._request("POST", "/api/monitor/check")
             self.assertEqual(status, 202)
             start.assert_called_once()
+        # Con un ciclo ocupando el lock la revisión se encola (202): arranca
+        # apenas termine en vez de rechazar al usuario con 409.
         with patch("ui_server.start_manual_check", return_value=False):
             status, payload = self._request("POST", "/api/monitor/check")
-            self.assertEqual(status, 409)
-            self.assertIn("revision", payload["error"])
+            self.assertEqual(status, 202)
+            self.assertEqual(payload["status"], "encolado")
+            self.assertEqual(ui_server.pending_operations[0]["route"], "monitor_check")
 
     def test_manual_check_requires_token(self):
         status, _ = self._request("POST", "/api/monitor/check", token=None)
@@ -1248,25 +1290,116 @@ class UiServerMonitorTests(unittest.TestCase):
             finally:
                 ui_server.cycle_lock.release()
 
-            self.assertEqual(status, 409)
-            self.assertIn("revision", payload["error"])
+            # La limpieza se encola: con la revisión a mitad responde 202 y la
+            # tarea queda pendiente hasta que el ciclo libera el navegador.
+            self.assertEqual(status, 202)
+            self.assertEqual(payload["status"], "encolado")
+            self.assertEqual(ui_server.pending_operations[0]["route"], "monitor_clear_results")
             saved = json.loads(self._state_file(tmp).read_text(encoding="utf-8"))
             self.assertEqual(len(saved["results"]), 1)
+
+            # Al despachar con el ciclo libre la limpieza se ejecuta sola.
+            with ui_server.run_lock:
+                ui_server._drain_pending_locked()
+            self.assertEqual(ui_server.pending_operations, [])
+            saved = json.loads(self._state_file(tmp).read_text(encoding="utf-8"))
+            self.assertEqual(saved["results"], [])
 
     def test_clear_monitor_results_requires_token(self):
         status, _ = self._request("POST", "/api/monitor/clear-results", token=None)
         self.assertEqual(status, 403)
 
-    def test_run_rejected_while_monitor_cycle_active(self):
-        """El bot de documentación/cierre no puede arrancar con el monitor a mitad de ciclo."""
+    def test_enqueue_operation_dedupes_the_same_task(self):
+        """Apretar la misma acción dos veces mientras está ocupada no llena la
+        cola: la segunda vez devuelve la posición existente, sin duplicar."""
+        import ui_server
+
+        first = ui_server.enqueue_operation("/run")
+        second = ui_server.enqueue_operation("/run")
+        third = ui_server.enqueue_operation("monitor_clear_results")
+        self.assertEqual(first, second)
+        self.assertEqual(len(ui_server.pending_operations), 2)
+        self.assertEqual(third, 2)
+
+    def test_monitor_check_enqueues_while_cycle_or_run_active(self):
+        """La revisión manual con algo en curso se encola (202) en vez del
+        409 'ya hay una revision en curso'; despacha al liberarse."""
         import ui_server
 
         ui_server.monitor_cycle_active = True
         try:
-            for route in ("/run", "/run-close"):
-                status, payload = self._request("POST", route)
-                self.assertEqual(status, 409, route)
-                self.assertIn("Monitor de Bandeja", payload["error"])
+            status, payload = self._request("POST", "/api/monitor/check")
+            self.assertEqual(status, 202)
+            self.assertEqual(payload["status"], "encolado")
+            self.assertEqual(ui_server.pending_operations[0]["route"], "monitor_check")
+        finally:
+            ui_server.monitor_cycle_active = False
+
+        # Despachada sin nada en curso: dispara el ciclo manual.
+        with patch("ui_server.start_manual_check", return_value=True) as check:
+            with ui_server.run_lock:
+                ui_server._drain_pending_locked()
+            self.assertEqual(ui_server.pending_operations, [])
+            check.assert_called_once()
+
+    def test_monitor_check_stays_queued_while_a_run_is_live(self):
+        """Con corrida viva el ciclo se autopausaría (run_activo): la
+        revisión espera en la cola hasta que no quede nada vivo."""
+        import ui_server
+
+        runner = unittest.mock.Mock()
+        runner.poll.return_value = None
+        ui_server.running_operations["documentacion"] = runner
+        try:
+            with patch("ui_server.start_manual_check") as check:
+                ui_server.pending_operations.append(
+                    {"route": "monitor_check", "operation": "monitor_check"}
+                )
+                with ui_server.run_lock:
+                    ui_server._drain_pending_locked()
+                self.assertEqual(len(ui_server.pending_operations), 1)
+                check.assert_not_called()
+        finally:
+            ui_server.running_operations.clear()
+
+    def test_run_allowed_while_monitor_cycle_active(self):
+        """El monitor trabaja en su propia ventana: documentación/cierre pueden
+        arrancar en paralelo a mitad de un ciclo (cada runner abre su pestaña)."""
+        import ui_server
+
+        ui_server.monitor_cycle_active = True
+        try:
+            with (
+                TemporaryDirectory() as tmp,
+                patch.object(ui_server, "ROOT", Path(tmp)),
+                patch.object(ui_server, "load_config", return_value={}),
+                patch("ui_server.debugger_is_listening", return_value=True),
+                patch("ui_server.debugger_http_ready", return_value=True),
+                patch("ui_server.debugger_session_attachable", return_value=True),
+                patch("ui_server.subprocess.Popen") as popen,
+            ):
+                popen.return_value.poll.return_value = None
+                (Path(tmp) / "queues").mkdir()
+                (Path(tmp) / "queues" / "cola_activa.json").write_text(
+                    json.dumps(
+                        {
+                            "country": "colombia_mexico",
+                            "leads": [
+                                {
+                                    "lead_id": "00Q000000000001AAA",
+                                    "attempts": [
+                                        {"result": "No contesta", "date": "1/10/2026", "time": "10:00", "call_id": "MX-001"}
+                                    ],
+                                }
+                            ],
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                status, payload = self._request("POST", "/run")
+                self.assertEqual(status, 202)
+                self.assertEqual(payload["status"], "iniciado")
+                popen.assert_called_once()
         finally:
             ui_server.monitor_cycle_active = False
 
@@ -1297,6 +1430,8 @@ class MonitorTickTests(unittest.TestCase):
         import ui_server
 
         ui_server.monitor_driver = None
+        ui_server.running_operations.clear()
+        ui_server.pending_operations.clear()
 
     def tearDown(self):
         import ui_server
@@ -1304,6 +1439,8 @@ class MonitorTickTests(unittest.TestCase):
         ui_server.monitor_driver = None
         ui_server.monitor_cycle_active = False
         ui_server.monitor_window_handle = None
+        ui_server.running_operations.clear()
+        ui_server.pending_operations.clear()
 
     def _config(self, tmp):
         return {
@@ -1353,7 +1490,7 @@ class MonitorTickTests(unittest.TestCase):
 
         runner = unittest.mock.Mock()
         runner.poll.return_value = None
-        ui_server.current_process = runner
+        ui_server.running_operations["documentacion"] = runner
         try:
             with TemporaryDirectory() as tmp, self._enabled_state(tmp), patch("ui_server.detect_browser") as detect:
                 events = ui_server.monitor_tick(self._config(tmp))
@@ -1362,7 +1499,7 @@ class MonitorTickTests(unittest.TestCase):
                 saved = json.loads((Path(tmp) / "monitor_state.json").read_text(encoding="utf-8"))
                 self.assertEqual(saved["paused_reason"], "run_activo")
         finally:
-            ui_server.current_process = None
+            ui_server.running_operations.clear()
 
     def test_tick_pauses_outside_schedule(self):
         import ui_server
@@ -1888,7 +2025,7 @@ class MonitorTickTests(unittest.TestCase):
 
         runner = unittest.mock.Mock()
         runner.poll.return_value = None
-        ui_server.current_process = runner
+        ui_server.running_operations["documentacion"] = runner
         try:
             with TemporaryDirectory() as tmp, self._enabled_state(tmp):
                 with patch("ui_server.detect_browser") as detect:
@@ -1897,7 +2034,7 @@ class MonitorTickTests(unittest.TestCase):
                 saved = json.loads((Path(tmp) / "monitor_state.json").read_text(encoding="utf-8"))
                 self.assertEqual(saved["paused_reason"], "run_activo")
         finally:
-            ui_server.current_process = None
+            ui_server.running_operations.clear()
 
     def test_start_manual_check_refuses_overlapping_cycles(self):
         import ui_server
@@ -2030,6 +2167,69 @@ class MonitorTickTests(unittest.TestCase):
             driver.switch_to.new_window.assert_not_called()
         finally:
             ui_server.monitor_window_handle = None
+
+    def test_ensure_monitor_window_survives_a_dead_current_handle(self):
+        """La pestaña del lead quedó cerrada tras el ciclo anterior: leer
+        ``current_window_handle`` muere pero el handle del monitor sigue
+        vivo — hay que volver a él, no romper el ciclo."""
+        from selenium.common.exceptions import NoSuchWindowException
+
+        import ui_server
+
+        class DeadCurrentDriver:
+            def __init__(self):
+                self.window_handles = ["monitor-win"]
+                self.bot_work_tab_handle = None
+                self.switches = []
+
+            @property
+            def current_window_handle(self):
+                raise NoSuchWindowException("target window already closed")
+
+            @property
+            def switch_to(self):
+                owner = self
+
+                class _SwitchTo:
+                    def window(self, handle):
+                        owner.switches.append(handle)
+
+                    def new_window(self, kind):
+                        raise AssertionError("la ventana del monitor existe: no debe crear otra")
+
+                return _SwitchTo()
+
+        driver = DeadCurrentDriver()
+        ui_server.monitor_window_handle = "monitor-win"
+        try:
+            self.assertEqual(ui_server.ensure_monitor_window(driver), "monitor-win")
+            self.assertEqual(driver.switches, ["monitor-win"])
+        finally:
+            ui_server.monitor_window_handle = None
+
+    def test_dead_window_at_cycle_end_does_not_fail_the_cycle(self):
+        """La lectura final de ``current_url`` (para ``monitor_url``) puede
+        morir si la pestaña se cerró: no debe marcar el ciclo como error."""
+        from selenium.common.exceptions import NoSuchWindowException
+
+        import ui_server
+
+        class DeadUrlDriver:
+            @property
+            def current_url(self):
+                raise NoSuchWindowException("target window already closed")
+
+        with TemporaryDirectory() as tmp, self._enabled_state(tmp):
+            with (
+                patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                patch("ui_server.create_driver", return_value=DeadUrlDriver()),
+                patch("ui_server.ensure_monitor_window"),
+                patch("ui_server.release_driver"),
+                patch("ui_server.run_cycle", return_value=[]),
+            ):
+                ui_server._monitor_cycle(self._config(tmp), force=True)
+            saved = json.loads((Path(tmp) / "monitor_state.json").read_text(encoding="utf-8"))
+        self.assertIsNone(saved.get("paused_reason"))
 
     def test_ensure_monitor_window_creates_new_when_nothing_to_adopt(self):
         """Sin ventana restaurada que adoptar, se crea una nueva."""
@@ -2471,6 +2671,24 @@ class AperturaApiTests(unittest.TestCase):
         status, _ = self._get("/api/apertura/disponibles", token=None)
         self.assertEqual(status, 403)
 
+    def test_disponibles_incluye_detalle_de_lotes(self):
+        """Cada lote devuelve sus leads con estado y propietario — la UI
+        reconstruye la tabla de resultados tras recargar la página."""
+        from apertura_store import ESTADO_TOMADO_CONFIRMADO, ESTADO_ERROR, create_lote, update_lead
+
+        store_dir = Path(self._tmp.name) / "apertura"
+        lote = create_lote(store_dir, bandeja="AR", desde="d", hasta="h", lead_ids=["00Q1", "00Q2"])
+        update_lead(store_dir, lote["lote_id"], "00Q1", ESTADO_TOMADO_CONFIRMADO, propietario="Jose")
+        update_lead(store_dir, lote["lote_id"], "00Q2", ESTADO_ERROR)
+        status, body = self._get("/api/apertura/disponibles")
+        self.assertEqual(status, 200)
+        lotes = body["lotes"]
+        self.assertEqual(len(lotes), 1)
+        leads = {lead["lead_id"]: lead for lead in lotes[0]["leads"]}
+        self.assertEqual(leads["00Q1"]["estado"], ESTADO_TOMADO_CONFIRMADO)
+        self.assertEqual(leads["00Q1"]["propietario"], "Jose")
+        self.assertEqual(leads["00Q2"]["estado"], ESTADO_ERROR)
+
     def test_mezclar_unifica_por_lead_id(self):
         """Duplicado archivo+apertura → una fila con el destino del archivo;
         disponible nuevo → fila marcada 'apertura' (REQ-835)."""
@@ -2500,6 +2718,173 @@ class AperturaApiTests(unittest.TestCase):
     def test_mezclar_sin_token_403(self):
         status, _ = self._post("/api/apertura/mezclar", {"filas": [], "lead_ids": []}, token=None)
         self.assertEqual(status, 403)
+
+
+class HistorialApiTests(unittest.TestCase):
+    """GET /api/historial: consolidado normalizado de las 4 colas con
+    filtros por cola, estado y rango de fechas."""
+
+    def setUp(self):
+        self._tmp = TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.queue_dir = Path(self._tmp.name) / "queues"
+        self.queue_dir.mkdir()
+        self.config = {
+            "ui_output_directory": str(Path(self._tmp.name) / "ui_output"),
+            "queue_directory": str(self.queue_dir),
+            "timeouts": {"page_load_seconds": 1},
+            "lead_list_fields": {},
+            "browser": {},
+        }
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler("token-x", self.config))
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.server.shutdown)
+        self.addCleanup(self.server.server_close)
+
+    def _get(self, path, token="token-x"):
+        request = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}")
+        if token:
+            request.add_header("X-Bot-Token", token)
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read())
+
+    def _write_json(self, name, entries):
+        (self.queue_dir / name).write_text(json.dumps(entries), encoding="utf-8")
+
+    def _write_jsonl(self, name, lines):
+        (self.queue_dir / name).write_text("\n".join(lines), encoding="utf-8")
+
+    def _seed(self):
+        self._write_json(
+            "cola_activa.resultado.json",
+            [
+                {
+                    "lead_id": "00Q1",
+                    "run_id": "run_doc",
+                    "status": "guardado",
+                    "at": "2026-11-25T10:00:00+00:00",
+                    "elapsed_seconds": 18.0,
+                    "country": "argentina",
+                    "source_file": "leads.csv",
+                }
+            ],
+        )
+        self._write_json(
+            "cola_cierre_activa.resultado.json",
+            [
+                {
+                    "lead_id": "00Q2",
+                    "run_id": "run_cierre",
+                    "status": "cerrado_verificado",
+                    "at": "2026-11-26T11:00:00+00:00",
+                    "elapsed_seconds": 30.0,
+                    "reason": "ilocalizable",
+                    "country": "argentina",
+                }
+            ],
+        )
+        self._write_json(
+            "cola_distribucion_activa.resultado.json",
+            [
+                {
+                    "lead_id": "00Q3",
+                    "run_id": "run_dist",
+                    "status": "reasignado",
+                    "at": "2026-11-26T12:00:00+00:00",
+                    "elapsed_seconds": 5.0,
+                    "persona": "Ana",
+                    "modo": "real",
+                }
+            ],
+        )
+        self._write_jsonl(
+            "cola_laboratorio_activa.resultado.json",
+            [
+                json.dumps(
+                    {
+                        "lead_id": "00Q4",
+                        "run_id": "run_lab",
+                        "status": "documentado_enviado",
+                        "at": "2026-11-26T13:00:00+00:00",
+                        "elapsed_seconds": 60.0,
+                        "engine": "agent_browser",
+                    }
+                ),
+                "{linea rota",
+            ],
+        )
+
+    def test_sin_token_403(self):
+        status, _ = self._get("/api/historial", token=None)
+        self.assertEqual(status, 403)
+
+    def test_consolida_las_cuatro_colas_con_shape_normalizado(self):
+        self._seed()
+        status, body = self._get("/api/historial")
+        self.assertEqual(status, 200)
+        por_cola = {e["cola"]: e for e in body["entries"]}
+        self.assertEqual(set(por_cola), {"documentar", "cierre", "distribucion", "laboratorio"})
+        for entry in por_cola.values():
+            for key in ("cola", "run_id", "at", "lead_id", "status", "elapsed_seconds", "extra"):
+                self.assertIn(key, entry)
+        self.assertEqual(por_cola["cierre"]["extra"]["reason"], "ilocalizable")
+        self.assertEqual(por_cola["laboratorio"]["lead_id"], "00Q4")
+
+    def test_linea_rota_de_jsonl_no_rompe_la_fuente(self):
+        self._seed()
+        status, body = self._get("/api/historial?cola=laboratorio")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["entries"]), 1)
+
+    def test_filtro_por_cola_status_y_rango_de_fechas(self):
+        self._seed()
+        status, body = self._get("/api/historial?cola=cierre&status=revision")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["entries"], [])
+        status, body = self._get("/api/historial?desde=2026-11-26&hasta=2026-11-26")
+        colas = {e["cola"] for e in body["entries"]}
+        self.assertNotIn("documentar", colas)
+        self.assertIn("cierre", colas)
+
+    def test_archivo_faltante_aporta_cero_entradas(self):
+        self._write_json(
+            "cola_activa.resultado.json",
+            [{"lead_id": "00Q1", "run_id": "r", "status": "guardado", "at": "2026-11-26T00:00:00Z"}],
+        )
+        status, body = self._get("/api/historial")
+        self.assertEqual(status, 200)
+        self.assertEqual({e["cola"] for e in body["entries"]}, {"documentar"})
+
+    def test_laboratorio_timestamp_se_normaliza_a_at(self):
+        self._write_jsonl(
+            "cola_laboratorio_activa.resultado.json",
+            [
+                json.dumps(
+                    {
+                        "lead_id": "00Q5",
+                        "run_id": "run_lab2",
+                        "status": "documentado_enviado",
+                        "timestamp": "2026-11-27T07:24:58",
+                        "elapsed_seconds": 29.0,
+                    }
+                )
+            ],
+        )
+        _, body = self._get("/api/historial?cola=laboratorio")
+        self.assertEqual(body["entries"][0]["at"], "2026-11-27T07:24:58")
+
+    def test_entrada_legada_sin_run_id_se_agrupa_sin_run(self):
+        self._write_json(
+            "cola_activa.resultado.json",
+            [{"lead_id": "00Q9", "status": "guardado", "at": "2026-11-26T00:00:00Z"}],
+        )
+        _, body = self._get("/api/historial")
+        self.assertEqual(body["entries"][0]["run_id"], "sin_run")
 
 
 if __name__ == "__main__":

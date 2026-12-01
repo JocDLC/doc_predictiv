@@ -8,7 +8,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from ui_server import make_handler
 
@@ -125,6 +125,46 @@ class UiDistribucionTests(unittest.TestCase):
             request.add_header("X-Bot-Token", "token-x")
             with urllib.request.urlopen(request) as response:
                 self.assertEqual(json.loads(response.read()), [])
+
+    def test_clear_results_deletes_file_and_requires_token(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch("ui_server.API_FILES", {"/api/distribucion-results": Path(tmp) / "r.json"}),
+        ):
+            results = Path(tmp) / "r.json"
+            results.write_text('[{"lead_id": "L1"}]', encoding="utf-8")
+            status, _ = self._call("POST", "/api/distribucion/clear-results", token=None)
+            self.assertEqual(status, 403)
+            self.assertTrue(results.exists())
+            status, body = self._call("POST", "/api/distribucion/clear-results")
+            self.assertEqual(status, 200)
+            self.assertEqual(body["status"], "lista limpiada")
+            self.assertFalse(results.exists())
+            # Idempotente: sin archivo responde 200 igual.
+            status, _ = self._call("POST", "/api/distribucion/clear-results")
+            self.assertEqual(status, 200)
+
+    def test_clear_results_enqueues_when_run_in_progress(self):
+        import ui_server
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch("ui_server.API_FILES", {"/api/distribucion-results": Path(tmp) / "r.json"}),
+        ):
+            results = Path(tmp) / "r.json"
+            results.write_text("[]", encoding="utf-8")
+            running = Mock()
+            running.poll.return_value = None
+            try:
+                ui_server.running_operations["distribucion"] = running
+                status, payload = self._call("POST", "/api/distribucion/clear-results")
+                self.assertEqual(status, 202)
+                self.assertEqual(payload["status"], "encolado")
+                self.assertEqual(ui_server.pending_operations[0]["route"], "distribucion_clear_results")
+                self.assertTrue(results.exists())
+            finally:
+                ui_server.running_operations.clear()
+                ui_server.pending_operations.clear()
 
 
 class UiDistribucionEquipoTests(unittest.TestCase):
@@ -400,7 +440,8 @@ class UiDistribucionRunTests(unittest.TestCase):
             finally:
                 self.server.shutdown()
                 self.server.server_close()
-        ui_server.current_process = None
+        ui_server.running_operations.clear()
+        ui_server.pending_operations.clear()
 
 
 if __name__ == "__main__":

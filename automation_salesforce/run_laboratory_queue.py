@@ -105,19 +105,22 @@ def read_results(results_path: Path) -> list[dict]:
     return entries
 
 
-def eligibility_block(lead: dict) -> str | None:
+def eligibility_block(lead: dict, permitir_sin_preferencia: bool = False) -> str | None:
     """Elegibilidad según la BD cargada, igual que el Monitor lee la bandeja.
 
     El país vacío se interpreta como Argentina (DEFAULT_COUNTRY histórico);
-    la preferencia debe pedir WhatsApp. Se chequea ANTES de abrir la ficha:
-    un lead no elegible ni siquiera se navega.
+    la preferencia debe pedir WhatsApp — salvo la celda vacía cuando la cola
+    trae ``permitir_sin_preferencia`` (lead que no indicó medio de contacto).
+    Se chequea ANTES de abrir la ficha: un lead no elegible ni se navega.
     """
     pais = str(lead.get("pais") or "")
     if pais and not is_argentina(pais):
         return f"{BLOCK_PAIS_NO_AR}:{pais}"
     preferencia = str(lead.get("preferencia") or "")
     if not wants_whatsapp(preferencia):
-        return f"{BLOCK_PREFERENCIA}:{preferencia or 'vacío'}"
+        sin_preferencia_ok = permitir_sin_preferencia and not preferencia
+        if not sin_preferencia_ok:
+            return f"{BLOCK_PREFERENCIA}:{preferencia or 'vacío'}"
     return None
 
 
@@ -183,13 +186,14 @@ def verify_lead(
     browser,
     lead: dict,
     config: dict,
+    permitir_sin_preferencia: bool = False,
 ) -> dict:
     """Modo prueba: lee todo lo necesario sin escribir ni pulsar.
 
     Devuelve {status, detail, stages, attempt_line?, evidence}.
     """
     stages, mark = stage_timer()
-    ineligible = eligibility_block(lead)
+    ineligible = eligibility_block(lead, permitir_sin_preferencia)
     if ineligible:
         return {"status": STATUS_NO_ELEGIBLE, "detail": ineligible, "stages": stages}
     browser.open_record(lead["lead_id"])
@@ -228,11 +232,12 @@ def send_for_lead(
     config: dict,
     store: LaboratoryStore,
     campaign_id: str,
+    permitir_sin_preferencia: bool = False,
 ) -> dict:
     """Modo real: documenta el intento y envía WhatsApp, con checkpoints."""
     stages, mark = stage_timer()
     lead_id = lead["lead_id"]
-    ineligible = eligibility_block(lead)
+    ineligible = eligibility_block(lead, permitir_sin_preferencia)
     if ineligible:
         return {"status": STATUS_NO_ELEGIBLE, "detail": ineligible, "stages": stages}
     browser.open_record(lead_id)
@@ -434,6 +439,7 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
     leads = queue["leads"]
     mode = queue["mode"]
     campaign_id = queue["campaign_id"]
+    permitir_sin_preferencia = bool(queue.get("permitir_sin_preferencia"))
 
     ui_output = ROOT / config.get("ui_output_directory", "ui_output")
     from urllib.parse import urlparse
@@ -531,8 +537,8 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
                     if mode == "auditoria":
                         return audit_lead(browser, lead, config, store)
                     if mode == "prueba":
-                        return verify_lead(browser, lead, config)
-                    return send_for_lead(browser, lead, config, store, campaign_id)
+                        return verify_lead(browser, lead, config, permitir_sin_preferencia)
+                    return send_for_lead(browser, lead, config, store, campaign_id, permitir_sin_preferencia)
 
                 executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
                 executors.append(executor)

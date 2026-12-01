@@ -115,7 +115,7 @@ const context = {
   setInterval: fn => { context.__intervals.push(fn); return context.__intervals.length; },
   clearInterval() {},
   setTimeout() {},
-  alert() {},
+  alert: message => { context.__alertMessages.push(String(message)); },
   confirm: message => { context.__confirmMessages.push(String(message)); return true; },
   prompt: () => '',
   console,
@@ -125,6 +125,7 @@ const context = {
 };
 context.__intervals = [];
 context.__confirmMessages = [];
+context.__alertMessages = [];
 context.__fetchPayload = { enabled: false, bandejas: [], schedule: [], results: [], running: false };
 context.window.AudioContext = class {
   constructor() { context.__beeps = (context.__beeps || 0) + 1; this.currentTime = 0; }
@@ -460,6 +461,79 @@ renderMonitorTable();
 const assignedCell = __elements['monitorTable'].children[1].children[17];
 check('asignado a visible en la tabla',
   assignedCell.children[0].children.some(td => td.textContent.includes('Maria Perez')));
+
+// 14) La lista muestra el cierre del bot: badge verde solo para cierres
+//     confirmados y filtro 'closed' con la misma regla.
+lastClosureStatus = { L1: 'cerrado_verificado', L2: 'revision' };
+check('badge cerrado visible en la lista',
+  closeBadgeHtml('L1').includes('cerrado') && closeBadgeHtml('L1').includes('st-bot'));
+check('badge de cierre no confirmado no es verde',
+  closeBadgeHtml('L2').includes('st-parcial'));
+check('sin cierre no hay badge', closeBadgeHtml('L3') === '');
+check('filtro cerrados solo cierres confirmados',
+  isClosedByBot({ id: 'L1' }) && !isClosedByBot({ id: 'L2' }) && !isClosedByBot({ id: 'L3' }));
+
+// 15) Distribuir tiene su propio botón limpiar lista conectado al handler.
+check('distClearResults conectado',
+  typeof __elements['distClearResults'].listeners['click'] === 'function');
+
+// 16) Informe final de distribución: estados con etiqueta legible, tiempo
+//     por lead y total del ciclo — como el resumen de documentar/cierre.
+const distReport = distSummaryMessage({
+  sample_size: 3,
+  status_counts: { ya_asignado: 1, reasignado: 2 },
+  cycle_elapsed_seconds: 125,
+  elapsed_seconds: { mean: 40.2, median: 38, min: 30, max: 50 },
+}, 'Distribución', 3);
+check('informe final nombra el proceso y la muestra',
+  distReport.includes('Distribución') && distReport.includes('3'));
+check('informe final resume estados con etiqueta legible',
+  distReport.includes('2 reasignado') && distReport.includes('1 ya estaba asignado'));
+check('informe final ordena estados antes que errores',
+  distReport.indexOf('reasignado') < distReport.indexOf('ya estaba asignado'));
+check('informe final reporta tiempos',
+  distReport.includes('Tiempo total') && distReport.includes('promedio'));
+check('informe sin métricas devuelve vacío',
+  distSummaryMessage(null, 'Distribución', 0) === '' &&
+  distSummaryMessage({}, 'Distribución', 0) === '');
+
+// 16b) Laboratorio: informe final por motor + incidentes por motivo de bloqueo.
+const labReport = labSummaryMessage({
+  engines: { selenium: { sample_size: 3, statuses: { documentado_enviado: 2, bloqueado: 1 },
+    elapsed_seconds: { mean: 30, median: 28, min: 20, max: 40 } } },
+  unique_leads: 3, evaluations: 3, cycle_elapsed_seconds: 95,
+}, [
+  { status: 'documentado_enviado' }, { status: 'documentado_enviado' },
+  { status: 'bloqueado', detail: 'sin_preferencia_whatsapp:vacío' },
+]);
+check('informe del lab nombra motor y muestra',
+  labReport.includes('selenium') && labReport.includes('3 leads'));
+check('informe del lab resume estados con etiqueta legible',
+  labReport.includes('documentado + WhatsApp enviado') && labReport.includes('1 bloqueado'));
+check('informe del lab reporta tiempos',
+  labReport.includes('Tiempo total') && labReport.includes('promedio'));
+check('informe del lab lista incidentes por motivo',
+  labReport.includes('no pidió WhatsApp'));
+check('informe del lab sin métricas devuelve vacío',
+  labSummaryMessage(null, []) === '' && labSummaryMessage({}, []) === '');
+
+// 17) Laboratorio: la columna de contacto es obligatoria y la opción de
+//     incluir leads sin preferencia declarada viaja en la cola.
+labSheets = [{ name: 's', headers: ['Lead ID', 'Contacto'], rows: [{ 'Lead ID': '00Q000000000001AAA', 'Contacto': '' }] }];
+labSheetIndex = 0;
+labMapping = { id: 'Lead ID' };
+buildLabPreview();
+check('sin columna de contacto no arma la vista previa',
+  __alertMessages.some(m => m.includes('Preferencia de contacto')) && labRows.length === 0);
+labMapping = { id: 'Lead ID', contacto: 'Contacto' };
+buildLabPreview();
+check('con contacto la vista previa arma filas', labRows.length === 1);
+document.getElementById('labSinPreferencia').checked = true;
+check('la opción sin preferencia viaja en la cola',
+  labQueuePayload('prueba').permitir_sin_preferencia === true);
+document.getElementById('labSinPreferencia').checked = false;
+check('sin la opción el flag va apagado',
+  labQueuePayload('prueba').permitir_sin_preferencia === false);
 """
 
 
@@ -482,6 +556,216 @@ class UiMonitorViewTests(unittest.TestCase):
         html = UI_PAGE.read_text(encoding="utf-8")
         self.assertIn('id="monitorClearResults"', html)
         self.assertIn("Limpiar lista", html)
+
+    def test_header_has_home_button_and_views_do_not(self):
+        html = UI_PAGE.read_text(encoding="utf-8")
+        header = html[html.find("<header>") : html.find("</header>")]
+        self.assertIn('id="headerHomeBtn"', header)
+        self.assertLess(header.find('id="headerHomeBtn"'), header.find('id="openLaboratorio"'))
+        for old in (
+            "backFromPrepare",
+            "backToHome",
+            "backFromMonitor",
+            "backFromDistribuir",
+            "backFromLaboratorio",
+        ):
+            self.assertNotIn(f'id="{old}"', html)
+            self.assertNotIn(f'$("{old}")', html)
+
+    def test_documentar_toolbar_groups_occasional_actions(self):
+        html = UI_PAGE.read_text(encoding="utf-8")
+        more = html[html.find('class="more-actions"') :]
+        more = more[: more.find("</details>")]
+        for grouped in (
+            "exportQueue",
+            "exportSelection",
+            "importResults",
+            "importSnapshots",
+            "exportCorrections",
+        ):
+            self.assertIn(f'id="{grouped}"', more)
+        # Las acciones ocasionales se ven contenidas en un menú propio y el
+        # disparador destaca con la paleta del header.
+        self.assertIn('class="more-actions-menu"', more)
+        self.assertIn('summary class="btn more-actions-btn"', more)
+        # Atajos queda fuera del plegable, enfrentado a Configuración.
+        config_top = html[html.find('class="config-top"') : html.find('class="toolbar"')]
+        self.assertIn('id="helpButton"', config_top)
+
+    def test_documentar_toolbar_two_rows_and_manual_offset_apart(self):
+        html = UI_PAGE.read_text(encoding="utf-8")
+        self.assertIn('class="toolbar toolbar-filters"', html)
+        self.assertIn('class="toolbar toolbar-actions"', html)
+        filters = html[html.find("toolbar-filters") : html.find("toolbar-actions")]
+        self.assertIn("Mostrar:", filters)
+        self.assertIn('value="closed"', filters)
+        # "Último N° en SF" es herramienta de documentación manual: va aparte.
+        manual = html[html.find('class="manual-bar"') : html.find('id="list"')]
+        self.assertIn('id="globalOffset"', manual)
+        self.assertNotIn('id="globalOffset"', html[: html.find("manual-bar")])
+
+    def test_distribuir_results_has_clear_button_right_aligned(self):
+        html = UI_PAGE.read_text(encoding="utf-8")
+        card = html[html.find('id="distResultsCard"') : html.find("</section>", html.find('id="distResultsCard"'))]
+        self.assertIn('id="distClearResults"', card)
+        self.assertIn("justify-content:space-between", card)
+
+    def test_laboratorio_contacto_obligatorio_y_opcion_vacios(self):
+        html = UI_PAGE.read_text(encoding="utf-8")
+        # La BD del Laboratorio se usa para enviar WhatsApp: la columna de
+        # contacto es obligatoria (sin ella nadie sería elegible).
+        label = html[html.find('for="mapLabContacto"') : html.find("</label>", html.find('for="mapLabContacto"'))]
+        self.assertNotIn("opcional", label)
+        self.assertIn("*", label)
+        # En español para los auxiliares y rojo oscuro por obligatorio,
+        # igual que el Lead ID.
+        self.assertIn("Preferencia de contacto", label)
+        self.assertIn("label-required", label)
+        id_label = html[html.find('for="mapLabId"') : html.find("</label>", html.find('for="mapLabId"'))]
+        self.assertIn("label-required", id_label)
+        required_css = html[html.find(".label-required") : html.find("}", html.find(".label-required"))]
+        self.assertIn("#991b1b", required_css)
+        # Opción para incluir quienes no indicaron preferencia (campo vacío).
+        self.assertIn('id="labSinPreferencia"', html)
+        self.assertIn("permitir_sin_preferencia", html)
+        self.assertIn("!labMapping.contacto", html)
+
+    def test_distribuir_alerta_si_la_corrida_muere(self):
+        """Un run de distribución con exit_code != 0 no deja métricas:
+        sin el aviso en run_finished la interrupción pasaba en silencio."""
+        html = UI_PAGE.read_text(encoding="utf-8")
+        start = html.find('event.operation === "distribucion"', html.find("run_finished"))
+        end = html.find('event.operation === "laboratorio"', start)
+        block = html[start:end]
+        self.assertIn("event.exit_code !== 0", block)
+        self.assertIn("distCompletionShown = true", block)
+        self.assertIn("terminó con un error", block)
+
+    def test_distribuir_shows_final_report_in_run_state(self):
+        html = UI_PAGE.read_text(encoding="utf-8")
+        self.assertIn("function distSummaryMessage", html)
+        self.assertIn("distSummaryMessage(distMetrics", html)
+        self.assertIn("distCompletionShown", html)
+        # El informe va dentro de un panel destacado, no texto plano.
+        self.assertIn('id="distRunState" class="run-report"', html)
+        report_css = html[html.find(".run-report {") : html.find("}", html.find(".run-report {"))]
+        self.assertIn("white-space: pre-line", report_css)
+        self.assertIn("border-left", report_css)
+
+    def test_laboratorio_shows_final_report_in_run_state(self):
+        html = UI_PAGE.read_text(encoding="utf-8")
+        self.assertIn("function labSummaryMessage", html)
+        self.assertIn("labSummaryMessage(labMetrics", html)
+        # Mismo panel destacado que en Distribuir.
+        self.assertIn('id="labRunState" class="run-report"', html)
+
+    def test_all_view_titles_are_centered(self):
+        html = UI_PAGE.read_text(encoding="utf-8")
+        # Las cabeceras de Prepare/Distribuir/Laboratorio centran su h2 + p.
+        prepare_header = html[html.find(".prepare-header {") : html.find("}", html.find(".prepare-header {"))]
+        self.assertIn("justify-content: center", prepare_header)
+        self.assertIn("text-align: center", prepare_header)
+        # Los títulos dentro de .queue-panel (Cola y Monitor) van centrados.
+        queue_h2 = html[html.find(".queue-panel h2 {") : html.find("}", html.find(".queue-panel h2 {"))]
+        self.assertIn("text-align: center", queue_h2)
+
+    def test_close_summary_counts_only_the_last_run(self):
+        """El alert "Cierre finalizado" resume solo la corrida que terminó.
+
+        El archivo resultado acumula corridas históricas: sin filtro por la
+        última run_id el resumen mostraba el acumulado de siempre.
+        """
+        html = UI_PAGE.read_text(encoding="utf-8")
+        start = html.find('finishedOp === "cierre"')
+        end = html.find("Cierre finalizado", start)
+        block = html[start:end]
+        self.assertIn("lastRunId", block)
+        self.assertIn("item.run_id === lastRunId", block)
+
+    def test_documentar_view_has_centered_title(self):
+        html = UI_PAGE.read_text(encoding="utf-8")
+        section = html[html.find('id="viewDocumentar"') :]
+        section = section[: section.find("<h3")]
+        self.assertIn("<h2", section)
+        self.assertIn("Documentar predictivo", section[: section.find("<h3")])
+        view_h2 = html[html.find(".view-title {") : html.find("}", html.find(".view-title {"))]
+        self.assertIn("text-align: center", view_h2)
+
+    def test_header_menu_right_of_laboratorio(self):
+        """El botón Informes vive en el header, a la derecha de Laboratorio,
+        y abre la vista completa del dashboard."""
+        html = UI_PAGE.read_text(encoding="utf-8")
+        header = html[html.find("<header>") : html.find("</header>")]
+        self.assertIn('id="headerMenuBtn"', header)
+        self.assertNotIn("header-menu-panel", header)
+        self.assertLess(header.find('id="openLaboratorio"'), header.find('id="headerMenuBtn"'))
+
+    def test_monitor_configs_stay_in_monitor_view(self):
+        """monitorConfig y aperturaPanel siguen en la vista Monitor: el menú
+        del header solo aloja los informes de corridas."""
+        html = UI_PAGE.read_text(encoding="utf-8")
+        view = html[html.find('id="viewMonitor"') : html.find('id="viewDistribuir"')]
+        for kept in ("monitorConfig", "aperturaPanel"):
+            self.assertIn(f'id="{kept}"', view)
+        header = html[html.find("<header>") : html.find("</header>")]
+        for kept in ("monitorConfig", "aperturaPanel"):
+            self.assertNotIn(f'id="{kept}"', header)
+
+    def test_dashboard_view_structure(self):
+        """El Menú abre una vista completa con tarjetas, gráficos, secciones
+        y resumen imprimible — no un panel flotante."""
+        html = UI_PAGE.read_text(encoding="utf-8")
+        self.assertIn('id="viewDashboard"', html)
+        self.assertIn('"viewDashboard"', html)  # en VIEW_IDS
+        for element in (
+            "dashKpis", "dashBars", "dashDonut", "dashTrend", "dashTabs", "dashRuns",
+            "dashStatus", "dashExport", "dashResumen", "dashReload",
+            "dashDesde", "dashHasta", "dashResumenPrint",
+        ):
+            self.assertIn(f'id="{element}"', html)
+        self.assertIn("/api/historial", html)
+        self.assertIn("Sin resultados", html)
+        self.assertIn("Ahorro", html)  # separado del tiempo medido
+        # Los gráficos son nativos: nada de librerías/CDN externos.
+        dash = html[html.find('id="viewDashboard"') : html.find("</section>", html.find('id="viewDashboard"'))]
+        self.assertNotIn("src=", dash)
+        # El resumen para Dirección no contiene créditos del creador.
+        resumen = html[html.find("dashResumenDireccion") :]
+        self.assertIn("dashResumenPrint", resumen)
+        self.assertNotIn("de-la-colina", resumen.split("function historialCsvCell")[0])
+
+    def test_dashboard_filters_export_and_credits(self):
+        """Filtros/CSV del dashboard, contraste del header y créditos
+        visibles en Inicio + dashboard pero ausentes del resumen."""
+        html = UI_PAGE.read_text(encoding="utf-8")
+        # CSV con BOM UTF-8 sobre el subconjunto filtrado.
+        self.assertIn("\\ufeff", html)
+        self.assertIn("dashExportCsv", html)
+        self.assertIn("historial_corridas_", html)
+        # Contraste del header: hover/foco con texto oscuro, no blanco.
+        hover = html[html.find(".lab-header-btn:is(:hover") :]
+        hover = hover[: hover.find("}")]
+        self.assertIn("var(--heading)", hover)
+        # Créditos en el footer global: mismo color del header, letras
+        # blancas — fuera de las vistas pero ausente del resumen imprimible.
+        footer = html[html.find('class="app-footer"') :]
+        self.assertIn("Jos&eacute; Manuel de la Colina", footer[:300])
+        self.assertIn("jose.de-la-colina@renault.com", footer[:300])
+        footer_css = html[html.find(".app-footer {") : html.find("}", html.find(".app-footer {"))]
+        self.assertIn("linear-gradient(90deg, #1d4ed8, #6d28d9)", footer_css)
+        self.assertIn("color: #fff", footer_css)
+        # Laboratorio queda fuera de producción.
+        self.assertIn('prod: false', html)
+
+    def test_dashboard_success_map_and_prueba_exclusion(self):
+        """El mapa de éxito por cola y la exclusión de simulaciones quedan
+        explícitos en el código del dashboard."""
+        html = UI_PAGE.read_text(encoding="utf-8")
+        for status in ('"guardado"', '"cerrado_verificado"', '"reasignado"', '"documentado_enviado"'):
+            self.assertIn(status, html)
+        self.assertIn("dashEsPrueba", html)
+        self.assertIn('startsWith("prueba")', html)
+        self.assertIn('e.extra.modo === "prueba"', html)
 
     def test_monitor_view_scenario(self):
         with TemporaryDirectory() as temporary_directory:

@@ -51,6 +51,7 @@ const context = {
     getElementById: id => (elements[id] ||= makeEl()),
     createElement: () => makeEl(),
     addEventListener() {},
+    querySelectorAll: () => [],
   },
   localStorage: {
     getItem: key => (key in storage ? storage[key] : null),

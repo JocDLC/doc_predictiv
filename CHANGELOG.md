@@ -19,6 +19,80 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ### Agregado
 
+- **Laboratorio: leads sin preferencia de contacto**: checkbox "Enviar
+  también a quienes no indicaron preferencia (campo vacío)" en el paso 3
+  (destildado por defecto). Activa, la cola viaja con
+  `permitir_sin_preferencia` y los leads con "Preferred mean of contact"
+  vacío pasan la elegibilidad; los valores explícitos no-WhatsApp siguen
+  bloqueados. Aplica a Verificar y Ejecutar. Tests:
+  `test_laboratory_contracts` (flag en el contrato),
+  `test_run_laboratory_queue` (eligibility con/sin flag) y
+  `test_ui_monitor` (checkbox + payload). Cambio OpenSpec:
+  `laboratorio-sin-preferencia`.
+- **Informe y alerta al terminar Distribución**: al finalizar la corrida la
+  vista anuncia una sola vez el informe — conteos por estado del último
+  `run_id`, tiempo por lead y `Tiempo total` del ciclo — igual que
+  documentar y cierre (`distSummaryMessage` + `distCompletionShown`). Si
+  la corrida muere (`exit_code` distinto de 0) alerta el código en vez de
+  terminar en silencio. Tests: harness JS de `distSummaryMessage` y
+  `test_ui_monitor.py::test_distribuir_alerta_si_la_corrida_muere`.
+  Cambio OpenSpec: `aviso-fin-distribucion`.
+- **Dashboard "Productividad e impacto"**: el botón Informes del header
+  abre una vista completa (ya no un panel flotante) con tarjetas de
+  indicadores del período, comparación por sección en barras navegables,
+  tendencia diaria de volumen y un informe por sección (Resumen,
+  Documentar, Cierre, Distribución, Laboratorio) con detalle por lead
+  bajo demanda. Laboratorio y las simulaciones (`prueba_*`, modo prueba)
+  se muestran pero no suman a producción ni a confirmados. Filtros:
+  7/30 días (30 inicial), Todo, rango personalizado y estado (solo
+  detalle/CSV). Exportar CSV respeta la vista filtrada. Tarjetas KPI con
+  acento de color e ícono, barras por sección más gruesas con valor al
+  final, anillo de "Tasa de confirmación" y tendencia diaria como
+  gráfico de línea SVG con puntos y área sombreada.
+- **Resumen para Dirección**: vista imprimible (PDF vía navegador) con
+  cifras agregadas del período y notas metodológicas — el tiempo medido
+  del bot separado del ahorro humano ("Ahorro aún no estimado" sin
+  referencia validada). Sin identificadores de leads ni créditos.
+- **Laboratorio vacío en el dashboard**: las entradas de laboratorio se
+  guardaban con `timestamp` (las demás colas usan `at`), así que el
+  filtro de período las descartaba todas. `/api/historial` ahora
+  normaliza `timestamp` → `at`. Test:
+  `test_ui_server.py::HistorialApiTests.test_laboratorio_timestamp_se_normaliza_a_at`.
+- **Créditos del creador** en el pie global de la app (franja con el
+  mismo gradiente del header y letras blancas, visible en todas las
+  vistas): José Manuel de la Colina · jose.de-la-colina@renault.com.
+  El pie se oculta al imprimir el Resumen para Dirección.
+- **Contraste del header**: los botones Inicio/Laboratorio/Informes ya
+  no pierden el texto al pasar el mouse (fondo claro + texto oscuro,
+  igual que los botones de la app); la vista activa se marca distinto.
+  Cambio OpenSpec: `dashboard-productividad-impacto`. Tests:
+  `test_ui_monitor.py::UiMonitorViewTests.test_dashboard_*`.
+- **Informe de corridas en el menú del header**: nuevo menú desplegable
+  "Menú" a la derecha de "Laboratorio" con los informes de corridas —
+  cada corrida (`run_id`) de las cuatro colas muestra cola, fecha,
+  cantidad de leads, conteo por estado y cuánto tardó el bot (duración
+  de la corrida y tiempo de trabajo). Filtra por cola, rango de fechas
+  y estado; "Exportar CSV" baja el subconjunto filtrado (UTF-8 BOM,
+  compatible con Excel). Lo alimenta el nuevo endpoint
+  `GET /api/historial`, que normaliza los archivos resultado activos de
+  las 4 colas (`cola_activa`, `cola_cierre_activa`,
+  `cola_distribucion_activa` en JSON; `cola_laboratorio_activa` en
+  JSONL) en `{cola, run_id, at, lead_id, status, elapsed_seconds,
+  extra}` — tolerante a archivos faltantes y líneas rotas; entradas
+  legadas sin `run_id` se agrupan como `sin_run`. La configuración del
+  monitor (bandejas/horario/equipo y apertura) permanece en la vista
+  Monitor. Tests de la regla:
+  `test_ui_server.py::HistorialApiTests` y
+  `test_ui_monitor.py::UiMonitorViewTests` (casos `header_menu` /
+  `historial`). Cambio OpenSpec: `historial-corridas`.
+- **Historial de recogidas de apertura en la UI**: al abrir el panel
+  "Recoger QUALIF fuera de horario" se listan los lotes persistidos con
+  el resultado por lead (estado, propietario, si ya se distribuyó) —
+  los resultados sobreviven a un F5. `GET /api/apertura/disponibles`
+  ahora devuelve `leads` por lote. Las tablas de apertura envuelven las
+  celdas en `.cell` para que no colapsen por `line-height: 0`.
+  Test de la regla:
+  `test_ui_server.py::AperturaApiTests.test_disponibles_incluye_detalle_de_lotes`.
 - **Tiempo total en los informes de fin de bot**: el resumen de cada
   proceso (Documentar, Cierre, Distribuir, Laboratorio) muestra cuánto
   demoró la corrida completa — en consola (`Tiempo total:`) y en el
@@ -27,6 +101,16 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
   Tests de la regla: `test_productivity_metrics.py::SummarizeCycleTests`
   y los casos de "Tiempo total" en `test_run_*_queue.py`.
   Cambio OpenSpec: `tiempo-total-informes`.
+- **Panel destacado para el informe de corrida**: el estado de ejecución
+  e informe final de Distribuir y Laboratorio ya no es texto plano —
+  queda dentro de una tarjeta violeta con borde de acento
+  (`run-report`). El informe del Laboratorio además queda completo:
+  estados por motor con etiqueta legible, tiempo por lead
+  (promedio/mediana/rango), motivos de bloqueo como "Incidentes" y
+  tiempo total. Sin métricas muestra la línea simple como antes.
+  Tests de la regla:
+  `test_ui_monitor.py::UiMonitorViewTests.test_distribuir_shows_final_report_in_run_state`
+  y `test_laboratorio_shows_final_report_in_run_state`.
 - **Laboratorio con watchdog por lead**: ningún lead puede consumir más
   de `laboratory.lead_timeout_seconds` (default 600 s) — al vencer, el
   engine se aborta (sesión agent-browser cerrada o driver marcado), el
@@ -44,6 +128,50 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
   Tests de la regla: `test_report_reader.py::MaterializedCaptureTests` y
   `test_lead_monitor.py` (`test_bandeja_error_carries_scan_context`).
   Cambio OpenSpec: `report-reader-tolerante-stale`.
+- **Cola de tareas visible y sin duplicados**: panel fijo `#taskQueue`
+  (abajo a la derecha, en todas las vistas) que lista lo que espera su
+  turno con nombre legible ("Revisión manual del monitor", "Reiniciar
+  navegador del bot", "Limpiar lista del monitor"…); se sincroniza por
+  SSE y `GET /status.pending_operations`, nunca por deducción local.
+  `enqueue_operation` deduplica por tarea: apretar dos veces la misma
+  acción ocupada devuelve la posición existente sin llenar la cola. Dos
+  acciones más pasan a encolarse en vez de rechazar con 409: "Revisar
+  ahora" del monitor (con ciclo o corrida viva, donde el ciclo se
+  autopausaría) y "Reiniciar navegador del bot" (espera a que no quede
+  nada usando el navegador). Tests de la regla:
+  `test_enqueue_operation_dedupes_the_same_task`,
+  `test_monitor_check_*`,
+  `test_restart_browser_enqueues_*`/`_enqueued_runs_when_idle` y
+  `test_manual_check_endpoint_accepts_and_enqueues_duplicates`.
+- **Cola de ejecución de tareas y corridas en paralelo**: el servidor ya no
+  tiene un único slot `current_process` — `running_operations` permite que
+  documentación, cierre, distribución y laboratorio corran **a la vez**
+  (cada runner abre su propia pestaña del navegador dedicado y el monitor
+  usa su ventana fija). Pedir la misma operación dos veces ya no devuelve
+  409: la tarea entra en `pending_operations`, el POST responde
+  `202 {status: "encolado", position}` con mensaje para el usuario y el
+  `run_status_watcher` la despacha sola apenas se libera el slot (si el
+  navegador no responde queda encolada, con un solo aviso, hasta que se
+  recupere). Lo mismo con las limpiezas bloqueadas: "Eliminar lista" del
+  monitor durante un ciclo y limpiar resultados de distribución durante
+  su corrida se encolan y se ejecutan al terminar. `GET /status` expone
+  `operations` (lista de vivas) y `pending_operations`; los eventos SSE
+  nuevos `operation: encolado|iniciado|error` actualizan todas las
+  pestañas. Reiniciar el navegador sigue bloqueado mientras haya cualquier
+  corrida viva o ciclo del monitor. Tests de la regla:
+  `test_ui_server.py::test_run_allowed_while_monitor_cycle_active`,
+  `test_clear_monitor_results_rejects_cycle_in_progress` (ahora 202
+  encolado + despacho posterior) y
+  `test_ui_distribucion.py::test_clear_results_enqueues_when_run_in_progress`.
+- **Excel (.xlsx/.xls) en la creación de la BD predictivo y en el archivo
+  principal**: los dropzones de "Preparar" y de la pantalla inicial aceptan
+  Excel además de CSV — se reutiliza `POST /api/distribucion/parse`
+  (openpyxl ya viaja en el paquete) vía los helpers compartidos
+  `fileToBase64`/`parseTabularFile`; la primera hoja alimenta la lista.
+- **Motivo del error por lead en la UI**: los runners de documentación y
+  cierre escriben `motivo` (tipo de excepción + mensaje) en cada entrada
+  `error` del resultado; la cola lo muestra bajo el badge de error
+  (`.queue-error-detail`) y en el `title` del badge de cierre.
 
 ### Corregido
 
@@ -61,6 +189,37 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
   `test_lead_monitor.py::test_panel_in_other_tab_is_saved`. Verificado
   in situ: eval en 3 targets de fondo sin cambio de `GetForegroundWindow`.
   Cambio OpenSpec: `monitor-sin-robo-foco`.
+- **Ciclo del monitor marcado `error` por una pestaña cerrada**: cuando el
+  ciclo anterior terminó sobre la pestaña del lead y esa pestaña se cerró
+  (el usuario o Salesforce tras el guardado), el ciclo siguiente moría con
+  `NoSuchWindowException` al leer el handle activo en
+  `ensure_monitor_window` — aunque la ventana del monitor seguía viva.
+  Ahora una lectura muerta se trata como "no estoy en la ventana del
+  monitor" y se vuelve a ella; la lectura de `current_url` al final del
+  ciclo es best-effort y ya no puede fallar un ciclo que trabajó bien.
+  Tests de la regla:
+  `test_ui_server.py::MonitorTickTests.test_ensure_monitor_window_survives_a_dead_current_handle`
+  y `test_dead_window_at_cycle_end_does_not_fail_the_cycle`.
+- **`capture_failure` abortaba la tanda si la pestaña murió**: cuando la
+  ventana del lead se cerraba sola, sacar la captura levantaba
+  `NoSuchWindowException` y mataba la corrida entera. Ahora el screenshot
+  es tolerante (best-effort) y la corrida continúa con el siguiente lead.
+- **La tarjeta de Resultados de Distribución no se veía tras recargar**:
+  estaba anidada dentro de `#distSetup`, que solo se muestra después de
+  cargar un archivo — con la página recargada la restauración traía los
+  datos pero el contenedor padre la ocultaba. Ahora la tarjeta es
+  independiente del setup.
+- **El avance de una corrida no se restauraba tras F5/reinicio**: la vista
+  Distribuir ahora relee la cola congelada del servidor (leads pendientes
+  incluidos) y reanuda el poll en vivo detectando la corrida activa en
+  `GET /status`; lo mismo para la cola de documentación/cierre
+  (`status.operations` + `pending_operations`).
+- **El resumen "Cierre finalizado" sumaba todas las corridas históricas**:
+  el archivo resultado es acumulado y el conteo incluía cualquier entrada
+  con `run_id`, así una corrida de 32 leads mostraba "166 cerrados". Ahora
+  el detalle filtra por el último `run_id` del arreglo (la corrida que
+  acaba de terminar). Test-regla:
+  `tests.test_ui_monitor.UiMonitorViewTests.test_close_summary_counts_only_the_last_run`.
 - **Hang del laboratorio con `agent_browser` (causa raíz)**: en Windows
   la CLI corre bajo `cmd /c`; `subprocess.run(timeout=)` mataba solo al
   padre y el nieto (node) retenía los pipes, así `communicate()` nunca
@@ -69,6 +228,69 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
   (`taskkill /T /F`) al vencer. Test de la regla:
   `test_agent_browser.py::TransportTimeoutTests`.
 
+### Cambiado
+
+- **Botón "Inicio" en el header**: se movió la navegación al inicio a un
+  botón fijo del encabezado (a la izquierda de "Laboratorio") y se
+  quitaron los botones "Inicio" duplicados de las vistas Preparar,
+  Documentar, Monitor, Distribuir y Laboratorio. La cola conserva su
+  "Volver a la lista" porque vuelve a Documentar, no al inicio.
+  Test de la regla:
+  `test_ui_monitor.py::UiMonitorViewTests.test_header_has_home_button_and_views_do_not`.
+- **Barra de Documentar despejada**: las acciones ocasionales (Importar
+  resultado del bot, Importar snapshots, Exportar correcciones) quedan en
+  un plegable "Más acciones" y el botón "Atajos (?)" se movió enfrente de
+  "Configuración", alineado a la derecha.
+  Test de la regla:
+  `test_ui_monitor.py::UiMonitorViewTests.test_documentar_toolbar_groups_occasional_actions`.
+- **Barra de Documentar en dos filas y cierre del bot visible**: la barra
+  quedó en filtros arriba (buscador, "Mostrar:", agente) y acciones abajo;
+  "Exportar selección" se sumó al menú "Más acciones", que ahora es un
+  menú contenido alineado a la derecha y se cierra al elegir o tocar
+  fuera; "Último N° en SF" pasó a una fila propia de documentación
+  manual. Cada tarjeta de lead muestra badge del cierre del bot (verde:
+  cerrado/ya cerrado; ámbar: pendiente de revisión) y el filtro suma
+  "Cerrados por el bot".
+  Tests de la regla:
+  `test_ui_monitor.py::UiMonitorViewTests.test_documentar_toolbar_two_rows_and_manual_offset_apart`
+  y los checks de `closeBadgeHtml`/`isClosedByBot` en el escenario.
+- **Títulos centrados en todas las vistas**: las cabeceras de Preparar,
+  Distribuir y Laboratorio (`.prepare-header`) y los títulos de Cola y
+  Monitor (`.queue-panel h2`) quedaron centrados. La vista Documentar
+  predictivo suma un título propio centrado ("Documentar predictivo").
+  Tests de la regla:
+  `test_ui_monitor.py::UiMonitorViewTests.test_all_view_titles_are_centered`
+  y `test_documentar_view_has_centered_title`.
+- **LEEME indica dónde extraer el ZIP**: la guía de primera vez ahora
+  prohíbe Escritorio/Documentos — en la empresa esas carpetas se
+  sincronizan con OneDrive y corrompen/pierden los archivos de estado
+  del bot (`ui_output/`, `queues/`, SQLite del laboratorio). Carpeta
+  recomendada: `C:\DocumentadorPredictivo\`.
+- **Informe final en "Distribuir leads"**: al terminar la corrida la
+  tarjeta de resultados muestra el informe completo — procesados, conteo
+  por estado con etiqueta legible (reasignado, ya estaba asignado, cola
+  excluida, error al tomar, lead inaccesible…), tiempo por lead
+  (promedio/mediana/rango) y tiempo total del ciclo. Además se anuncia
+  una sola vez con un aviso al terminar la corrida lanzada desde la
+  sesión — igual que documentar y cierre. Tests de la regla:
+  `test_ui_monitor.py::UiMonitorViewTests.test_distribuir_shows_final_report_in_run_state`
+  y los checks de `distSummaryMessage` en el escenario.
+- **Contacto obligatorio en el Laboratorio + envío a sin-preferencia**:
+  la columna "Preferencia de contacto" pasa a ser obligatoria en el
+  Laboratorio (sin ella ningún lead sería elegible para WhatsApp). La
+  etiqueta va en español y en rojo oscuro — igual que el "Lead ID" —
+  para que los campos obligatorios se distingan a simple vista. Nueva
+  opción "Enviar también a quienes no indicaron preferencia (campo
+  vacío)": tildada, los leads con la celda vacía pasan la elegibilidad;
+  los que indicaron otro medio (Llamada, Email…) siguen bloqueados. El
+  flag viaja en la cola como `permitir_sin_preferencia`. Tests de la
+  regla:
+  `test_laboratory_contracts.py::ContractTests.test_permitir_sin_preferencia_*`,
+  `test_run_laboratory_queue.py::VerifyLeadTests.test_preferencia_vacia_elegible_solo_con_opcion`,
+  `test_preferencia_no_whatsapp_sigue_bloqueada_con_opcion`,
+  `SendForLeadTests.test_send_preferencia_vacia_envia_con_opcion` y
+  `test_ui_monitor.py::UiMonitorViewTests.test_laboratorio_contacto_obligatorio_y_opcion_vacios`
+  + checks del escenario.
 
 ## [1.6.1] — 2026-11-23
 

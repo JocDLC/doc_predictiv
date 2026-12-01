@@ -152,6 +152,36 @@ class RunDocumentQueueTests(unittest.TestCase):
 
         self.assertIn("TimeoutException", stream.getvalue())
 
+    def test_fail_lead_records_the_motive_in_the_result(self):
+        """El motivo viaja al *.resultado.json para que la UI lo muestre sin
+        abrir el log (diagnóstico del 'no permite documentar' remoto)."""
+        import logging
+        from selenium.common.exceptions import StaleElementReferenceException
+
+        class FakeDriver:
+            def save_screenshot(self, path):
+                Path(path).write_bytes(b"png")
+
+        logger = logging.getLogger("test_fail_lead_motivo")
+        logger.addHandler(logging.NullHandler())
+
+        with TemporaryDirectory() as tmp:
+            results_path = Path(tmp) / "r.json"
+            fail_lead(
+                FakeDriver(),
+                Path(tmp),
+                logger,
+                results_path,
+                "00Q000000000001AAA",
+                2,
+                1,
+                StaleElementReferenceException("stale element not found"),
+            )
+            entry = json.loads(results_path.read_text(encoding="utf-8"))[0]
+
+        self.assertEqual(entry["status"], "error")
+        self.assertIn("StaleElementReferenceException", entry["motivo"])
+
     def test_results_path_sits_next_to_the_queue_file(self):
         path = results_path_for("queues/cola_predictivo_20260917_101500.json")
 

@@ -47,6 +47,20 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ### Corregido
 
+- **Monitor ya no roba el foco de Windows por lead**: cada
+  `switch_to.window`/`switch_to.new_window` dispara `Page.bringToFront`
+  y sacaba al usuario de su pantalla (peor caso:
+  `_save_panel_in_other_handles` recorría todos los handles por lead).
+  Nuevo transporte `background_eval.eval_in_page_targets` (CDP plano:
+  `Target.attachToTarget` + `Runtime.evaluate`, sin activar pestañas):
+  la búsqueda y el guardado del panel corren en segundo plano filtrados
+  a targets de Salesforce, y la pestaña de la sesión se crea con
+  `Target.createTarget(background:true)` vía `bot_debugger_address`.
+  Si el debugger no responde, el panel se degrada a `None` sin fallar
+  el lead. Tests: `tests/test_background_eval.py` y
+  `test_lead_monitor.py::test_panel_in_other_tab_is_saved`. Verificado
+  in situ: eval en 3 targets de fondo sin cambio de `GetForegroundWindow`.
+  Cambio OpenSpec: `monitor-sin-robo-foco`.
 - **Hang del laboratorio con `agent_browser` (causa raíz)**: en Windows
   la CLI corre bajo `cmd /c`; `subprocess.run(timeout=)` mataba solo al
   padre y el nieto (node) retenía los pipes, así `communicate()` nunca

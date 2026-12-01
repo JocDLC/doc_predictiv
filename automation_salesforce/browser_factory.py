@@ -377,6 +377,9 @@ def create_driver(browser: str, executable: Path, profile_directory: Path, debug
     else:
         driver = constructor(options=options)
     driver.attached_to_persistent_browser = attached
+    # La sesión CDP plana (background_eval) abre ws sobre este puerto para
+    # evaluar pestañas de fondo sin switch_to.window → sin robo de foco.
+    driver.bot_debugger_address = debugger_address
     if attached:
         # El bot trabaja en una pestaña propia para no navegar la pestaña
         # que el operador tenga abierta (por ejemplo la UI local). El handle

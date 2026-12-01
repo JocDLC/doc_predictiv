@@ -625,9 +625,10 @@ class FinalizePickUpTests(unittest.TestCase):
         self.assertEqual(diag, "; ".join(chains))
 
     def test_panel_in_other_tab_is_saved(self):
-        """En Service Console el panel puede renderizar en otro handle
-        (subtab/ventana de utilidad): se busca en todas las pestañas, se
-        guarda ahí y se vuelve al handle original."""
+        """En Service Console el panel puede renderizar en otro target
+        (subtab/ventana de utilidad): se busca por sesión CDP plana y se
+        guarda ahí — sin ``switch_to.window``, que disparaba
+        ``Page.bringToFront`` y levantaba la ventana al frente."""
         from types import SimpleNamespace
 
         from lead_monitor import (
@@ -636,22 +637,23 @@ class FinalizePickUpTests(unittest.TestCase):
             finalize_pick_up,
         )
 
-        driver = SimpleNamespace(
-            current_window_handle="main",
-            window_handles=["main", "consola"],
-        )
-        driver.switch_to = SimpleNamespace(window=lambda handle: setattr(driver, "current_window_handle", handle))
+        # Sin switch_to ni window_handles: cualquier intento de activar una
+        # pestaña rompería el test — el driver solo expone el puerto CDP.
+        driver = SimpleNamespace(bot_debugger_address="127.0.0.1:9222")
 
-        def fake_exec(drv, script, *args):
+        calls = []
+
+        def fake_eval(address, script, url_re=None, target_ids=None, **kwargs):
+            calls.append((script, target_ids))
             if script is PANEL_PRESENT_SCRIPT:
-                # El panel solo existe en la otra pestaña.
-                return "found" if drv.current_window_handle == "consola" else "missing"
+                return {"t-consola": "found"}
             if script is PANEL_SAVE_CLICK_SCRIPT:
-                return "clicked"
-            return []  # PANEL_DIAGNOSTIC_SCRIPT
+                return {"t-consola": "clicked"}
+            return {}
 
         with (
-            patch("lead_monitor.execute_in_any_frame", side_effect=fake_exec),
+            patch("lead_monitor.execute_in_any_frame", return_value="missing"),
+            patch("lead_monitor.background_eval.eval_in_page_targets", side_effect=fake_eval),
             patch("lead_monitor.PANEL_WAIT_SECONDS", 0.01),
             patch("lead_monitor.LATE_PANEL_WAIT_SECONDS", 0.01),
             patch("lead_monitor.POLL_SECONDS", 0.01),
@@ -661,7 +663,20 @@ class FinalizePickUpTests(unittest.TestCase):
         ):
             outcome, diag = finalize_pick_up(driver, 5)
         self.assertEqual(outcome, "panel_otra_tab_guardado/sin_comentario")
-        self.assertEqual(driver.current_window_handle, "main")  # restaurado
+        # El clic se evalúa solo en el target donde apareció el panel.
+        self.assertIn((PANEL_SAVE_CLICK_SCRIPT, {"t-consola"}), calls)
+
+    def test_panel_search_degrades_to_none_without_cdp(self):
+        """Sin puerto CDP o con el canal plano caído, la búsqueda devuelve
+        ``None`` (camino "sin panel") en vez de robar foco con switch_to."""
+        from types import SimpleNamespace
+
+        from lead_monitor import _save_panel_in_other_handles
+
+        self.assertIsNone(_save_panel_in_other_handles(SimpleNamespace()))
+        driver = SimpleNamespace(bot_debugger_address="127.0.0.1:9222")
+        with patch("lead_monitor.background_eval.eval_in_page_targets", return_value={}):
+            self.assertIsNone(_save_panel_in_other_handles(driver))
 
     def test_missing_panel_does_not_mark_other_information(self):
         """Sin panel tampoco se escribe en Otra información."""

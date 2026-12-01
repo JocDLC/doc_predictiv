@@ -14,6 +14,7 @@ from pathlib import Path
 
 from selenium.common.exceptions import TimeoutException, WebDriverException
 
+import background_eval
 from comment_reader import (
     build_record_url,
     field_result_if_found,
@@ -1071,33 +1072,39 @@ def send_whatsapp(driver) -> str:
         return f"wa_error:{type(error).__name__}"
 
 
+# Solo targets con URL de Salesforce reciben el eval de fondo: el panel
+# vive en tabs/subtabs de la consola y las pestañas personales del
+# operario nunca se tocan (ni se activan ni se evalúan).
+_SALESFORCE_TARGET_RE = re.compile(r"lightning|salesforce|force\.com", re.IGNORECASE)
+
+
 def _save_panel_in_other_handles(driver) -> str | None:
-    """Busca el panel en las demás pestañas/ventanas del navegador y lo guarda.
+    """Busca el panel en las demás pestañas del navegador y lo guarda.
 
     ``execute_in_any_frame`` solo ve la pestaña activa; en Service Console el
-    panel puede renderizar en otro handle (subtab de consola, ventana de
-    utilidad). Devuelve el outcome o ``None`` si no estaba en ninguna.
+    panel puede renderizar en otro target (subtab de consola, ventana de
+    utilidad). La búsqueda corre por sesión CDP plana — ``switch_to.window``
+    disparaba ``Page.bringToFront`` y levantaba la ventana del navegador al
+    frente en cada pestaña del usuario. Devuelve el outcome o ``None`` si
+    no estaba en ningún target (o el canal plano no respondió).
     """
-    try:
-        current = driver.current_window_handle
-        handles = [h for h in driver.window_handles if h != current]
-    except (WebDriverException, AttributeError):
+    debugger_address = getattr(driver, "bot_debugger_address", None)
+    if not isinstance(debugger_address, str) or not debugger_address.strip():
         return None
-    for handle in handles:
-        try:
-            driver.switch_to.window(handle)
-            if execute_in_any_frame(driver, PANEL_PRESENT_SCRIPT) != "found":
-                continue
-            clicked = execute_in_any_frame(driver, PANEL_SAVE_CLICK_SCRIPT)
-            return "panel_otra_tab_guardado" if clicked == "clicked" else "panel_otra_tab_sin_save"
-        except WebDriverException:
+    found = background_eval.eval_in_page_targets(
+        debugger_address, PANEL_PRESENT_SCRIPT, url_re=_SALESFORCE_TARGET_RE
+    )
+    for target_id, value in found.items():
+        if value != "found":
             continue
-        finally:
-            try:
-                if driver.current_window_handle != current:
-                    driver.switch_to.window(current)
-            except (WebDriverException, AttributeError):
-                pass
+        clicked = background_eval.eval_in_page_targets(
+            debugger_address,
+            PANEL_SAVE_CLICK_SCRIPT,
+            url_re=_SALESFORCE_TARGET_RE,
+            target_ids={target_id},
+        )
+        outcome = clicked.get(target_id)
+        return "panel_otra_tab_guardado" if outcome == "clicked" else "panel_otra_tab_sin_save"
     return None
 
 

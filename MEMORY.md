@@ -802,3 +802,5 @@ detrás de otras sí rinde por las flags anti-occlusion.
   y reescribirle su mensaje en inglés tal como debería haberlo escrito.
 - Cuando escriba en inglés con errores, corregirlo: mostrar primero la
   versión correcta de su frase para que practique.
+- Siempre recordarle que escriba en inglés: la corrección aplica a CADA
+  mensaje, sin excepción, hasta que el usuario pida lo contrario.

@@ -796,6 +796,22 @@ class UiMonitorViewTests(unittest.TestCase):
         self.assertIn('code: "apertura"', html)
         self.assertIn("/api/apertura/disponibles", html)
 
+    def test_dashboard_section_panels(self):
+        """Cada sección del dashboard muestra KPIs, volumen por día y
+        desglose por estado antes de la lista de corridas; la lectura de
+        intentos entra como sección propia."""
+        html = UI_PAGE.read_text(encoding="utf-8")
+        for fragment in (
+            "dashSectionPanel",
+            "Leads evaluados",
+            "Tiempo del bot",
+            "Mediana por lead",
+            "Desglose por estado",
+            'code: "lectura"',
+            "Verificando en franja",
+        ):
+            self.assertIn(fragment, html)
+
     def test_monitor_view_scenario(self):
         with TemporaryDirectory() as temporary_directory:
             harness_path = Path(temporary_directory) / "harness.js"

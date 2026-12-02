@@ -116,10 +116,12 @@ def eligibility_block(lead: dict, permitir_sin_preferencia: bool = False) -> str
     pais = str(lead.get("pais") or "")
     if pais and not is_argentina(pais):
         return f"{BLOCK_PAIS_NO_AR}:{pais}"
-    preferencia = str(lead.get("preferencia") or "")
+    preferencia = str(lead.get("preferencia") or "").strip()
+    # El parser deja "-" (y variantes) como placeholder de celda vacía:
+    # vale como "sin preferencia declarada" cuando la opción está habilitada.
+    sin_preferencia = not preferencia or set(preferencia) <= {"-"}
     if not wants_whatsapp(preferencia):
-        sin_preferencia_ok = permitir_sin_preferencia and not preferencia
-        if not sin_preferencia_ok:
+        if not (permitir_sin_preferencia and sin_preferencia):
             return f"{BLOCK_PREFERENCIA}:{preferencia or 'vacío'}"
     return None
 

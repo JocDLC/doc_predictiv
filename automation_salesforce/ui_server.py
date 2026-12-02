@@ -150,13 +150,16 @@ API_FILES = {
     "/api/lectura-metrics": ROOT / "queues" / "cola_lectura_activa.metricas.json",
 }
 
-# Fuentes del historial consolidado (/api/historial): archivo resultado activo
-# de cada cola. Laboratorio acumula JSONL; las demás, un array JSON.
+# Fuentes del historial consolidado (/api/historial): resultado activo de cada
+# cola + archivos congelados por corrida. Documentar/cierre/lectura acumulan
+# en el activo (array JSON); distribución y laboratorio limpian el activo en
+# cada corrida, así que sus corridas anteriores viven en los congelados.
 HISTORY_QUEUES = {
-    "documentar": "cola_activa.resultado.json",
-    "cierre": "cola_cierre_activa.resultado.json",
-    "distribucion": "cola_distribucion_activa.resultado.json",
-    "laboratorio": "cola_laboratorio_activa.resultado.json",
+    "documentar": ("cola_activa.resultado.json", None),
+    "cierre": ("cola_cierre_activa.resultado.json", None),
+    "distribucion": ("cola_distribucion_activa.resultado.json", "distribucion_*.resultado.json"),
+    "laboratorio": ("cola_laboratorio_activa.resultado.json", "laboratorio_*.resultado.jsonl"),
+    "lectura": ("cola_lectura_activa.resultado.json", None),
 }
 
 _HISTORY_COMMON_KEYS = {"lead_id", "run_id", "status", "at", "elapsed_seconds"}
@@ -187,11 +190,24 @@ def _history_source_entries(cola: str, path: Path) -> list:
 
 
 def history_entries(cfg: dict) -> list[dict]:
-    """Historial normalizado de las 4 colas, más reciente primero."""
+    """Historial normalizado de todas las colas, más reciente primero."""
     queue_directory = ROOT / cfg.get("queue_directory", "queues")
     entries = []
-    for cola, filename in HISTORY_QUEUES.items():
+    for cola, (filename, frozen_glob) in HISTORY_QUEUES.items():
+        raw = []
+        frozen_runs: set[str] = set()
+        if frozen_glob:
+            for path in sorted(queue_directory.glob(frozen_glob)):
+                for item in _history_source_entries(cola, path):
+                    raw.append(item)
+                    run = str(item.get("run_id") or "") if isinstance(item, dict) else ""
+                    if run:
+                        frozen_runs.add(run)
         for item in _history_source_entries(cola, queue_directory / filename):
+            if isinstance(item, dict) and str(item.get("run_id") or "") in frozen_runs:
+                continue  # la copia congelada ya cubre esta corrida
+            raw.append(item)
+        for item in raw:
             if not isinstance(item, dict):
                 continue
             entries.append(
@@ -1436,7 +1452,11 @@ def _start_run(route: str, cfg: dict, queue_directory: Path, run_id: str) -> tup
             return 500, "no se pudo congelar la cola de distribución"
         # Cada corrida arranca con resultados limpios: el runner appendea y la
         # UI no debe mezclar corridas (una prueba seguida de una real quedaba
-        # con estados viejos).
+        # con estados viejos). Los previos se congelan por run para el
+        # historial.
+        freeze_resultados_por_run(
+            queue_directory / "cola_distribucion_activa.resultado.json", queue_directory, "distribucion"
+        )
         (queue_directory / "cola_distribucion_activa.resultado.json").unlink(missing_ok=True)
         command = [
             sys.executable,
@@ -1463,8 +1483,11 @@ def _start_run(route: str, cfg: dict, queue_directory: Path, run_id: str) -> tup
         except OSError:
             return 500, "no se pudo congelar la cola del laboratorio"
         # Resultados limpios por corrida: el runner appendea JSONL y la UI no
-        # debe mezclar ejecuciones (reanudar reusa la misma cola).
+        # debe mezclar ejecuciones (reanudar reusa la misma cola). Los previos
+        # se congelan por run para el historial (el runner también lo hace al
+        # terminar; esto cubre corridas que no llegaron al final).
         results_path = queue_directory / "cola_laboratorio_activa.resultado.json"
+        freeze_resultados_por_run(results_path, queue_directory, "laboratorio", jsonl=True)
         results_path.unlink(missing_ok=True)
         command = [
             sys.executable,
@@ -1556,6 +1579,51 @@ def app_version() -> str:
     except OSError:
         match = None
     return match.group(1) if match else "desconocida"
+
+
+def freeze_resultados_por_run(results_path: Path, queue_directory: Path, prefix: str, jsonl: bool = False) -> None:
+    """Copia los resultados activos a un archivo por corrida antes de limpiar
+    el activo: el historial no pierde la corrida anterior. Idempotente: una
+    corrida ya congelada no se duplica."""
+    try:
+        data = json.loads(results_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, list):
+        return
+    por_run: dict[str, list] = {}
+    for item in data:
+        if isinstance(item, dict):
+            por_run.setdefault(str(item.get("run_id") or "sin_run"), []).append(item)
+    for run_id, items in por_run.items():
+        safe = re.sub(r"[^A-Za-z0-9_-]", "_", run_id)[:80] or "sin_run"
+        target = queue_directory / f"{prefix}_{safe}.resultado.jsonl" if jsonl else queue_directory / f"{prefix}_{safe}.resultado.json"
+        existing: list = []
+        if jsonl:
+            try:
+                for line in target.read_text(encoding="utf-8").splitlines():
+                    if line.strip():
+                        try:
+                            existing.append(json.loads(line))
+                        except json.JSONDecodeError:
+                            continue
+            except OSError:
+                pass
+        else:
+            try:
+                loaded = json.loads(target.read_text(encoding="utf-8"))
+                existing = loaded if isinstance(loaded, list) else []
+            except (OSError, ValueError):
+                pass
+        seen = {json.dumps(e, sort_keys=True, ensure_ascii=False) for e in existing}
+        merged = existing + [e for e in items if json.dumps(e, sort_keys=True, ensure_ascii=False) not in seen]
+        try:
+            if jsonl:
+                target.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in merged), encoding="utf-8")
+            else:
+                target.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            pass
 
 
 def freeze_queue(active_path: Path, frozen_path: Path, run_id: str) -> Path:

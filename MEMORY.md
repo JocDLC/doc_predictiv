@@ -794,3 +794,11 @@ detrás de otras sí rinde por las flags anti-occlusion.
   (encolado|iniciado|error) + `run_finished` por operación.
 - `/api/laboratorio/control` reanudar cae en el flujo `/run*` compartido:
   también encola.
+
+## Preferencia de idioma del usuario (2026-11-24)
+
+- El usuario quiere empezar a escribir al agente en **inglés**.
+- Si escribe en otro idioma, responder `"You can write me like this..."`
+  y reescribirle su mensaje en inglés tal como debería haberlo escrito.
+- Cuando escriba en inglés con errores, corregirlo: mostrar primero la
+  versión correcta de su frase para que practique.

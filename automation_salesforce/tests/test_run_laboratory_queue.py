@@ -172,6 +172,23 @@ class VerifyLeadTests(unittest.TestCase):
         self.assertEqual(outcome["status"], STATUS_NO_ELEGIBLE)
         self.assertFalse(hasattr(browser, "lead_id"))
 
+    def test_preferencia_placeholder_elegible_con_opcion(self):
+        # El parser deja "-" como placeholder de celda vacía: con la opción
+        # habilitada vale igual que el vacío real.
+        for placeholder in ("-", "--", " - ", ""):
+            lead_vacio = {**LEAD, "preferencia": placeholder}
+            browser = FakeBrowser(ar_fields())
+            outcome = lab.verify_lead(
+                browser, lead_vacio, CONFIG, permitir_sin_preferencia=True
+            )
+            self.assertEqual(outcome["status"], STATUS_APTO, placeholder)
+        # Sin la opción el placeholder sigue bloqueado.
+        browser_sin_opcion = FakeBrowser(ar_fields())
+        outcome = lab.verify_lead(
+            browser_sin_opcion, {**LEAD, "preferencia": "-"}, CONFIG
+        )
+        self.assertEqual(outcome["status"], STATUS_NO_ELEGIBLE)
+
 
 class SendForLeadTests(unittest.TestCase):
     def test_send_preferencia_vacia_envia_con_opcion(self):

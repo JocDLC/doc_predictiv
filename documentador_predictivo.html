@@ -2038,6 +2038,7 @@ const DASH_COLAS = [
   { code: "apertura", label: "Apertura", color: "#0d9488", success: new Set(["tomado_confirmado", "consumido"]), noop: new Set(), prod: true },
   { code: "monitor", label: "Monitor", color: "#db2777", success: new Set(["tomado"]), noop: new Set(["detectado", "tomado_por_otro", "sin_cobertura"]), prod: true },
   { code: "laboratorio", label: "Laboratorio", color: "#d97706", success: new Set(["documentado_enviado"]), noop: new Set(["no_elegible"]), prod: false },
+  { code: "lectura", label: "Lectura", color: "#475569", success: new Set(["leido"]), noop: new Set(["sin_campo"]), prod: false },
 ];
 const DASH_COLA = Object.fromEntries(DASH_COLAS.map(c => [c.code, c]));
 const DASH_STATUS_LABELS = {
@@ -2053,6 +2054,7 @@ const DASH_STATUS_LABELS = {
   sin_cobertura: "sin cobertura",
   tomado_confirmado: "tomado", consumido: "distribuido", revisar: "a revisar",
   en_curso: "en curso", fuera_de_rango: "fuera de rango",
+  leido: "leído", sin_campo: "sin campo",
 };
 function dashStatusLabel(cola, status) {
   if (cola === "distribucion") return distStatusLabel(status);
@@ -2426,6 +2428,113 @@ function dashRunDuration(items) {
   return { span, botSecs: hasElapsed ? botSecs : null };
 }
 
+// Panel de KPIs por sección: leads evaluados, éxito real, tiempo del bot,
+// corridas, mediana por lead, volumen por día y desglose por estado.
+function dashSectionPanel(code, entries) {
+  const cola = DASH_COLA[code];
+  if (!cola) return "";
+  const real = entries.filter(e => !dashEsPrueba(e));
+  const sim = entries.length - real.length;
+  const n = real.length;
+  const ok = real.filter(e => cola.success.has(e.status)).length;
+  const noop = real.filter(e => cola.noop.has(e.status)).length;
+  const err = real.filter(e => !cola.success.has(e.status) && !cola.noop.has(e.status)).length;
+  const denom = n - noop;
+  const tasa = denom ? Math.round((ok / denom) * 100) : null;
+  const times = real.map(e => e.elapsed_seconds).filter(v => typeof v === "number");
+  const botS = times.reduce((a, b) => a + b, 0);
+  const med = times.length ? times.slice().sort((a, b) => a - b)[Math.floor((times.length - 1) / 2)] : null;
+  const runs = new Set(real.map(e => e.run_id || "sin_run")).size;
+  const kpis = [
+    { label: "Leads evaluados", value: String(n), tip: sim ? `+ ${sim} registro(s) de simulación no contados` : "" },
+    { label: "Éxito real", value: tasa != null ? `${tasa}%` : "—", tip: "sin contar casos sin trabajo" },
+    { label: "Tiempo del bot", value: botS ? formatElapsedTotal(botS) : "Sin medición", tip: "suma del tiempo por lead" },
+    { label: "Corridas", value: String(runs), tip: "" },
+    { label: "Mediana por lead", value: med != null ? `${med.toFixed(1)}s` : "—", tip: "" },
+  ];
+  let html = '<div class="mon-kpis">' + kpis.map(k =>
+    `<div class="dash-kpi" style="--kpi-accent:${cola.color};--kpi-soft:${cola.color}22"${k.tip ? ` title="${escapeHTML(k.tip)}"` : ""}><div class="kpi-label">${escapeHTML(k.label)}</div>` +
+    `<div class="kpi-value" style="font-size:22px">${escapeHTML(k.value)}</div></div>`).join("") + "</div>";
+
+  // Volumen por día (barras) + desglose por estado.
+  const porDia = {};
+  for (const e of real) { const d = (e.at || "").slice(0, 10); if (d) porDia[d] = (porDia[d] || 0) + 1; }
+  const days = Object.keys(porDia).sort();
+  if (days.length) {
+    const max = Math.max(1, ...days.map(d => porDia[d]));
+    html += '<div class="dash-card"><h3>Volumen por día</h3><div class="tl-strip">' +
+      days.map(d => `<div class="tl-day" title="${d}: ${porDia[d]} registro(s)">` +
+        `<div class="tl-bar" style="height:${Math.max(4, (porDia[d] / max) * 100)}%;background:${cola.color}"></div>` +
+        `<span class="tl-lbl">${d.slice(5)}</span></div>`).join("") +
+      "</div></div>";
+  }
+  const counts = {};
+  for (const e of real) { const lbl = dashStatusLabel(code, e.status || "?"); counts[lbl] = (counts[lbl] || 0) + 1; }
+  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  const maxSt = Math.max(1, ...rows.map(r => r[1]));
+  html += '<div class="dash-card"><h3>Desglose por estado' +
+    (err ? ` — <span style="color:#dc2626">${err} con error/revisión</span>` : "") + "</h3>" +
+    rows.map(([t, c]) =>
+      `<div class="dash-bar-row"><span class="dash-bar-name" style="width:220px">${escapeHTML(t)}</span>` +
+      `<span class="dash-bar-track"><span class="dash-bar-fill" style="width:${(c / maxSt) * 100}%;background:${cola.color}"></span></span>` +
+      `<span class="dash-bar-val" style="width:40px">${c}</span></div>`).join("") +
+    "</div>";
+  return html;
+}
+
+// Panel agregado de la pestaña Resumen: las mismas tarjetas de impacto
+// pero sobre todas las tareas de producción juntas, más volumen por día y
+// desglose por estado/tarea — la "página de impacto" del período.
+function dashResumenPanel(entries) {
+  const prod = entries.filter(e => !dashEsPrueba(e) && DASH_COLA[e.cola] && DASH_COLA[e.cola].prod);
+  const informes = entries.filter(e => !dashEsPrueba(e) && DASH_COLA[e.cola] && !DASH_COLA[e.cola].prod);
+  const ok = prod.filter(e => DASH_COLA[e.cola].success.has(e.status)).length;
+  const noop = prod.filter(e => DASH_COLA[e.cola].noop.has(e.status)).length;
+  const denom = prod.length - noop;
+  const tasa = denom ? Math.round((ok / denom) * 100) : null;
+  const times = prod.map(e => e.elapsed_seconds).filter(v => typeof v === "number");
+  const botS = times.reduce((a, b) => a + b, 0);
+  const runs = new Set(prod.map(e => `${e.cola}|${e.run_id || "sin_run"}`)).size;
+  const vigilS = (dashMonitor && (dashMonitor.uptime_franja_seconds || dashMonitor.uptime_seconds)) || 0;
+  const kpis = [
+    { label: "Horas delegadas al bot", value: botS ? formatElapsedTotal(botS) : "Sin medición", tip: "tiempo medido del bot en todas las tareas" },
+    { label: "Vigilancia delegada", value: vigilS ? formatElapsedTotal(vigilS) : "—", tip: "monitor verificando dentro de franja" },
+    { label: "Leads gestionados", value: String(ok), tip: informes.length ? `+ ${informes.length} registros de apoyo (laboratorio/lectura)` : "" },
+    { label: "Éxito real", value: tasa != null ? `${tasa}%` : "—", tip: "sin contar casos sin trabajo" },
+    { label: "Corridas", value: String(runs), tip: "producción, todas las tareas" },
+  ];
+  let html = '<div class="mon-kpis">' + kpis.map(k =>
+    `<div class="dash-kpi" style="--kpi-accent:#1d4ed8;--kpi-soft:#dbeafe"${k.tip ? ` title="${escapeHTML(k.tip)}"` : ""}><div class="kpi-label">${escapeHTML(k.label)}</div>` +
+    `<div class="kpi-value" style="font-size:22px">${escapeHTML(k.value)}</div></div>`).join("") + "</div>";
+
+  const porDia = {};
+  for (const e of prod) { const d = (e.at || "").slice(0, 10); if (d) porDia[d] = (porDia[d] || 0) + 1; }
+  const days = Object.keys(porDia).sort();
+  if (days.length) {
+    const max = Math.max(1, ...days.map(d => porDia[d]));
+    html += '<div class="dash-card"><h3>Volumen por día (todas las tareas)</h3><div class="tl-strip">' +
+      days.map(d => `<div class="tl-day" title="${d}: ${porDia[d]} registro(s)">` +
+        `<div class="tl-bar" style="height:${Math.max(4, (porDia[d] / max) * 100)}%;background:#1d4ed8"></div>` +
+        `<span class="tl-lbl">${d.slice(5)}</span></div>`).join("") +
+      "</div></div>";
+  }
+  const counts = {};
+  for (const e of entries.filter(x => !dashEsPrueba(x))) {
+    const cola = DASH_COLA[e.cola];
+    const lbl = `${cola ? cola.label : e.cola}: ${dashStatusLabel(e.cola, e.status || "?")}`;
+    counts[lbl] = (counts[lbl] || 0) + 1;
+  }
+  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 15);
+  const maxSt = Math.max(1, ...rows.map(r => r[1]));
+  html += '<div class="dash-card"><h3>Desglose por tarea y estado</h3>' +
+    rows.map(([t, c]) =>
+      `<div class="dash-bar-row"><span class="dash-bar-name" style="width:280px">${escapeHTML(t)}</span>` +
+      `<span class="dash-bar-track"><span class="dash-bar-fill" style="width:${(c / maxSt) * 100}%;background:#475569"></span></span>` +
+      `<span class="dash-bar-val" style="width:40px">${c}</span></div>`).join("") +
+    "</div>";
+  return html;
+}
+
 function dashRenderRuns() {
   const box = $("dashRuns");
   if (dashSection === "monitor") { dashRenderMonitor(); return; }
@@ -2434,6 +2543,7 @@ function dashRenderRuns() {
     box.innerHTML = '<p class="hint" style="padding:10px 4px">Sin resultados para esos filtros.</p>';
     return;
   }
+  const panel = dashSection === "resumen" ? dashResumenPanel(entries) : dashSectionPanel(dashSection, entries);
   const runs = new Map();
   for (const e of entries) {
     const key = `${e.cola}|${e.run_id || "sin_run"}`;
@@ -2443,7 +2553,7 @@ function dashRenderRuns() {
   const maxAt = items => items.reduce((m, e) => (e.at > m ? e.at : m), "");
   const keys = [...runs.keys()].sort((a, b) => maxAt(runs.get(b)).localeCompare(maxAt(runs.get(a))));
   const shown = keys.slice(0, dashRunLimit);
-  box.innerHTML = shown.map(key => {
+  box.innerHTML = panel + shown.map(key => {
     const items = runs.get(key);
     const cola = DASH_COLA[items[0].cola];
     const counts = {};
@@ -2503,15 +2613,17 @@ function dashRenderMonitor() {
   const latMed = agg.latencia_s && agg.latencia_s.mediana;
   const horasFranja = vigilS / 3600;
   const kpis = [
-    { label: "Encendido en franja", value: vigilS ? formatElapsedTotal(vigilS) : "—" },
-    { label: "Encendido total", value: agg.uptime_seconds ? formatElapsedTotal(agg.uptime_seconds) : "—" },
+    { label: "Verificando en franja", value: vigilS ? formatElapsedTotal(vigilS) : "—",
+      tip: "ciclos exitosos dentro del turno: el bot chequeando la bandeja" },
+    { label: "Encendido total", value: agg.uptime_seconds ? formatElapsedTotal(agg.uptime_seconds) : "—",
+      tip: "monitor activado, trabaje o no: incluye fuera de franja y errores" },
     { label: "Disponibilidad", value: disp != null ? `${disp}%` : "—" },
     { label: "Leads tomados", value: String(tomados) },
     { label: "Leads por hora", value: horasFranja > 0 ? (tomados / horasFranja).toFixed(1) : "—" },
     { label: "Reacción mediana", value: latMed != null ? formatElapsedTotal(latMed) : "—" },
   ];
   let html = '<div class="mon-kpis">' + kpis.map(k =>
-    `<div class="dash-kpi" style="--kpi-accent:#db2777;--kpi-soft:#fce7f3"><div class="kpi-label">${escapeHTML(k.label)}</div>` +
+    `<div class="dash-kpi" style="--kpi-accent:#db2777;--kpi-soft:#fce7f3"${k.tip ? ` title="${escapeHTML(k.tip)}"` : ""}><div class="kpi-label">${escapeHTML(k.label)}</div>` +
     `<div class="kpi-value" style="font-size:22px">${escapeHTML(k.value)}</div></div>`).join("") + "</div>";
 
   // Heatmap día-semana × hora de leads entrantes (hora de creación).
@@ -2965,7 +3077,7 @@ const LECTURA_STATUS_LABELS = { leido: "leído", sin_campo: "sin campo", error: 
 // cubre el export de Salesforce (Lead ID, Propietario, Teléfono celular) y el
 // CSV del predictivo (ID, AGENTE, TEL1).
 const CIERRES_FIELDS = [
-  ["id", "Lead ID", ["lead id", "id"]],
+  ["id", "Lead ID", ["lead id", "id de lead", "id del lead", "id del candidato", "id candidato", "leadid", "record id", "id de registro", "id"]],
   ["nombre", "Nombre", ["nombre"]],
   ["apellido", "Apellido", ["apellidos", "apellido"]],
   ["propietario", "Propietario", ["propietario", "propietario del lead", "lead owner", "owner", "auxiliar", "agente"]],
@@ -3195,7 +3307,10 @@ async function loadCierresFile(file) {
     return;
   }
   const mapping = Object.fromEntries(CIERRES_FIELDS.map(([key, , aliases]) => [key, detectColumn(sheet.headers, aliases)]));
-  if (!mapping.id) { alert("No se encontró la columna Lead ID en el archivo. ¿Es la base correcta?"); return; }
+  if (!mapping.id) {
+    alert("No se encontró la columna Lead ID en el archivo. ¿Es la base correcta?\n\nColumnas detectadas: " + (sheet.headers || []).join(" | "));
+    return;
+  }
   const rows = sheet.rows.map(row => ({
     id: (row[mapping.id] || "").trim(),
     nombre: [row[mapping.nombre], row[mapping.apellido]].map(value => (value || "").trim()).filter(Boolean).join(" "),

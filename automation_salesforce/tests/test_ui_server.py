@@ -2977,6 +2977,124 @@ class HistorialApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual({e["cola"] for e in body["entries"]}, {"documentar"})
 
+    def test_historial_suma_corridas_congeladas_de_laboratorio(self):
+        """El activo del laboratorio se limpia por corrida: las anteriores
+        viven en laboratorio_<run>.resultado.jsonl y deben aparecer."""
+        self._write_jsonl(
+            "laboratorio_run_viejo.resultado.jsonl",
+            [
+                json.dumps(
+                    {
+                        "lead_id": "00Q9",
+                        "run_id": "run_viejo",
+                        "status": "documentado_enviado",
+                        "at": "2026-11-20T10:00:00+00:00",
+                    }
+                )
+            ],
+        )
+        self._write_jsonl(
+            "cola_laboratorio_activa.resultado.json",
+            [
+                json.dumps(
+                    {
+                        "lead_id": "00Q4",
+                        "run_id": "run_nuevo",
+                        "status": "no_elegible",
+                        "at": "2026-11-26T13:00:00+00:00",
+                    }
+                )
+            ],
+        )
+        status, body = self._get("/api/historial?cola=laboratorio")
+        self.assertEqual(status, 200)
+        self.assertEqual({e["run_id"] for e in body["entries"]}, {"run_viejo", "run_nuevo"})
+
+    def test_run_ya_congelada_no_se_duplica_desde_el_activo(self):
+        """La última corrida vive en el congelado Y en el activo: una sola vez."""
+        entry = {
+            "lead_id": "00Q9",
+            "run_id": "run_dup",
+            "status": "documentado_enviado",
+            "at": "2026-11-20T10:00:00+00:00",
+        }
+        self._write_jsonl("laboratorio_run_dup.resultado.jsonl", [json.dumps(entry)])
+        self._write_jsonl("cola_laboratorio_activa.resultado.json", [json.dumps(entry)])
+        status, body = self._get("/api/historial?cola=laboratorio")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["entries"]), 1)
+
+    def test_historial_suma_corridas_congeladas_de_distribucion(self):
+        self._write_json(
+            "distribucion_run_viejo.resultado.json",
+            [
+                {
+                    "lead_id": "00Q8",
+                    "run_id": "run_viejo",
+                    "status": "reasignado",
+                    "at": "2026-11-19T10:00:00+00:00",
+                }
+            ],
+        )
+        self._write_json(
+            "cola_distribucion_activa.resultado.json",
+            [
+                {
+                    "lead_id": "00Q3",
+                    "run_id": "run_nuevo",
+                    "status": "reasignado",
+                    "at": "2026-11-26T12:00:00+00:00",
+                }
+            ],
+        )
+        status, body = self._get("/api/historial?cola=distribucion")
+        self.assertEqual(status, 200)
+        self.assertEqual({e["run_id"] for e in body["entries"]}, {"run_viejo", "run_nuevo"})
+
+    def test_freeze_resultados_por_run_es_idempotente_y_separa_corridas(self):
+        import ui_server
+
+        self._write_json(
+            "cola_distribucion_activa.resultado.json",
+            [
+                {"lead_id": "A", "run_id": "r1", "status": "reasignado"},
+                {"lead_id": "B", "run_id": "r1", "status": "ya_asignado"},
+                {"lead_id": "C", "run_id": "r2", "status": "reasignado"},
+            ],
+        )
+        ui_server.freeze_resultados_por_run(
+            self.queue_dir / "cola_distribucion_activa.resultado.json", self.queue_dir, "distribucion"
+        )
+        r1 = json.loads((self.queue_dir / "distribucion_r1.resultado.json").read_text(encoding="utf-8"))
+        r2 = json.loads((self.queue_dir / "distribucion_r2.resultado.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(r1), 2)
+        self.assertEqual(len(r2), 1)
+        # Segunda pasada no duplica.
+        ui_server.freeze_resultados_por_run(
+            self.queue_dir / "cola_distribucion_activa.resultado.json", self.queue_dir, "distribucion"
+        )
+        r1b = json.loads((self.queue_dir / "distribucion_r1.resultado.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(r1b), 2)
+
+    def test_lectura_aporta_sus_resultados_al_historial(self):
+        self._write_json(
+            "cola_lectura_activa.resultado.json",
+            [
+                {
+                    "lead_id": "00Q7",
+                    "run_id": "run_lectura",
+                    "status": "leido",
+                    "at": "2026-11-26T15:00:00+00:00",
+                    "n_intentos": 3,
+                }
+            ],
+        )
+        status, body = self._get("/api/historial")
+        self.assertEqual(status, 200)
+        lectura = [e for e in body["entries"] if e["cola"] == "lectura"]
+        self.assertEqual(len(lectura), 1)
+        self.assertEqual(lectura[0]["extra"]["n_intentos"], 3)
+
     def _seed_monitor_history(self):
         hdir = Path(self._tmp.name) / "ui_output" / "monitor_history"
         hdir.mkdir(parents=True, exist_ok=True)

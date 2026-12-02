@@ -28,6 +28,6 @@
 
 ## 5. Verificación y cierre del cambio
 
-- [ ] 5.1 Suite completa de tests + lint del proyecto en verde.
+- [x] 5.1 Suite completa de tests + lint del proyecto en verde.
 - [ ] 5.2 Verificación manual given/when/then de cada escenario del spec con la UI real (sin cerrar leads reales: modo lectura con base de prueba).
-- [ ] 5.3 Entrada en `CHANGELOG.md` [Sin publicar] + `openspec validate --changes`.
+- [x] 5.3 Entrada en `CHANGELOG.md` [Sin publicar] + `openspec validate --changes`.

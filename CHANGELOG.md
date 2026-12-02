@@ -17,6 +17,61 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — Historial de Informes incompleto + KPIs por sección
+
+- **`/api/historial` perdía corridas**: distribución y laboratorio limpian su
+  archivo resultado activo en cada corrida, así que el informe solo mostraba
+  la última. Ahora el historial también lee los resultados congelados por
+  corrida (`laboratorio_<run>.resultado.jsonl` — 34 corridas recuperadas al
+  instante — y `distribucion_<run>.resultado.json`), con dedup por `run_id`
+  contra el activo. La cola de lectura de intentos también entra al
+  historial (cola `lectura`).
+- **Congelado de resultados**: antes de limpiar el resultado activo,
+  `/run-distribucion` y `/run-laboratorio` copian las entradas a un archivo
+  por corrida (`freeze_resultados_por_run`, idempotente). Las corridas de
+  distribución anteriores al fix ya no se recuperan (fueron pisadas).
+- **Informes: KPIs por sección**: cada pestaña (Documentar, Cierre,
+  Distribución, Apertura, Laboratorio, Lectura) muestra ahora tarjetas con
+  leads evaluados, % éxito real, tiempo del bot, corridas y mediana por
+  lead, más volumen por día y desglose por estado — antes solo el Monitor
+  tenía detalle.
+- **Monitor**: "Encendido en franja" renombrado a **"Verificando en
+  franja"** con tooltip (ciclos OK dentro del turno); "Encendido total"
+  aclara que incluye espera y errores.
+
+### Agregado — Vista "Cierres masivos" con verificación de intentos
+
+- **Nueva vista "Cierres masivos"** (tarjeta #3 del inicio): carga una base
+  de leads (.csv/.txt/.xlsx, export QUALIF de Salesforce o CSV del
+  predictivo — columnas detectadas por alias), lista Lead ID, nombre y
+  propietario, y ejecuta el cierre por motivo sin pasar por la cola de
+  documentación. El checkbox "Cola" ya no es requisito para cerrar.
+- **Verificación de intentos en vivo (solo lectura)**: botón "Verificar
+  intentos" que lanza `run_read_intentos_queue.py` — por cada lead abre el
+  registro, lee el campo del país (`Otra información` en Argentina,
+  `Comentario` en Colombia/México), cuenta las líneas `N INT` y muestra
+  cantidad, último intento y texto del campo. Nueva cola
+  `queues/cola_lectura_activa.json` (`operation: read_intentos`) congelada
+  por corrida como `lectura_<run_id>.json`; resultados en
+  `cola_lectura_activa.resultado.json` con `status`
+  (`leido`/`sin_campo`/`error`), `n_intentos`, `ultimo_intento`,
+  `field_value` y `stage_seconds`. Sin sesión de Salesforce el runner
+  aborta sin escribir nada.
+- **`ui_server`**: familia `/api/lectura-queue|results|metrics` (PUT
+  validado por `lectura_store.validate_lectura_queue`) + `POST
+  /run-lectura` con la operación `lectura` integrada a la cola de
+  ejecución (misma operación en curso se encola; distintas corren en
+  paralelo como el resto).
+- **Selección de motivo por lead**: checkbox "Incluir en cierre" + radios
+  Ilocalizable/Deja de interactuar, acciones masivas Todos/Ninguno +
+  motivo bulk, persistencia `dp_closure_<fileKey>` compartida con
+  Documentar (misma base → misma selección). "Ejecutar cierre" valida
+  motivos completos, pide confirmación y reutiliza `run_close_queue.py`;
+  los badges verde/ámbar son los mismos del cierre vigente. Tests:
+  `test_lectura_store`, `test_run_read_intentos`, `test_ui_server`
+  (endpoints lectura), `test_ui_cierres`. Cambio OpenSpec:
+  `cierres-masivos`.
+
 ### Agregado — Informe de impacto + observabilidad del Monitor
 
 - **Historial del monitor** (`monitor_history.py`): un archivo JSONL por día,

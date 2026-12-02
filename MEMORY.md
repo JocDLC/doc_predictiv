@@ -795,6 +795,25 @@ detrás de otras sí rinde por las flags anti-occlusion.
 - `/api/laboratorio/control` reanudar cae en el flujo `/run*` compartido:
   también encola.
 
+## Persistencia: JSON vs SQLite — decisión de arquitectura (2026-12-02)
+
+- **Híbrido, no migración big-bang.** Los volúmenes actuales (~1K entradas,
+  ~600KB) no justifican mover todo a una base de datos.
+- **JSON se queda para**: colas activas, config, snapshots y congelados por
+  corrida (`*_run_*.json`, `*.resultado.jsonl`). Se escribe una vez por
+  corrida, se lee entero, es legible a mano y viaja en el ZIP portable.
+- **SQLite es el patrón para lo acumulado**: ya probado en el journal del
+  laboratorio (`laboratory_store`). Cuando el dashboard necesite
+  filtros/agregaciones más pesadas o cruces de datos, crear `historial.db`
+  y que `/api/historial` consulte ahí — los JSON congelados quedan como
+  respaldo forense. Cambio SDD chico, hacerlo solo cuando haga falta.
+- **Corridas paralelas** (varias operaciones escribiendo a la vez) es la
+  otra razón para SQLite: journal transaccional evita pisadas que un JSON
+  no puede prevenir.
+- **⚠️ SQLite + OneDrive = corrupción**: locks a medio sincronizar corrompen
+  la DB. Vale doble la regla de instalar fuera de OneDrive
+  (`C:\DocumentadorPredictivo\`, ver LEEME.txt).
+
 ## Preferencia de idioma del usuario (2026-11-24)
 
 - El usuario quiere empezar a escribir al agente en **inglés**.

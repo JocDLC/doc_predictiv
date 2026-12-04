@@ -22,6 +22,9 @@
   .app-footer a { color: #fff; text-decoration: none; }
   .app-footer-app { font-size: 13px; }
   .app-footer-credit { font-size: 12px; opacity: .9; margin-top: 3px; }
+  /* Marca "DEV": el servidor la muestra solo cuando sirve la página desde el
+     repositorio de desarrollo (detecta el .git junto al HTML). */
+  .env-badge { background: #7f1d1d; color: #fff; font-weight: 800; font-size: 11px; padding: 1px 9px; border-radius: 999px; margin-left: 8px; letter-spacing: .06em; }
   .app-footer a:is(:hover, :focus-visible) { text-decoration: underline; }
   header { background: linear-gradient(90deg, #1d4ed8, #6d28d9); color: #fff; padding: 14px 28px; box-shadow: var(--shadow-sm); display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .brand-mark { width: 22px; height: 30px; flex: 0 0 auto; fill: #fff; }
@@ -1032,7 +1035,7 @@
 </div>
 
 <footer class="app-footer">
-  <div class="app-footer-app"><strong>Automatizaci&oacute;n Gesti&oacute;n de Leads <span id="appVersion"></span></strong> &mdash; procesamiento 100% local (los archivos nunca se suben a ning&uacute;n servidor)</div>
+  <div class="app-footer-app"><strong>Automatizaci&oacute;n Gesti&oacute;n de Leads <span id="appVersion"></span><span id="envBadge" class="env-badge hidden">DEV</span></strong> &mdash; procesamiento 100% local (los archivos nunca se suben a ning&uacute;n servidor)</div>
   <div class="app-footer-credit">Arquitectura y desarrollo: <strong>Jos&eacute; Manuel de la Colina</strong> &middot; <a href="mailto:jose.de-la-colina@renault.com">jose.de-la-colina@renault.com</a></div>
 </footer>
 <script>
@@ -1780,6 +1783,9 @@ const CLOSE_QUEUE_METRICS_NAME = "cola_cierre_activa.metricas.json";
 // inyecta el token y la UI opera por HTTP: no hace falta vincular ninguna carpeta.
 const SERVER_MODE = location.hostname === "127.0.0.1" && location.port === "8765";
 const BOT_TOKEN = SERVER_MODE ? "__BOT_SERVER_TOKEN__" : "";
+// "dev" cuando el servidor sirve esta página desde el repositorio (hay .git
+// junto al HTML); "prod" en el paquete instalado. Se ve en el pie como "DEV".
+const BOT_ENV = "__BOT_ENV__";
 let botDirHandle = null;
 let queuePollTimer = null;
 let queueSyncInfo = "";
@@ -5893,6 +5899,7 @@ document.addEventListener("keydown", e => {
 });
 
 $("appVersion").textContent = "v" + APP_VERSION;
+if (BOT_ENV === "dev") $("envBadge").classList.remove("hidden");
 
 // ---------- Distribuir leads desde archivo ----------
 // La BD de leads (export .xlsx/.csv de Salesforce) la parsea el servidor

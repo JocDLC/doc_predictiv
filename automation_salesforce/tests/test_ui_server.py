@@ -98,6 +98,23 @@ class UiServerApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"token=token-x", body)
 
+    def test_env_badge_marks_repo_as_dev_and_package_as_prod(self):
+        """El pie muestra "DEV" solo cuando el HTML vive en el repositorio
+        (hay .git al lado): el paquete instalado no se marca."""
+        import ui_server
+
+        with TemporaryDirectory() as tmp:
+            html = Path(tmp) / "documentador_predictivo.html"
+            html.write_text("<html>env=__BOT_ENV__</html>", encoding="utf-8")
+            with patch.object(ui_server, "UI_PAGE", html):
+                _, body_repo = self._get("/")
+            (Path(tmp) / ".git").mkdir()
+            with patch.object(ui_server, "UI_PAGE", html):
+                _, body_git = self._get("/")
+
+        self.assertIn(b"env=prod", body_repo)
+        self.assertIn(b"env=dev", body_git)
+
     def test_api_requires_the_session_token(self):
         status, _ = self._get("/api/results")
         self.assertEqual(status, 403)

@@ -1886,7 +1886,14 @@ def make_handler(token: str, config: dict | None = None):
             if not UI_PAGE.is_file():
                 self._send(404, {"error": "no se encontró documentador_predictivo.html"})
                 return
-            html = UI_PAGE.read_text(encoding="utf-8").replace(TOKEN_PLACEHOLDER, token)
+            # Entorno: el repo tiene .git junto al HTML; el paquete instalado
+            # no. La marca "DEV" del pie distingue qué instalación se está viendo.
+            env = "dev" if (UI_PAGE.parent / ".git").is_dir() else "prod"
+            html = (
+                UI_PAGE.read_text(encoding="utf-8")
+                .replace(TOKEN_PLACEHOLDER, token)
+                .replace("__BOT_ENV__", env)
+            )
             body = html.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")

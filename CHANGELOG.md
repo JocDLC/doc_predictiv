@@ -51,6 +51,16 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
   franja"** con tooltip (ciclos OK dentro del turno); "Encendido total"
   aclara que incluye espera y errores.
 
+### Agregado — Marca de entorno en el pie
+
+- El footer muestra un badge rojo oscuro **DEV** cuando el servidor sirve la
+  página desde el repositorio de desarrollo (detecta `.git` junto al HTML);
+  en el paquete instalado queda oculto. Así se distingue a simple vista qué
+  instalación responde en :8765 cuando ambas compiten por el puerto.
+- El panel de la pestaña Resumen muestra las tarjetas de impacto agregadas
+  (horas delegadas, vigilancia, gestionados, éxito real, corridas) con
+  volumen por día y desglose por tarea/estado.
+
 ### Agregado — Vista "Cierres masivos" con verificación de intentos
 
 - **Nueva vista "Cierres masivos"** (tarjeta #3 del inicio): carga una base

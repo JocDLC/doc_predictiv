@@ -17,6 +17,18 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — Bandera de país invisible en "Cierres masivos"
+
+- **`cierresDetectBatch` marcaba `invalid` bases reales de Salesforce**: los
+  exports traen teléfonos locales sin prefijo país (`1128387675`,
+  `01124869436`) y bastaba una fila así para degradar todo el lote — la
+  bandera quedaba `flag-desconocido` (caja gris casi invisible) y el gate
+  bloqueaba la verificación. Ahora, con un único país claro entre los
+  clasificables, el lote queda `ok` con ese país, la bandera lo muestra y la
+  barra reporta `N sin clasificar`. Sigue bloqueando la mezcla de países y
+  el lote sin ningún teléfono clasificable. Regla permanente:
+  `tests.test_ui_cierres` (escenario 8b).
+
 ### Corregido — Historial de Informes incompleto + KPIs por sección
 
 - **`/api/historial` perdía corridas**: distribución y laboratorio limpian su

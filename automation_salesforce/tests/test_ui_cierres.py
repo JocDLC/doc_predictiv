@@ -162,6 +162,23 @@ check('sin columna de teléfono informa sin_telefonos',
 check('lote inválido bloqueado',
   cierresDetectBatch([{ T: '999912345678' }], 'T').status === 'invalid');
 
+// 8b) Un país claro con teléfonos sin prefijo o vacíos no bloquea: el lote
+// queda ok con ese país y reporta los sin clasificar — los exports de
+// Salesforce traen números locales sin +54 (1128387675, 01124869436).
+cierresBatchInfo = cierresDetectBatch([
+  { T: '+5491134567890' }, { T: '1128387675' }, { T: '01124869436' }, { T: '' }
+], 'T');
+check('lote con locales sin prefijo queda ok',
+  cierresBatchInfo.status === 'ok' && cierresBatchInfo.country === 'argentina');
+check('lote ok reporta teléfonos sin clasificar', cierresBatchInfo.unclassified === 3);
+queueCountryMode = 'argentina';
+check('gate no bloquea por teléfonos sin clasificar', cierresGate().ok === true);
+renderCierresCountry();
+check('bandera muestra el país detectado',
+  document.getElementById('cierresFlag').className === 'country-flag flag-argentina');
+check('lote todo sin clasificar sigue invalid',
+  cierresDetectBatch([{ T: '1128387675' }, { T: '' }], 'T').status === 'invalid');
+
 // 9) Gate: discrepancia propone cambio; sin teléfonos decide el auxiliar.
 cierresBatchInfo = cierresDetectBatch([{ T: '573001234567' }], 'T');
 queueCountryMode = 'argentina';

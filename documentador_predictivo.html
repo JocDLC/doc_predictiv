@@ -1033,7 +1033,7 @@
 
 <footer class="app-footer">
   <div class="app-footer-app"><strong>Automatizaci&oacute;n Gesti&oacute;n de Leads <span id="appVersion"></span></strong> &mdash; procesamiento 100% local (los archivos nunca se suben a ning&uacute;n servidor)</div>
-  <div class="app-footer-credit">Dise&ntilde;o y desarrollo: <strong>Jos&eacute; Manuel de la Colina</strong> &middot; <a href="mailto:jose.de-la-colina@renault.com">jose.de-la-colina@renault.com</a></div>
+  <div class="app-footer-credit">Arquitectura y desarrollo: <strong>Jos&eacute; Manuel de la Colina</strong> &middot; <a href="mailto:jose.de-la-colina@renault.com">jose.de-la-colina@renault.com</a></div>
 </footer>
 <script>
 "use strict";
@@ -3113,15 +3113,17 @@ function cierresCountryFromTel(tel) {
 
 // Misma regla que detectBatchCountry pero sobre la columna de teléfono
 // detectada por alias; sin columna de teléfono el país queda a elección.
+// A diferencia de Documentar (base del predictivo, todos wolkvox), el export
+// de Salesforce trae números locales sin prefijo país: con un único país
+// claro no bloquean — se reportan como ``unclassified``.
 function cierresDetectBatch(rows, telColumn) {
   if (!telColumn) return { status: "sin_telefonos", country: "", counts: {} };
   const counts = { argentina: 0, colombia: 0, mexico: 0, sin_tel: 0, invalido: 0 };
   rows.forEach(row => { counts[cierresCountryFromTel(row[telColumn])] += 1; });
   const found = ["argentina", "colombia", "mexico"].filter(country => counts[country] > 0);
   if (!rows.length) return { status: "empty", country: "", counts };
-  if (counts.sin_tel + counts.invalido > 0) return { status: "invalid", country: "", counts };
-  if (found.length !== 1) return { status: "mixed", country: "", counts };
-  return { status: "ok", country: found[0], counts };
+  if (found.length !== 1) return { status: found.length === 0 ? "invalid" : "mixed", country: "", counts };
+  return { status: "ok", country: found[0], counts, unclassified: counts.sin_tel + counts.invalido };
 }
 
 // Validación previa a verificar/cerrar: la base mixta o inválida no tiene
@@ -3170,9 +3172,10 @@ function renderCierresCountry() {
       ? "La base no trae columna de teléfono: el país se elige a mano"
       : "País de la base no identificado");
   $("cierresCountryMode").value = queueCountryMode;
-  $("cierresDest").textContent = detected
+  const unclassified = cierresBatchInfo.unclassified ? ` · ${cierresBatchInfo.unclassified} sin clasificar` : "";
+  $("cierresDest").textContent = (detected
     ? `${COUNTRY_DISPLAY[detected]} · ${MODE_FIELDS[queueCountryMode]}`
-    : MODE_FIELDS[queueCountryMode];
+    : MODE_FIELDS[queueCountryMode]) + unclassified;
   const gate = cierresGate();
   const warn = $("cierresWarn");
   warn.classList.toggle("hidden", gate.ok);

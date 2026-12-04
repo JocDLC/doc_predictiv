@@ -426,15 +426,15 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_ui_monitor.py": {
-    "mtime": 1796156883.6255982,
-    "seen": 1796157103.3448584,
-    "ast_hash": "57e257fed1146da3069534a5fcefe63f",
+    "mtime": 1796235126.6198046,
+    "seen": 1796246673.5675073,
+    "ast_hash": "0dd4bb6e8fcd1d72aba87af84c800295",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_ui_server.py": {
-    "mtime": 1796156305.5133266,
-    "seen": 1796157103.3448646,
-    "ast_hash": "79df894a5577172a7ceb302621d30974",
+    "mtime": 1796234988.4600508,
+    "seen": 1796246673.5675101,
+    "ast_hash": "5561a47ec5a384297f4128661c8d2b6a",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_verificar_pc.py": {
@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/ui_server.py": {
-    "mtime": 1796156143.3568625,
-    "seen": 1796157103.3455062,
-    "ast_hash": "c41084d1b7ead1632986908424a0cc7f",
+    "mtime": 1796234972.1160176,
+    "seen": 1796246673.5677316,
+    "ast_hash": "b131adcbe38fc2a36adeb66031b147c4",
     "semantic_hash": ""
   },
   "automation_salesforce/verificar_pc.py": {
@@ -918,21 +918,21 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1794938317.9439502,
-    "seen": 1794938430.726934,
-    "ast_hash": "7a6e2b52092354e4151acb9e8c486211",
+    "mtime": 1796159494.2369864,
+    "seen": 1796246673.5932727,
+    "ast_hash": "730939cca846af7c2a1985dc297b0a0b",
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1796157041.7407136,
-    "seen": 1796157103.4150994,
-    "ast_hash": "d6a0eec222feb283c7051087beff5874",
+    "mtime": 1796308620.1985767,
+    "seen": 1796308693.09525,
+    "ast_hash": "55e5bca977a16b75bdafaeab4f708fb7",
     "semantic_hash": ""
   },
   "MEMORY.md": {
-    "mtime": 1796047625.8613236,
-    "seen": 1796047660.2016613,
-    "ast_hash": "ad18db766d5827c3a1876cb30b2fee16",
+    "mtime": 1796239299.7322307,
+    "seen": 1796246673.5932782,
+    "ast_hash": "28468f63a02ccbb8e3a7abe87184270b",
     "semantic_hash": ""
   },
   "RESULTADOS_DE_PRUEBA.md": {
@@ -984,9 +984,9 @@
     "semantic_hash": ""
   },
   "documentador_predictivo.html": {
-    "mtime": 1796156744.2280753,
-    "seen": 1796157103.4220812,
-    "ast_hash": "532e2a9fa4fe6ce57459251ea34f24e2",
+    "mtime": 1796308304.7437649,
+    "seen": 1796308693.097051,
+    "ast_hash": "ea5be9c6a5c20f8daec68528fe8bab54",
     "semantic_hash": ""
   },
   "openspec/changes/agregar-favicons-paginas-locales/design.md": {
@@ -1848,9 +1848,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/run_laboratory_queue.py": {
-    "mtime": 1796054594.435727,
-    "seen": 1796055014.4935489,
-    "ast_hash": "6b6b9b823fcf239d2746cad80c1dbf3c",
+    "mtime": 1796226068.456508,
+    "seen": 1796246673.55583,
+    "ast_hash": "b1d885f51d3048c83b010f50c73ba1d7",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_agent_browser.py": {
@@ -1878,9 +1878,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_run_laboratory_queue.py": {
-    "mtime": 1796054534.3249893,
-    "seen": 1796055014.511088,
-    "ast_hash": "76d0c19eeea03a3d9121f91325db3ebf",
+    "mtime": 1796226053.2922108,
+    "seen": 1796246673.5648315,
+    "ast_hash": "55759a92dc91ac4feacb61527827ced1",
     "semantic_hash": ""
   },
   "openspec/changes/endurecer-confirmacion-whatsapp-laboratorio/.openspec.yaml": {
@@ -2171,12 +2171,6 @@
     "ast_hash": "b39aac0fe25d150d0b35d6444787ec84",
     "semantic_hash": ""
   },
-  "openspec/changes/cierres-masivos/.openspec.yaml": {
-    "mtime": 1795738260.9267867,
-    "seen": 1795779062.9278908,
-    "ast_hash": "b39aac0fe25d150d0b35d6444787ec84",
-    "semantic_hash": ""
-  },
   "openspec/changes/archive/2026-11-27-historial-corridas/design.md": {
     "mtime": 1795778518.686751,
     "seen": 1795779063.0008647,
@@ -2199,30 +2193,6 @@
     "mtime": 1795779032.2584753,
     "seen": 1795779063.0008838,
     "ast_hash": "c5c99ac2173bf9a31b6680b36529b8e4",
-    "semantic_hash": ""
-  },
-  "openspec/changes/cierres-masivos/design.md": {
-    "mtime": 1795738400.0578177,
-    "seen": 1795779063.0176694,
-    "ast_hash": "c36f7837dfd4dde184f720a1bae0472d",
-    "semantic_hash": ""
-  },
-  "openspec/changes/cierres-masivos/proposal.md": {
-    "mtime": 1795738334.5615902,
-    "seen": 1795779063.0176778,
-    "ast_hash": "6706cd8e7396fcd6e456dede91913dfc",
-    "semantic_hash": ""
-  },
-  "openspec/changes/cierres-masivos/specs/cierres-masivos/spec.md": {
-    "mtime": 1795738355.5052862,
-    "seen": 1795779063.0176835,
-    "ast_hash": "f92bee0b309344895ebca20b9088231a",
-    "semantic_hash": ""
-  },
-  "openspec/changes/cierres-masivos/tasks.md": {
-    "mtime": 1795738425.6943944,
-    "seen": 1795779063.017688,
-    "ast_hash": "d4f8a3c8e688a47c4f573b782da02f7b",
     "semantic_hash": ""
   },
   "openspec/specs/historial-corridas/spec.md": {
@@ -2358,9 +2328,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_run_read_intentos.py": {
-    "mtime": 1796155798.603214,
-    "seen": 1796157103.3405428,
-    "ast_hash": "c61ae38338186d8b993d18a005cf99eb",
+    "mtime": 1796159501.9895098,
+    "seen": 1796246673.5651278,
+    "ast_hash": "21b7cb7cfd00c37648306dc26ea7177e",
     "semantic_hash": ""
   },
   "openspec/changes/monitor-sin-robo-foco/.openspec.yaml": {
@@ -2394,57 +2364,99 @@
     "semantic_hash": ""
   },
   "automation_salesforce/monitor_history.py": {
-    "mtime": 1796156479.2090993,
-    "seen": 1796157103.3004827,
+    "mtime": 1796159494.6007705,
+    "seen": 1796246673.5528026,
     "ast_hash": "5471f53b46d29390675abe74a24f56dd",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_monitor_history.py": {
-    "mtime": 1796156488.9928536,
-    "seen": 1796157103.3319614,
+    "mtime": 1796159494.6037714,
+    "seen": 1796246673.5621812,
     "ast_hash": "563c4b2c7fba7869118af81e45e954f7",
     "semantic_hash": ""
   },
   "openspec/changes/informe-impacto-gerencial/proposal.md": {
-    "mtime": 1796155895.6807408,
-    "seen": 1796157103.5109203,
+    "mtime": 1796159494.6098385,
+    "seen": 1796246673.6580548,
     "ast_hash": "a4bfcdc32ec1c4bd77adec4f82a7d3e8",
     "semantic_hash": ""
   },
   "openspec/changes/informe-impacto-gerencial/specs/dashboard-productividad/spec.md": {
-    "mtime": 1796155895.6861186,
-    "seen": 1796157103.5109258,
+    "mtime": 1796159494.6138408,
+    "seen": 1796246673.6580582,
     "ast_hash": "b636d4406bcad8e33f21e57a228797b8",
     "semantic_hash": ""
   },
   "openspec/changes/informe-impacto-gerencial/tasks.md": {
-    "mtime": 1796156999.117527,
-    "seen": 1796157103.5109298,
+    "mtime": 1796159494.6163588,
+    "seen": 1796246673.6580608,
     "ast_hash": "c8cf4ab078975971c6ab05efb03bcbf9",
     "semantic_hash": ""
   },
   "openspec/changes/monitor-observabilidad/design.md": {
-    "mtime": 1796155858.9894657,
-    "seen": 1796157103.5202942,
-    "ast_hash": "42d47118cbd99a9d7c079a2d6eef6ef2",
+    "mtime": 1796159494.618873,
+    "seen": 1796246673.661511,
+    "ast_hash": "48e040028560c679d76c2a676cfc1073",
     "semantic_hash": ""
   },
   "openspec/changes/monitor-observabilidad/proposal.md": {
-    "mtime": 1796155858.2770748,
-    "seen": 1796157103.5203004,
-    "ast_hash": "985af5aa213b91687aaab4734ed5d781",
+    "mtime": 1796159494.6208744,
+    "seen": 1796246673.6615155,
+    "ast_hash": "a310a91e3003c5a516f282e6a35e5acd",
     "semantic_hash": ""
   },
   "openspec/changes/monitor-observabilidad/specs/monitor-observabilidad/spec.md": {
-    "mtime": 1796155859.3241649,
-    "seen": 1796157103.5203042,
-    "ast_hash": "8b3e452020d51f65b106b6cee8632bb2",
+    "mtime": 1796159494.6238732,
+    "seen": 1796246673.6615188,
+    "ast_hash": "d3982f9e63a2f1ec2441ac00793d4f84",
     "semantic_hash": ""
   },
   "openspec/changes/monitor-observabilidad/tasks.md": {
-    "mtime": 1796156999.1145277,
-    "seen": 1796157103.5203078,
+    "mtime": 1796159494.6263897,
+    "seen": 1796246673.6615214,
     "ast_hash": "b5cab89277212da4f84b70c7e22fd242",
+    "semantic_hash": ""
+  },
+  "automation_salesforce/tests/test_ui_cierres.py": {
+    "mtime": 1796308259.7110765,
+    "seen": 1796308693.0688784,
+    "ast_hash": "3f706ceaf392c8f6a65746c8b9debd82",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-02-cierres-masivos/.openspec.yaml": {
+    "mtime": 1795738260.9267867,
+    "seen": 1796246673.5723138,
+    "ast_hash": "b39aac0fe25d150d0b35d6444787ec84",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-02-cierres-masivos/design.md": {
+    "mtime": 1795738400.0578177,
+    "seen": 1796246673.6260505,
+    "ast_hash": "c36f7837dfd4dde184f720a1bae0472d",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-02-cierres-masivos/proposal.md": {
+    "mtime": 1795738334.5615902,
+    "seen": 1796246673.6260536,
+    "ast_hash": "6706cd8e7396fcd6e456dede91913dfc",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-02-cierres-masivos/specs/cierres-masivos/spec.md": {
+    "mtime": 1795738355.5052862,
+    "seen": 1796246673.6260557,
+    "ast_hash": "f92bee0b309344895ebca20b9088231a",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-02-cierres-masivos/tasks.md": {
+    "mtime": 1796246578.3610754,
+    "seen": 1796246673.626058,
+    "ast_hash": "7b7e5c7a508e04016d9843fb9dad827f",
+    "semantic_hash": ""
+  },
+  "openspec/specs/cierres-masivos/spec.md": {
+    "mtime": 1796246631.5343735,
+    "seen": 1796246673.6738122,
+    "ast_hash": "b959f78f4149670a86ab3baf949fe49a",
     "semantic_hash": ""
   }
 }

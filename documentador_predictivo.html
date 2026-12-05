@@ -5982,13 +5982,95 @@ let distCompletionShown = true;
 let distEquipo = [];
 let distWhatsappList = [];
 
+// Sesión del Distribuidor en localStorage (como dp_activeSession de
+// Documentar): el archivo parseado, el mapeo de columnas y la vista previa
+// editada sobreviven a un F5 — antes solo volvía la cola en corrida.
+const DIST_SESSION_KEY = "dp_distSession";
+const DIST_PREVIEW_KEY = "dp_distPreview";
+
+function saveDistSession() {
+  try {
+    localStorage.setItem(DIST_SESSION_KEY, JSON.stringify({
+      name: distFileName,
+      sheetIndex: distSheetIndex,
+      mapping: distMapping,
+      sheets: distSheets,
+      modo: $("distModo").value,
+      dryRun: $("distDryRun").checked,
+    }));
+  } catch { /* sin persistencia */ }
+}
+
+function saveDistPreview() {
+  try {
+    localStorage.setItem(DIST_PREVIEW_KEY, JSON.stringify({ rows: distPreviewRows, whatsapp: distWhatsappList }));
+  } catch { /* sin persistencia */ }
+}
+
+function clearDistSession() {
+  try {
+    localStorage.removeItem(DIST_SESSION_KEY);
+    localStorage.removeItem(DIST_PREVIEW_KEY);
+  } catch { /* sin persistencia */ }
+}
+
+function restoreDistSession() {
+  const session = loadJSON(DIST_SESSION_KEY, null);
+  const saved = loadJSON(DIST_PREVIEW_KEY, null);
+  if (!session && !saved) return false;
+  if (session) {
+    distFileName = session.name || "";
+    distSheets = Array.isArray(session.sheets) ? session.sheets : [];
+    distSheetIndex = distSheets.length ? Math.min(Math.max(0, session.sheetIndex || 0), distSheets.length - 1) : 0;
+    distMapping = session.mapping && typeof session.mapping === "object" ? session.mapping : {};
+    $("distModo").value = session.modo || "archivo";
+    $("distRepartoPanel").classList.toggle("hidden", $("distModo").value !== "reparto");
+    $("distDryRun").checked = !!session.dryRun;
+    $("distDryRunBanner").classList.toggle("hidden", !session.dryRun);
+    $("distDryRunLabel").classList.toggle("option-on", !!session.dryRun);
+    $("distRun").textContent = session.dryRun ? "Probar (sin guardar)" : "Ejecutar distribución";
+    if (distSheets.length) {
+      $("distSetup").classList.remove("hidden");
+      renderDistSheetPicker();
+      // renderDistMapping autodetecta de nuevo: el mapeo guardado (con las
+      // correcciones manuales) se aplica encima, en los selects incluidos.
+      renderDistMapping();
+      DIST_FIELDS.forEach(([key]) => {
+        const saved_value = session.mapping && session.mapping[key];
+        if (!saved_value) return;
+        distMapping[key] = saved_value;
+        const select = $("mapDist" + key[0].toUpperCase() + key.slice(1));
+        if (select) select.value = saved_value;
+      });
+    }
+  }
+  if (saved) {
+    distPreviewRows = Array.isArray(saved.rows) ? saved.rows : [];
+    distWhatsappList = Array.isArray(saved.whatsapp) ? saved.whatsapp : [];
+    if (distPreviewRows.length) {
+      const valid = distPreviewRows.filter(row => row.valid).length;
+      $("distSummary").textContent = `${distPreviewRows.length} filas leídas · ${valid} con Lead ID válido · ${distPreviewRows.length - valid} excluidas`;
+      const repartoAplicado = $("distModo").value === "reparto" && distPreviewRows.some(row => row.accion);
+      $("distExportRow").classList.toggle("hidden", !repartoAplicado);
+      $("distExportarWa").classList.toggle("hidden", !distPreviewRows.some(row => row.valid && row.whatsapp));
+      renderDistTable();
+      renderDistWhatsapp();
+      $("distPreviewCard").classList.remove("hidden");
+    }
+  }
+  return true;
+}
+
 function isWhatsappText(value) {
   return normalizeHeader(value).includes("whatsapp");
 }
 
 async function restoreDistribucionRun() {
-  // F5/reinicio del navegador: la cola congelada y los resultados viven en
-  // el servidor; acá se reanudan la vista de la lista y el poll en vivo.
+  // F5/reinicio del navegador: la sesión guardada (archivo, mapeo y vista
+  // previa editada) se restaura primero; la cola congelada y los resultados
+  // viven en el servidor y se reanudan debajo — como antes, el borrador en
+  // curso manda sobre filas de corridas anteriores.
+  restoreDistSession();
   if (!SERVER_MODE) { loadDistribucionResults(); return; }
   try {
     const queue = await monitorApi("/api/distribucion-queue");
@@ -6080,11 +6162,16 @@ async function loadDistribFile(file) {
   distFileName = file.name;
   distSheets = parsed.sheets || [];
   distSheetIndex = 0;
+  // Archivo nuevo: la vista previa anterior no corresponde a esta base.
+  distPreviewRows = [];
+  distWhatsappList = [];
+  try { localStorage.removeItem(DIST_PREVIEW_KEY); } catch { /* sin persistencia */ }
   $("distSetup").classList.remove("hidden");
   $("distPreviewCard").classList.add("hidden");
   $("distResultsCard").classList.add("hidden");
   renderDistSheetPicker();
   renderDistMapping();
+  saveDistSession();
 }
 
 function renderDistSheetPicker() {
@@ -6103,7 +6190,7 @@ function renderDistMapping() {
   DIST_FIELDS.forEach(([key]) => {
     const select = $("mapDist" + key[0].toUpperCase() + key.slice(1));
     select.innerHTML = `<option value="">No usar</option>` + headers.map(h => `<option value="${escapeHTML(h)}" ${distMapping[key] === h ? "selected" : ""}>${escapeHTML(h)}</option>`).join("");
-    select.onchange = event => { distMapping[key] = event.target.value; };
+    select.onchange = event => { distMapping[key] = event.target.value; saveDistSession(); };
   });
 }
 
@@ -6134,6 +6221,8 @@ function buildDistPreview() {
   setConfigMsg($("distRepartoMsg"), "", false);
   renderDistTable();
   $("distPreviewCard").classList.remove("hidden");
+  saveDistSession();
+  saveDistPreview();
 }
 
 function renderDistTable() {
@@ -6159,11 +6248,24 @@ function renderDistTable() {
       return `<tr class="${row.valid ? "" : "dist-excluded"}"><td><input type="checkbox" class="dist-inc" data-i="${i}" ${row.include ? "checked" : ""} ${dis}></td><td>${escapeHTML(row.leadId || "—")}${origenChip}</td><td>${escapeHTML(row.nombre)}</td><td>${select}${input}</td>${accionTd}</tr>`;
     }).join("") + `</tbody>`;
   document.querySelectorAll(".dist-persona-sel").forEach(sel => sel.addEventListener("change", () => {
-    const input = document.querySelector(`.dist-persona[data-i="${sel.dataset.i}"]`);
+    const i = Number(sel.dataset.i);
+    const input = document.querySelector(`.dist-persona[data-i="${i}"]`);
     const custom = sel.value === "__otro__";
     input.classList.toggle("hidden", !custom);
     if (custom) input.focus();
     else input.value = sel.value;
+    distPreviewRows[i].persona = custom ? input.value.trim() : sel.value;
+    saveDistPreview();
+  }));
+  // Tildes y destinos libres también se bajan al modelo: sin esto una
+  // recarga restauraba la vista previa pero no estas ediciones.
+  document.querySelectorAll(".dist-inc").forEach(box => box.addEventListener("change", () => {
+    distPreviewRows[Number(box.dataset.i)].include = box.checked;
+    saveDistPreview();
+  }));
+  document.querySelectorAll(".dist-persona").forEach(input => input.addEventListener("change", () => {
+    distPreviewRows[Number(input.dataset.i)].persona = input.value.trim();
+    saveDistPreview();
   }));
 }
 
@@ -6244,6 +6346,7 @@ async function distAperturaAgregar() {
       (body.duplicados?.length ? ` · ${body.duplicados.length} ya estaban en la lista` : "") +
       (body.omitidos?.length ? ` · ${body.omitidos.length} omitidos` : "");
     renderDistTable();
+    saveDistPreview();
   } catch (error) {
     msg.textContent = error.message;
   }
@@ -6352,6 +6455,7 @@ async function calcularReparto() {
     $("distExportRow").classList.remove("hidden");
     $("distExportarWa").classList.toggle("hidden", !distPreviewRows.some(row => row.valid && row.whatsapp));
     setConfigMsg($("distRepartoMsg"), "Reparto calculado: revisá los destinos y ajustá lo que haga falta antes de ejecutar.", false);
+    saveDistPreview();
   } catch (error) {
     alert(`No se pudo calcular el reparto: ${error.message || error}`);
   }
@@ -6589,14 +6693,15 @@ $("distDropzone").addEventListener("click", () => $("distFileInput").click());
 $("distDropzone").addEventListener("dragover", event => event.preventDefault());
 $("distDropzone").addEventListener("drop", event => { event.preventDefault(); const [file] = event.dataTransfer.files; if (file) loadDistribFile(file); });
 $("distFileInput").addEventListener("change", event => { const [file] = event.target.files; if (file) loadDistribFile(file); event.target.value = ""; });
-$("distSheet").addEventListener("change", event => { distSheetIndex = Number(event.target.value); renderDistMapping(); });
+$("distSheet").addEventListener("change", event => { distSheetIndex = Number(event.target.value); renderDistMapping(); saveDistSession(); });
 $("distPreview").addEventListener("click", buildDistPreview);
-$("distOtherFile").addEventListener("click", () => { $("distSetup").classList.add("hidden"); distSheets = []; distPreviewRows = []; });
+$("distOtherFile").addEventListener("click", () => { $("distSetup").classList.add("hidden"); distSheets = []; distPreviewRows = []; distWhatsappList = []; clearDistSession(); });
 $("distModo").addEventListener("change", () => {
   const reparto = $("distModo").value === "reparto";
   $("distRepartoPanel").classList.toggle("hidden", !reparto);
   if (reparto) loadDistEquipo();
   renderDistTable();
+  saveDistSession();
 });
 $("distEquipoAdd").addEventListener("click", addDistEquipoPersona);
 $("distEquipoNombre").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); addDistEquipoPersona(); } });
@@ -6610,6 +6715,7 @@ $("distDryRun").addEventListener("change", () => {
   $("distDryRunBanner").classList.toggle("hidden", !prueba);
   $("distDryRunLabel").classList.toggle("option-on", prueba);
   $("distRun").textContent = prueba ? "Probar (sin guardar)" : "Ejecutar distribución";
+  saveDistSession();
 });
 $("distRefresh").addEventListener("click", loadDistribucionResults);
 $("distClearResults").addEventListener("click", clearDistribucionResults);

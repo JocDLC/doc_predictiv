@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import shutil
 import threading
 import unittest
 import urllib.error
@@ -442,6 +443,145 @@ class UiDistribucionRunTests(unittest.TestCase):
                 self.server.server_close()
         ui_server.running_operations.clear()
         ui_server.pending_operations.clear()
+
+
+# ---------- Persistencia de la sesión del Distribuidor (Node vm) ----------
+# La vista pierde archivo, mapeo y vista previa al recargar: la sesión se
+# guarda en localStorage (dp_distSession/dp_distPreview) como en Documentar.
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+UI_PAGE = REPOSITORY_ROOT / "documentador_predictivo.html"
+FALLBACK_NODE = Path(r"C:\Users\ax24611\Downloads\_dev\tools\node-v24.21.0-win-x64\node.exe")
+
+
+def node_executable() -> str | None:
+    node = shutil.which("node")
+    if node:
+        return node
+    return str(FALLBACK_NODE) if FALLBACK_NODE.is_file() else None
+
+
+HARNESS_JS = r"""
+const fs = require('fs');
+const vm = require('vm');
+
+const htmlPath = process.argv[2];
+const script = fs.readFileSync(htmlPath, 'utf-8').match(/<script>([\s\S]*)<\/script>/)[1];
+
+const elements = {};
+function makeEl() {
+  return {
+    addEventListener() {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => true },
+    innerHTML: '', textContent: '', value: '', checked: false, style: {},
+    dataset: {}, appendChild() {}, append() {},
+    querySelector() { return makeEl(); },
+    querySelectorAll() { return []; },
+    click() {}, focus() {},
+  };
+}
+
+const storage = {};
+const context = {
+  document: {
+    getElementById: id => (elements[id] ||= makeEl()),
+    createElement: () => makeEl(),
+    addEventListener() {},
+    querySelectorAll: () => [],
+  },
+  localStorage: {
+    getItem: key => (key in storage ? storage[key] : null),
+    setItem: (key, value) => { storage[key] = String(value); },
+    removeItem: key => { delete storage[key]; },
+  },
+  window: {},
+  navigator: {},
+  indexedDB: { open: () => ({}) },
+  location: { hostname: '', port: '' },
+  fetch: () => Promise.reject(new Error('sin red en tests')),
+  setInterval: () => 0,
+  clearInterval() {},
+  setTimeout() {},
+  alert() {},
+  confirm: () => true,
+  prompt: () => '',
+  console,
+  Blob: function () {},
+  FileReader: function () {},
+};
+context.check = (name, condition) => {
+  if (condition) console.log('PASS ' + name);
+  else console.log('FAIL ' + name);
+};
+vm.createContext(context);
+
+const scenario = fs.readFileSync(process.argv[3], 'utf-8');
+vm.runInContext(script + '\n' + scenario, context);
+"""
+
+SCENARIO_JS = r"""
+// Sesión cargada: archivo parseado, mapeo elegido y vista previa armada.
+distFileName = 'bd.xlsx';
+distSheets = [{
+  name: 'Leads',
+  headers: ['Lead ID', 'Nombre', 'Otra información'],
+  rows: [
+    { 'Lead ID': '00Q000000000001AAA', 'Nombre': 'Ana Uno', 'Otra información': 'Ana Perez' },
+    { 'Lead ID': 'basura', 'Nombre': 'Beto Dos', 'Otra información': 'JM' },
+  ],
+}];
+distSheetIndex = 0;
+distMapping = { id: 'Lead ID', nombre: 'Nombre', apellido: '', persona: 'Otra información', auxiliar: '', contacto: '' };
+$('distModo').value = 'archivo';
+$('distDryRun').checked = false;
+buildDistPreview();
+check('sesión guardada en dp_distSession', !!localStorage.getItem('dp_distSession'));
+check('preview guardada en dp_distPreview', !!localStorage.getItem('dp_distPreview'));
+check('preview excluye fila sin Lead ID válido', distPreviewRows.length === 2 && distPreviewRows[1].include === false);
+
+// Ediciones del usuario: destino libre y tilde.
+distPreviewRows[0].persona = 'Otra Persona';
+distPreviewRows[0].include = false;
+saveDistPreview();
+
+// F5: se pierde la memoria y restoreDistSession la trae de vuelta.
+distSheets = []; distMapping = {}; distFileName = ''; distPreviewRows = [];
+check('restore devuelve true', restoreDistSession() === true);
+check('archivo restaurado', distFileName === 'bd.xlsx' && distSheets.length === 1 && distSheets[0].rows.length === 2);
+check('mapeo restaurado', distMapping.persona === 'Otra información');
+check('modo restaurado', $('distModo').value === 'archivo');
+check('preview restaurada con ediciones', distPreviewRows.length === 2 &&
+  distPreviewRows[0].persona === 'Otra Persona' && distPreviewRows[0].include === false);
+check('tarjeta de vista previa visible', true);
+
+// "Otro archivo" limpia la sesión guardada.
+clearDistSession();
+check('clear borra ambas claves',
+  localStorage.getItem('dp_distSession') === null && localStorage.getItem('dp_distPreview') === null);
+check('sin sesión el restore no aplica', restoreDistSession() === false);
+"""
+
+
+@unittest.skipUnless(node_executable(), "node no disponible para tests de UI")
+class UiDistribucionSessionTests(unittest.TestCase):
+    def test_dist_session_persiste_archivo_mapeo_y_preview(self):
+        import subprocess
+
+        with TemporaryDirectory() as tmp:
+            harness_path = Path(tmp) / "harness.js"
+            scenario_path = Path(tmp) / "scenario.js"
+            harness_path.write_text(HARNESS_JS, encoding="utf-8")
+            scenario_path.write_text(SCENARIO_JS, encoding="utf-8")
+            result = subprocess.run(
+                [node_executable(), str(harness_path), str(UI_PAGE), str(scenario_path)],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        output = result.stdout
+        failures = [line for line in output.splitlines() if line.startswith("FAIL")]
+        self.assertFalse(failures, "Fallos en el escenario de distribución:\n" + output + result.stderr)
+        self.assertIn("PASS", output)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,32 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — El Distribuidor perdía todo al actualizar la página
+
+- **La vista Distribución persistía solo la cola en corrida**: al recargar
+  (F5) desaparecían el archivo cargado, el mapeo de columnas, la vista
+  previa, los tildes y los destinos editados — quedaban solo las filas de
+  la cola activa. Ahora la sesión se guarda en `localStorage`
+  (`dp_distSession` + `dp_distPreview`, mismo patrón que `dp_activeSession`
+  de Documentar) y `restoreDistSession` la recompone: hojas, mapeo, modo,
+  modo prueba, filas con tildes/personas/acciones, lista WhatsApp y
+  visibilidad de tarjetas. Los resultados de corridas ya persistían en el
+  servidor y no cambian.
+- Las ediciones de la tabla bajan al modelo al instante (checkbox, desplegable
+  de persona y texto libre), así el estado guardado refleja lo que se ve.
+- "Otro archivo" limpia la sesión guardada; cargar una base nueva la
+  reemplaza. Test: `tests.test_ui_distribucion.UiDistribucionSessionTests`.
+
+### Corregido — Recogida de apertura moría con la sesión WebDriver trabada
+
+- **`/api/apertura/preview` reintenta una vez tras un fallo del driver**: la
+  lectura de la bandeja moría de una con `Read timed out` (la sesión
+  WebDriver responde el probe pero un comando cuelga — el patrón recurrente
+  del puerto trabado). Ahora descarta la sesión (`_drop_monitor_driver`) y
+  reintenta una vez, como hace el ciclo del monitor; dos fallos seguidos
+  siguen devolviendo 502, nunca "0 pendientes". Regla permanente:
+  `tests.test_ui_server.AperturaApiTests` (reintento + doble fallo).
+
 ### Corregido — Bandera de país invisible en "Cierres masivos"
 
 - **`cierresDetectBatch` marcaba `invalid` bases reales de Salesforce**: los

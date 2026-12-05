@@ -204,6 +204,7 @@ class CloseOneLeadTests(unittest.TestCase):
             "propietario": "MX_LEAD_COLD",
             "comentario": "1 INT Resultado previo",
             "motivo": "Texto previo\nIlocalizable",
+            "descripcion": "Texto previo\nIlocalizable",
         }
         entry, patches = self.run_lead([state], country="colombia_mexico")
         self.assertEqual(entry["status"], "ya_cerrado")
@@ -212,7 +213,7 @@ class CloseOneLeadTests(unittest.TestCase):
         patches["convert_lead"].assert_not_called()
 
     def test_closed_without_verified_picklists_never_resumes_conversion(self):
-        state = {**SAVED_STATE, "motivo": "Ilocalizable"}
+        state = {**SAVED_STATE, "motivo": "Ilocalizable", "descripcion": "Ilocalizable"}
         entry, patches = self.run_lead(
             [state], country="colombia_mexico", verify_fields=unittest.mock.Mock(return_value=False)
         )
@@ -367,6 +368,7 @@ class CloseOneLeadTests(unittest.TestCase):
             "propietario": "Auxiliar X",
             "comentario": "INT 1 previo",
             "motivo": "Texto\nIlocalizable",
+            "descripcion": "Texto\nIlocalizable",
         }
         mx_final = {**partial, "propietario": "MX_LEAD_COLD"}
         entry, _ = self.run_lead([partial, mx_final], country="colombia_mexico")
@@ -381,6 +383,7 @@ class CloseOneLeadTests(unittest.TestCase):
             "propietario": "AR_LEAD_COLD",
             "comentario": "INT 1 previo",
             "motivo": "Texto\nIlocalizable",
+            "descripcion": "Texto\nIlocalizable",
         }
         entry, _ = self.run_lead(
             [
@@ -389,6 +392,7 @@ class CloseOneLeadTests(unittest.TestCase):
                     "propietario": "Auxiliar X",
                     "comentario": "INT 1 previo",
                     "motivo": "Texto\nIlocalizable",
+                    "descripcion": "Texto\nIlocalizable",
                 }
             ]
             + [wrong_queue] * 10,
@@ -433,9 +437,11 @@ class CloseOneLeadTests(unittest.TestCase):
         self.assertLessEqual(self.driver.urls.count("https://sf.example/lightning/r/Lead/00Q000000000001AAA/view"), 2)
 
     def test_colombia_mexico_appends_motive_to_otra_informacion(self):
-        """En Colombia/México el motivo se anexa a Otra información y el campo
-        Comentario (donde viven los intentos) queda intacto."""
+        """En Colombia/México el motivo se anexa a Otra información Y a
+        Descripción en la misma edición; el Comentario (intentos) queda intacto."""
         from comment_reader import COMMENT_LABELS, OTHER_INFORMATION_LABELS
+
+        appended_desc = "INT 1 previo\nIlocalizable"
 
         def field_value(_driver, _timeout, labels):
             return "" if tuple(labels) == tuple(OTHER_INFORMATION_LABELS) else "INT 1 previo"
@@ -443,6 +449,8 @@ class CloseOneLeadTests(unittest.TestCase):
         def field_text(_driver, labels):
             if tuple(labels) == tuple(OTHER_INFORMATION_LABELS):
                 return "Ilocalizable"  # Otra información tras anexar el motivo
+            if tuple(labels) == tuple(run_close_queue.DESCRIPTION_FIELD_LABELS):
+                return appended_desc  # Descripción tras anexar el mismo motivo
             if tuple(labels) in (tuple(run_close_queue.COMMENT_FIELD_LABELS),):
                 return "INT 1 previo"  # Comentario conserva los intentos
             return ""  # Cualificación/Sub-Cualificación vacías (lead sin trabajar)
@@ -452,13 +460,15 @@ class CloseOneLeadTests(unittest.TestCase):
             "propietario": "Auxiliar X",
             "comentario": "INT 1 previo",
             "motivo": "",
+            "descripcion": "",
         }
-        col_saved = {**col_open, "estado": "Cerrado", "motivo": "Ilocalizable"}
+        col_saved = {**col_open, "estado": "Cerrado", "motivo": "Ilocalizable", "descripcion": "Ilocalizable"}
         col_final = {
             "estado": "Cerrado",
             "propietario": "MX_LEAD_COLD",
             "comentario": "INT 1 previo",
             "motivo": "Ilocalizable",
+            "descripcion": "Ilocalizable",
         }
         entry, patches = self.run_lead(
             [col_open, col_saved, col_final],
@@ -469,11 +479,16 @@ class CloseOneLeadTests(unittest.TestCase):
 
         self.assertEqual(entry["status"], "cerrado_verificado")
         self.assertEqual(entry["country"], "colombia_mexico")
-        # El motivo va al editor de Otra información, no al Comentario.
+        # El motivo va al editor de Otra información, no al Comentario, y el
+        # mismo literal se tipea en Descripción dentro de la misma edición.
         patches["prepare_other_information"].assert_called_once()
         call = patches["prepare_other_information"].call_args
         self.assertEqual(call.kwargs["labels"], OTHER_INFORMATION_LABELS)
         self.assertEqual(call.args[1], "Ilocalizable")
+        extra = call.kwargs["extra"]
+        self.assertEqual(len(extra), 1)
+        self.assertEqual(extra[0][0], run_close_queue.DESCRIPTION_FIELD_LABELS)
+        self.assertEqual(extra[0][1], appended_desc)
         patches["set_comentario"].assert_not_called()
         # El formulario de Cualificación verifica que Comentario quedó intacto.
         match_call = patches["edit_form_matches"].call_args
@@ -481,20 +496,26 @@ class CloseOneLeadTests(unittest.TestCase):
         self.assertEqual(match_call.args[3], "INT 1 previo")
 
     def test_colombia_mexico_preserves_previous_text_in_otra_informacion(self):
-        """Si Otra información ya tiene texto, el motivo se agrega al final."""
+        """Si Otra información/Descripción tienen texto, el motivo se agrega al final."""
         from comment_reader import OTHER_INFORMATION_LABELS
 
         previo = "Gestión anterior del asesor"
+        previo_desc = "Nota descriptiva previa"
         appended = f"{previo}\nIlocalizable"
+        appended_desc = f"{previo_desc}\nIlocalizable"
 
         def field_value(_driver, _timeout, labels):
             if tuple(labels) == tuple(OTHER_INFORMATION_LABELS):
                 return previo
+            if tuple(labels) == tuple(run_close_queue.DESCRIPTION_FIELD_LABELS):
+                return previo_desc
             return "INT 1 previo"
 
         def field_text(_driver, labels):
             if tuple(labels) == tuple(OTHER_INFORMATION_LABELS):
                 return appended
+            if tuple(labels) == tuple(run_close_queue.DESCRIPTION_FIELD_LABELS):
+                return appended_desc
             if tuple(labels) in (tuple(run_close_queue.COMMENT_FIELD_LABELS),):
                 return "INT 1 previo"
             return ""  # Cualificación/Sub-Cualificación vacías
@@ -504,13 +525,15 @@ class CloseOneLeadTests(unittest.TestCase):
             "propietario": "Auxiliar X",
             "comentario": "INT 1 previo",
             "motivo": previo,
+            "descripcion": previo_desc,
         }
-        col_saved = {**col_open, "estado": "Cerrado", "motivo": appended}
+        col_saved = {**col_open, "estado": "Cerrado", "motivo": appended, "descripcion": appended_desc}
         col_final = {
             "estado": "Cerrado",
             "propietario": "MX_LEAD_COLD",
             "comentario": "INT 1 previo",
             "motivo": appended,
+            "descripcion": appended_desc,
         }
         entry, patches = self.run_lead(
             [col_open, col_saved, col_final],
@@ -523,6 +546,10 @@ class CloseOneLeadTests(unittest.TestCase):
         call = patches["prepare_other_information"].call_args
         # El texto completo conserva el contenido previo + la línea del motivo.
         self.assertEqual(call.args[1], appended)
+        extra = call.kwargs["extra"]
+        self.assertEqual(len(extra), 1)
+        self.assertEqual(extra[0][0], run_close_queue.DESCRIPTION_FIELD_LABELS)
+        self.assertEqual(extra[0][1], appended_desc)
         patches["set_comentario"].assert_not_called()
 
     def test_colombia_mexico_fails_if_attempts_field_changed(self):
@@ -553,6 +580,125 @@ class CloseOneLeadTests(unittest.TestCase):
         )
 
         self.assertEqual(entry["status"], "error")
+
+    def test_colombia_mexico_converted_legacy_missing_descripcion_goes_to_review(self):
+        """Cerrado por la versión vieja (motivo solo en Otra información) y ya
+        convertido: no es editable → revisión para corrección manual."""
+        state = {
+            "estado": "Cerrado",
+            "propietario": "MX_LEAD_COLD",
+            "comentario": "INT 1 previo",
+            "motivo": "Texto previo\nIlocalizable",
+            "descripcion": "Texto previo",
+        }
+        entry, patches = self.run_lead([state], country="colombia_mexico")
+
+        self.assertEqual(entry["status"], "revision")
+        patches["prepare_other_information"].assert_not_called()
+        patches["open_qualification_edit"].assert_not_called()
+        patches["convert_lead"].assert_not_called()
+
+    def test_colombia_mexico_unconverted_legacy_completes_descripcion_and_converts(self):
+        """Cerrado sin convertir con el motivo solo en Otra información:
+        completa Descripción en la misma edición y retoma la conversión."""
+        from comment_reader import OTHER_INFORMATION_LABELS
+
+        desc_labels = run_close_queue.DESCRIPTION_FIELD_LABELS
+
+        def field_value(_driver, _timeout, labels):
+            if tuple(labels) == tuple(OTHER_INFORMATION_LABELS):
+                return "Texto\nIlocalizable"  # motivo ya presente: no reescribe
+            if tuple(labels) == tuple(desc_labels):
+                return "Texto"  # falta el motivo: pendiente
+            return "INT 1 previo"
+
+        def field_text(_driver, labels):
+            if tuple(labels) == tuple(desc_labels):
+                return "Texto\nIlocalizable"  # Descripción tras completar
+            if tuple(labels) == tuple(OTHER_INFORMATION_LABELS):
+                return "Texto\nIlocalizable"
+            if tuple(labels) == tuple(run_close_queue.COMMENT_FIELD_LABELS):
+                return "INT 1 previo"
+            return ""
+
+        col_half = {
+            "estado": "Cerrado",
+            "propietario": "Auxiliar X",
+            "comentario": "INT 1 previo",
+            "motivo": "Texto\nIlocalizable",
+            "descripcion": "Texto",
+        }
+        col_final = {
+            "estado": "Cerrado",
+            "propietario": "MX_LEAD_COLD",
+            "comentario": "INT 1 previo",
+            "motivo": "Texto\nIlocalizable",
+            "descripcion": "Texto\nIlocalizable",
+        }
+        entry, patches = self.run_lead(
+            [col_half, col_final],
+            country="colombia_mexico",
+            find_field_value=unittest.mock.Mock(side_effect=field_value),
+            find_field_text=unittest.mock.Mock(side_effect=field_text),
+        )
+
+        self.assertEqual(entry["status"], "cerrado_verificado")
+        call = patches["prepare_other_information"].call_args
+        self.assertEqual(call.kwargs["labels"], OTHER_INFORMATION_LABELS)
+        extra = call.kwargs["extra"]
+        self.assertEqual(len(extra), 1)
+        self.assertEqual(extra[0][0], desc_labels)
+        self.assertEqual(extra[0][1], "Texto\nIlocalizable")
+        patches["convert_lead"].assert_called_once()
+        # El hito conversion_pendiente se escribió antes del verified final:
+        # el resultado mantiene solo el último estado del Lead.
+        entries = json.loads(self.results_path.read_text(encoding="utf-8"))
+        self.assertEqual(entries[0]["status"], "cerrado_verificado")
+
+    def test_colombia_mexico_missing_descripcion_fails_the_write(self):
+        """Si Descripción no persiste tras el Guardar, el cierre es error."""
+        from comment_reader import OTHER_INFORMATION_LABELS
+
+        desc_labels = run_close_queue.DESCRIPTION_FIELD_LABELS
+
+        def field_value(_driver, _timeout, labels):
+            return "" if tuple(labels) in (tuple(OTHER_INFORMATION_LABELS), tuple(desc_labels)) else "INT 1 previo"
+
+        def field_text(_driver, labels):
+            if tuple(labels) == tuple(OTHER_INFORMATION_LABELS):
+                return "Ilocalizable"
+            if tuple(labels) == tuple(run_close_queue.COMMENT_FIELD_LABELS):
+                return "INT 1 previo"
+            return ""  # Descripción nunca persiste
+
+        col_open = {
+            "estado": "Nuevo",
+            "propietario": "Auxiliar X",
+            "comentario": "INT 1 previo",
+            "motivo": "",
+            "descripcion": "",
+        }
+        entry, patches = self.run_lead(
+            [col_open],
+            country="colombia_mexico",
+            find_field_value=unittest.mock.Mock(side_effect=field_value),
+            find_field_text=unittest.mock.Mock(side_effect=field_text),
+        )
+
+        self.assertEqual(entry["status"], "error")
+        patches["discard_open_edit_form"].assert_called_once_with(self.driver)
+        patches["convert_lead"].assert_not_called()
+
+    def test_argentina_never_touches_descripcion(self):
+        """El modo argentina no lee ni escribe Descripción en ningún punto."""
+        entry, patches = self.run_lead([OPEN_STATE, SAVED_STATE, FINAL_STATE])
+
+        self.assertEqual(entry["status"], "cerrado_verificado")
+        desc_labels = tuple(run_close_queue.DESCRIPTION_FIELD_LABELS)
+        for name in ("find_field_value", "find_field_text"):
+            for call in patches[name].call_args_list:
+                self.assertNotEqual(tuple(call.args[-1]), desc_labels)
+        patches["prepare_other_information"].assert_not_called()
 
     def test_int_count_is_never_checked(self):
         """La decisión del auxiliar no depende del número de INT: el runner no
@@ -611,7 +757,7 @@ class ReloadRecordTests(unittest.TestCase):
         verifications = iter([False, True])
         with (
             patch("run_close_queue.save_edit_form"),
-            patch("run_close_queue.verify_persisted_fields", side_effect=lambda *_a: next(verifications)),
+            patch("run_close_queue.verify_persisted_fields", side_effect=lambda *_a, **_k: next(verifications)),
             patch("run_close_queue.reload_record") as reload,
             patch(
                 "run_close_queue.read_closure_state",

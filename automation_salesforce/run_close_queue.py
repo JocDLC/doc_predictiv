@@ -40,6 +40,7 @@ from country_fields import ARGENTINA, field_display, field_labels, final_owners,
 from lead_closure import (
     CLOSED_STATE,
     COMMENT_FIELD_LABELS,
+    DESCRIPTION_FIELD_LABELS,
     QUALIFICATION_FIELD_LABELS,
     STATUS_ALREADY_CLOSED,
     STATUS_CONVERSION_PENDING,
@@ -215,21 +216,26 @@ def persist_and_verify(
     motive_labels: tuple[str, ...] = (),
     motive_check=None,
     preserved_labels: tuple[str, ...] = (),
+    extra_field_checks: tuple = (),
 ) -> tuple[bool, int]:
     """Guarda el formulario y confirma campos + estado + el campo preservado.
 
     ``motive_labels``/``motive_check`` verifican el campo del motivo según el
-    país y ``preserved_labels`` protege el campo de intentos, que el cierre no
-    debe tocar. Devuelve (ok, recargas). Si Guardar vence esperando el cierre
-    del editor, recarga el registro y comprueba el valor persistido en vez de
-    declarar error a ciegas (misma recuperación que la documentación).
+    país, ``extra_field_checks`` = ``(labels, check)`` verifica los campos de
+    motivo adicionales (Colombia/México exige el literal también en
+    Descripción) y ``preserved_labels`` protege el campo de intentos, que el
+    cierre no debe tocar. Devuelve (ok, recargas). Si Guardar vence esperando
+    el cierre del editor, recarga el registro y comprueba el valor persistido
+    en vez de declarar error a ciegas (misma recuperación que la documentación).
     """
     reloads = 0
     motive_labels = motive_labels or COMMENT_FIELD_LABELS
     preserved_labels = preserved_labels or motive_labels
 
     def fields_saved() -> bool:
-        return verify_persisted_fields(driver, contract, motive_labels, motive_check)
+        return verify_persisted_fields(
+            driver, contract, motive_labels, motive_check, extra_fields=extra_field_checks
+        )
 
     try:
         save_edit_form(driver, timeout_seconds)
@@ -258,43 +264,63 @@ def persist_and_verify(
 def append_closure_motive(
     driver,
     record_url: str,
-    motive_labels: tuple[str, ...],
+    fields: tuple,
     motive_literal: str,
     timeout_seconds: int,
-    display_name: str,
-) -> str:
-    """Agrega el motivo al final del campo conservando el texto previo.
+) -> dict:
+    """Agrega el motivo al final de cada campo conservando el texto previo.
 
-    Es el paso Colombia/México: el literal se anexa a ``Otra información`` sin
-    reemplazar nada. Devuelve el texto completo esperado; si el motivo ya
-    figura como línea propia, devuelve el texto actual sin escribir de nuevo.
+    Es el paso Colombia/México: el literal se anexa a ``Otra información`` y
+    a ``Descripción`` dentro de la MISMA sesión de edición inline con un solo
+    Guardar — tras guardar una edición el otro editor ya no se puede abrir.
+    ``fields`` = ``(labels, display_name)``; el lápiz del primer campo abre el
+    formulario compartido. Los campos que ya tienen el motivo como línea
+    propia no se reescriben. Devuelve ``{labels: texto completo esperado}``.
     """
-    current = find_field_value(driver, timeout_seconds, motive_labels)
-    if motive_line_present(current, motive_literal):
-        return current
-    expected = (f"{current.rstrip()}\n{motive_literal}").strip()
+    expected: dict = {}
+    pending: list = []
+    for labels, _display in fields:
+        current = find_field_value(driver, timeout_seconds, labels)
+        if motive_line_present(current, motive_literal):
+            expected[labels] = current
+        else:
+            expected[labels] = (f"{current.rstrip()}\n{motive_literal}").strip()
+            pending.append(labels)
+    if not pending:
+        return expected
+    primary_labels, primary_display = fields[0]
+    extras = [
+        (labels, expected[labels], display)
+        for labels, display in fields
+        if labels in pending and labels != primary_labels
+    ]
     prepare_other_information(
         driver,
-        expected,
+        expected[primary_labels],
         timeout_seconds,
-        labels=motive_labels,
-        display_name=display_name,
+        labels=primary_labels,
+        display_name=primary_display,
+        extra=tuple(extras),
     )
     try:
         save_edit_form(driver, timeout_seconds)
     except (TimeoutException, WebDriverException):
         # La persistencia pudo completar igual: se relee en vez de reintentar a ciegas.
-        reload_record(driver, record_url, motive_labels, timeout_seconds)
-        persisted = find_field_text(driver, motive_labels)
-        if normalized_value(persisted) != normalized_value(expected):
+        reload_record(driver, record_url, primary_labels, timeout_seconds)
+        if not all(
+            normalized_value(find_field_text(driver, labels)) == normalized_value(expected[labels])
+            for labels in pending
+        ):
             raise
     for _ in range(2):
-        persisted = find_field_text(driver, motive_labels)
-        if normalized_value(persisted) == normalized_value(expected):
+        if all(
+            normalized_value(find_field_text(driver, labels)) == normalized_value(expected[labels])
+            for labels in pending
+        ):
             return expected
         time.sleep(2.0)
-        reload_record(driver, record_url, motive_labels, timeout_seconds)
-    raise ValueError(f"El motivo no quedó persistido en {display_name}.")
+        reload_record(driver, record_url, primary_labels, timeout_seconds)
+    raise ValueError(f"El motivo no quedó persistido en {primary_display}.")
 
 
 def close_one_lead(
@@ -313,11 +339,17 @@ def close_one_lead(
     reason_code = lead["reason"]
     country = normalize_country(country)
     # Argentina: motivo en Comentario, intentos en Otra información.
-    # Colombia/México: motivo agregado en Otra información, intentos en Comentario.
+    # Colombia/México: el mismo literal del motivo se agrega a Otra
+    # información Y Descripción en la misma edición; intentos en Comentario.
     motive_labels = field_labels(country, "closure")
     motive_display = field_display(country, "closure")
     attempts_labels = field_labels(country, "attempts")
     motive_literal = contract_text(contract, "comentario")
+    motive_fields = (
+        ((motive_labels, motive_display), (DESCRIPTION_FIELD_LABELS, "Descripción"))
+        if country != ARGENTINA
+        else ((motive_labels, motive_display),)
+    )
     timeout_seconds = config["timeouts"]["page_load_seconds"]
     record_url = build_record_url(
         config["salesforce_url"],
@@ -329,12 +361,23 @@ def close_one_lead(
 
     verify_reloads = 0
 
-    def motive_satisfied(field_text: str) -> bool:
+    def motive_line_check(text: str) -> bool:
+        """El motivo figura como línea propia (campo con append conservando)."""
+        return motive_line_present(text, motive_literal)
+
+    # (labels, check) de los campos de motivo adicionales que el guardado
+    # debe cumplir: en Colombia/México, Descripción con el mismo literal.
+    motive_extra_checks = (
+        ((DESCRIPTION_FIELD_LABELS, motive_line_check),) if country != ARGENTINA else ()
+    )
+
+    def motive_satisfied(field_text: str, description_text: str = "") -> bool:
         """Argentina exige el literal exacto; Colombia/México lo acepta como
-        línea agregada porque el campo conserva el texto previo."""
+        línea agregada porque el campo conserva el texto previo y exige el
+        mismo literal también en Descripción."""
         if country == ARGENTINA:
             return normalized_value(field_text) == normalized_value(motive_literal)
-        return motive_line_present(field_text, motive_literal)
+        return motive_line_check(field_text) and motive_line_check(description_text)
 
     def fail(reason, status=STATUS_ERROR):
         return fail_lead(
@@ -380,12 +423,13 @@ def close_one_lead(
 
     # Lecturas antiguas sin clave "motivo" equivalen al esquema Argentina.
     motive_text = state.get("motivo", state["comentario"])
+    description_text = state.get("descripcion", "")
 
     # La marca de duplicado puede estar en cualquiera de los dos campos.
     if is_duplicate_lead(state["comentario"]) or is_duplicate_lead(motive_text):
         logger.info("Lead duplicado, cierre omitido: lead=%s", mask_lead_id(lead_id))
         return record(STATUS_REVIEW)
-    if is_final_closed(state, country) and motive_satisfied(motive_text):
+    if is_final_closed(state, country) and motive_satisfied(motive_text, description_text):
         return record(STATUS_ALREADY_CLOSED)
 
     # Si ya quedó Cerrado con el motivo pedido pero sin la conversión, retoma
@@ -393,10 +437,37 @@ def close_one_lead(
     # Cerrado con el motivo vacío (cierre a medias: picklists guardados pero
     # el comentario no viajó) sigue a la escritura, protegida por
     # ``closure_targets_safe``.
-    fields_saved = normalized_value(state["estado"]) == CLOSED_STATE and motive_satisfied(motive_text)
+    fields_saved = normalized_value(state["estado"]) == CLOSED_STATE and motive_satisfied(
+        motive_text, description_text
+    )
     if normalized_value(state["estado"]) == CLOSED_STATE and not fields_saved and normalized_value(motive_text):
-        return record(STATUS_REVIEW)
-    if fields_saved and not verify_persisted_fields(driver, contract, motive_labels, motive_satisfied):
+        # Legado Colombia/México: motivo ya en Otra información pero falta en
+        # Descripción. Ya convertido → campo no editable → revisión manual;
+        # aún no convertido → completar Descripción y seguir a la conversión.
+        if (
+            country != ARGENTINA
+            and not is_final_closed(state, country)
+            and motive_line_check(motive_text)
+            and not motive_line_check(description_text)
+        ):
+            try:
+                append_closure_motive(driver, record_url, motive_fields, motive_literal, timeout_seconds)
+            except (ValueError, TimeoutException, WebDriverException) as error:
+                discard_open_edit_form(driver)
+                return fail(error)
+            if verify_persisted_fields(
+                driver, contract, motive_labels, motive_line_check, extra_fields=motive_extra_checks
+            ):
+                fields_saved = True
+                record(STATUS_CONVERSION_PENDING)
+            else:
+                return record(STATUS_REVIEW)
+        else:
+            return record(STATUS_REVIEW)
+    state_verify_check = motive_line_check if country != ARGENTINA else None
+    if fields_saved and not verify_persisted_fields(
+        driver, contract, motive_labels, state_verify_check, extra_fields=motive_extra_checks
+    ):
         return record(STATUS_REVIEW)
 
     # --- Escritura del motivo y guardado del formulario ---------------------
@@ -426,21 +497,29 @@ def close_one_lead(
         try:
             stage_started_at = time.monotonic()
             if country != ARGENTINA:
-                # Colombia/México: el motivo se anexa a Otra información en su
-                # propio editor, conservando el texto previo del campo.
-                expected_motive = append_closure_motive(
+                # Colombia/México: el motivo se anexa a Otra información y
+                # Descripción en UNA sesión de edición con un solo Guardar,
+                # conservando el texto previo de cada campo.
+                expected_fields = append_closure_motive(
                     driver,
                     record_url,
-                    motive_labels,
+                    motive_fields,
                     motive_literal,
                     timeout_seconds,
-                    motive_display,
                 )
 
                 def motive_check(text: str) -> bool:
-                    return normalized_value(text) == normalized_value(expected_motive)
+                    return normalized_value(text) == normalized_value(expected_fields[motive_labels])
+
+                expected_descripcion = expected_fields[DESCRIPTION_FIELD_LABELS]
+
+                def description_check(text: str) -> bool:
+                    return normalized_value(text) == normalized_value(expected_descripcion)
+
+                write_extra_checks = ((DESCRIPTION_FIELD_LABELS, description_check),)
             else:
                 motive_check = None
+                write_extra_checks = ()
             # Texto del campo de intentos que el formulario debe conservar
             # intacto (en Colombia/México el editor de Comentario lo muestra).
             attempts_before_text = find_field_text(driver, attempts_labels)
@@ -500,6 +579,7 @@ def close_one_lead(
                 motive_labels=motive_labels,
                 motive_check=motive_check,
                 preserved_labels=attempts_labels,
+                extra_field_checks=write_extra_checks,
             )
             stage_seconds["save_verify"] = time.monotonic() - stage_started_at
         except (ValueError, TimeoutException, WebDriverException) as error:

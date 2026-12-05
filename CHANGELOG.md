@@ -17,6 +17,33 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Cambiado — Cierre Colombia/México escribe el motivo también en Descripción
+
+- **El motivo de cierre en `colombia_mexico` ahora va a `Otra información`
+  Y a `Descripción` con el mismo literal**: el negocio requiere la misma
+  información en ambos campos. Restricción del layout real: guardar la
+  edición inline cierra la sesión y el otro editor ya no abre, así que ambos
+  campos se tipean dentro de la MISMA edición y persisten con un solo
+  Guardar (append conservando el texto previo de cada uno, sin duplicar el
+  motivo si ya figura como línea propia). `prepare_other_information` acepta
+  `extra=(labels, texto, nombre)` para tipear campos adicionales del mismo
+  formulario; `argentina` no cambia (el motivo sigue reemplazando Comentario
+  y `Descripción` no se toca). `read_closure_state` lee `descripcion` en el
+  modo Colombia/México y la verificación post-guardado exige el literal en
+  los dos campos: si falta en cualquiera, el cierre falla antes de convertir.
+- **Estados legados**: un Lead cerrado+convertido por la versión anterior
+  (motivo solo en `Otra información`, `Descripción` sin el literal) ya no se
+  reporta `verified` — va a `revision` para corrección manual. Un Lead
+  cerrado pero aún no convertido con ese mismo estado retoma escribiendo
+  solo `Descripción` y continúa a `Convert Lead`.
+  Regla permanente: `tests.test_run_close_queue.CloseOneLeadTests
+  .test_colombia_mexico_converted_legacy_missing_descripcion_goes_to_review`,
+  `test_colombia_mexico_unconverted_legacy_completes_descripcion_and_converts`,
+  `test_colombia_mexico_missing_descripcion_fails_the_write`,
+  `test_argentina_never_touches_descripcion` y las aserciones `extra=` en
+  `test_colombia_mexico_appends_motive_to_otra_informacion` /
+  `test_colombia_mexico_preserves_previous_text_in_otra_informacion`.
+
 ### Corregido — Leads distribuidos con el Save del panel sin apretar
 
 - **El panel "Contact Client" post-Pick-Up quedaba abierto y nadie se

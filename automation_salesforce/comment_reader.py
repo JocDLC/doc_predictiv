@@ -10,6 +10,7 @@ from report_reader import DEFAULT_RECORD_OBJECT_API_NAME
 
 OTHER_INFORMATION_LABELS = ("otra información", "otra informacion")
 COMMENT_LABELS = ("comentario",)
+DESCRIPTION_LABELS = ("descripción", "descripcion")
 DUPLICATE_LEAD_COMMENT = "lead duplicado"
 SALESFORCE_ID_PATTERN = re.compile(r"[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$")
 RECORD_OBJECT_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*$")

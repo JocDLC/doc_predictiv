@@ -90,6 +90,8 @@ SUBQUALIFICATION_FIELD_LABELS = (
 STATE_FIELD_LABELS = ("estado de candidato", "estado del candidato")
 OWNER_FIELD_LABELS = ("propietario del candidato",)
 QUALIFICATION_SECTION_LABELS = ("cualificación", "cualificacion")
+# Colombia/México exige el mismo literal del motivo también en Descripción.
+DESCRIPTION_FIELD_LABELS = ("descripción", "descripcion")
 
 # Acciones de la página del Lead y del diálogo de confirmación.
 CONVERT_ACTION_LABELS = ("convert lead", "convertir candidato", "convertir")
@@ -528,14 +530,18 @@ def read_closure_state(driver, motive_labels: tuple[str, ...] = COMMENT_FIELD_LA
     """Estado actual del Lead relevante para el cierre (sin datos sensibles).
 
     ``comentario`` siempre lee el campo Comentario (marca de duplicado); el
-    campo del motivo depende del modo de país y queda en ``motivo``.
+    campo del motivo depende del modo de país y queda en ``motivo``. En
+    Colombia/México también lee ``Descripción`` (el motivo debe figurar en
+    ambos campos desde el cambio cierre-motivo-descripcion).
     """
     comentario = find_field_text(driver, COMMENT_FIELD_LABELS)
+    colombia = motive_labels != COMMENT_FIELD_LABELS
     return {
         "estado": find_field_text(driver, STATE_FIELD_LABELS),
         "propietario": find_field_text(driver, OWNER_FIELD_LABELS),
         "comentario": comentario,
-        "motivo": comentario if motive_labels == COMMENT_FIELD_LABELS else find_field_text(driver, motive_labels),
+        "motivo": comentario if not colombia else find_field_text(driver, motive_labels),
+        "descripcion": find_field_text(driver, DESCRIPTION_FIELD_LABELS) if colombia else "",
     }
 
 
@@ -772,13 +778,16 @@ def verify_persisted_fields(
     contract: dict[str, object],
     motive_labels: tuple[str, ...] = COMMENT_FIELD_LABELS,
     motive_check=None,
+    extra_fields: tuple = (),
 ) -> bool:
     """El motivo y los picklists quedaron guardados con los literales exactos.
 
     ``motive_check`` personaliza cómo se acepta el campo del motivo: en
     Argentina se exige igualdad exacta (Comentario se reemplaza); en
     Colombia/México se exige que el literal siga presente al final de Otra
-    información sin alterar el texto previo.
+    información sin alterar el texto previo. ``extra_fields`` =
+    ``(labels, check)`` verifica campos de motivo adicionales (Colombia/México
+    también exige el mismo literal en Descripción).
     """
     motive_text = find_field_text(driver, motive_labels)
     motive_ok = (
@@ -786,6 +795,15 @@ def verify_persisted_fields(
         if motive_check is not None
         else normalized_value(motive_text) == contract_text(contract, "comentario")
     )
+    for labels, check in extra_fields:
+        if not motive_ok:
+            break
+        field_text = find_field_text(driver, labels)
+        motive_ok = (
+            check(field_text)
+            if check is not None
+            else normalized_value(field_text) == contract_text(contract, "comentario")
+        )
     subqualification = normalized_value(find_field_text(driver, SUBQUALIFICATION_FIELD_LABELS))
     return (
         motive_ok

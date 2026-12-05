@@ -641,13 +641,44 @@ def _click_edit_control_atomic(driver, labels: tuple) -> bool:
     return False
 
 
+def _type_field_and_verify(driver, labels: tuple, prepared_comment: str, display_name: str) -> None:
+    """Tipea el texto en el editor abierto del campo y confirma estabilidad."""
+    for attempt in range(2):
+        actual = type_editor_value(driver, labels, prepared_comment)
+        if actual == prepared_comment:
+            # Una segunda lectura confirma que el valor quedó estable y el
+            # framework no lo restauró con el dato anterior del registro.
+            time.sleep(EDITOR_STABILITY_SECONDS)
+            actual = execute_in_any_frame(driver, READ_EDITOR_VALUE_ATOMIC_SCRIPT, list(labels))
+            if actual == prepared_comment:
+                return
+        if attempt == 0:
+            time.sleep(0.5)
+            continue
+        observed = "" if actual == "not_found" else str(actual or "")
+        raise ValueError(
+            f"El editor de '{display_name}' no quedó con el texto esperado "
+            f"(esperado {len(prepared_comment)} caracteres, "
+            f"real {len(observed)})."
+        )
+
+
 def prepare_other_information(
     driver,
     prepared_comment: str,
     timeout_seconds: int,
     labels: tuple = OTHER_INFORMATION_LABELS,
     display_name: str = "Otra información",
+    extra: tuple = (),
 ) -> None:
+    """Abre la edición inline del campo y tipea el texto.
+
+    ``extra`` = ``(labels, texto, display_name)`` de campos adicionales del
+    MISMO formulario: se tipean en la misma sesión de edición para que un solo
+    Guardar los persista todos (guardar cierra la sesión y el otro editor ya
+    no se puede abrir — p. ej. Otra información + Descripción en el cierre
+    Colombia/México).
+    """
     WebDriverWait(driver, timeout_seconds).until(lambda current: _click_edit_control_atomic(current, labels))
     driver.switch_to.default_content()
     try:
@@ -661,23 +692,8 @@ def prepare_other_information(
         # Lightning termina de inicializar el componente ~2s después de abrir el
         # editor; escribir antes de eso deja que el framework pise el valor.
         time.sleep(EDITOR_READY_SECONDS)
-        for attempt in range(2):
-            actual = type_editor_value(driver, labels, prepared_comment)
-            if actual == prepared_comment:
-                # Una segunda lectura confirma que el valor quedó estable y el
-                # framework no lo restauró con el dato anterior del registro.
-                time.sleep(EDITOR_STABILITY_SECONDS)
-                actual = execute_in_any_frame(driver, READ_EDITOR_VALUE_ATOMIC_SCRIPT, list(labels))
-                if actual == prepared_comment:
-                    return
-            if attempt == 0:
-                time.sleep(0.5)
-                continue
-            observed = "" if actual == "not_found" else str(actual or "")
-            raise ValueError(
-                "El editor no quedó con el texto esperado "
-                f"(esperado {len(prepared_comment)} caracteres, "
-                f"real {len(observed)})."
-            )
+        _type_field_and_verify(driver, labels, prepared_comment, display_name)
+        for extra_labels, extra_text, extra_display in extra:
+            _type_field_and_verify(driver, extra_labels, extra_text, extra_display)
     finally:
         driver.switch_to.default_content()

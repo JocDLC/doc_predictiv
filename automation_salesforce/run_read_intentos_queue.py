@@ -17,8 +17,9 @@ import time
 from pathlib import Path
 
 from selenium.common.exceptions import TimeoutException, WebDriverException
+from urllib3.exceptions import HTTPError
 
-from browser_factory import create_driver, detect_browser, release_driver
+from browser_factory import create_driver, detect_browser, is_driver_wedge, release_driver
 from comment_reader import build_record_url, field_result_if_found, find_field_text
 from country_fields import field_display, field_key, field_labels, normalize_country
 from lectura_store import (
@@ -237,6 +238,18 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         batch_started_at = time.monotonic()
+        # Presupuesto de sesiones de repuesto (ver distribución).
+        revive_budget = 3
+
+        def revive_driver():
+            release_driver(driver)
+            return create_driver(
+                browser,
+                executable,
+                profile_directory,
+                config.get("debugger_address", "127.0.0.1:9222"),
+            )
+
         for index, lead in enumerate(leads, start=1):
             print(f"\n=== Lectura {index}/{len(leads)} ===")
             try:
@@ -250,17 +263,48 @@ def main(argv: list[str] | None = None) -> int:
                     run_id,
                     country,
                 )
-            except (ValueError, TimeoutException, WebDriverException) as error:
-                entry = fail_lead(
-                    driver,
-                    screenshot_directory,
-                    logger,
-                    results_path,
-                    lead["lead_id"],
-                    run_id,
-                    error,
-                    country=country,
-                )
+            except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
+                if is_driver_wedge(error) and revive_budget > 0:
+                    # Sesión muerta: reattach y un solo reintento del lead.
+                    revive_budget -= 1
+                    logger.error(
+                        "Sesión WebDriver trabada; reattach y reintento: lead=%s",
+                        mask_lead_id(lead["lead_id"]),
+                    )
+                    try:
+                        driver = revive_driver()
+                        entry = read_one_lead(
+                            driver,
+                            lead,
+                            config,
+                            results_path,
+                            screenshot_directory,
+                            logger,
+                            run_id,
+                            country,
+                        )
+                    except (ValueError, TimeoutException, WebDriverException, HTTPError, RuntimeError) as error:
+                        entry = fail_lead(
+                            driver,
+                            screenshot_directory,
+                            logger,
+                            results_path,
+                            lead["lead_id"],
+                            run_id,
+                            error,
+                            country=country,
+                        )
+                else:
+                    entry = fail_lead(
+                        driver,
+                        screenshot_directory,
+                        logger,
+                        results_path,
+                        lead["lead_id"],
+                        run_id,
+                        error,
+                        country=country,
+                    )
             stats[entry["status"]] = stats.get(entry["status"], 0) + 1
             batch_results.append(entry)
             print(f"Resultado: {entry['status']}")

@@ -19,8 +19,9 @@ import time
 from pathlib import Path
 
 from selenium.common.exceptions import TimeoutException, WebDriverException
+from urllib3.exceptions import HTTPError
 
-from browser_factory import create_driver, detect_browser, release_driver
+from browser_factory import create_driver, detect_browser, is_driver_wedge, release_driver
 from closure_store import (
     closure_result_entry,
     load_close_queue_file,
@@ -617,6 +618,19 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         batch_started_at = time.monotonic()
+        # Presupuesto de sesiones de repuesto: un navegador que muere más de
+        # N veces en la misma corrida está roto de verdad (ver distribución).
+        revive_budget = 3
+
+        def revive_driver():
+            release_driver(driver)
+            return create_driver(
+                browser,
+                executable,
+                profile_directory,
+                config.get("debugger_address", "127.0.0.1:9222"),
+            )
+
         for index, lead in enumerate(leads, start=1):
             print(f"\n=== Cierre {index}/{len(leads)} ===")
             try:
@@ -630,18 +644,51 @@ def main(argv: list[str] | None = None) -> int:
                     run_id,
                     country=country,
                 )
-            except (ValueError, TimeoutException, WebDriverException) as error:
-                entry = fail_lead(
-                    driver,
-                    screenshot_directory,
-                    logger,
-                    results_path,
-                    lead["lead_id"],
-                    lead["reason"],
-                    run_id,
-                    error,
-                    country=country,
-                )
+            except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
+                if is_driver_wedge(error) and revive_budget > 0:
+                    # Sesión muerta: se descarta, se adjunta una nueva y se
+                    # reintenta el lead una sola vez (el wedge ya no cascada).
+                    revive_budget -= 1
+                    logger.error(
+                        "Sesión WebDriver trabada; reattach y reintento: lead=%s",
+                        mask_lead_id(lead["lead_id"]),
+                    )
+                    try:
+                        driver = revive_driver()
+                        entry = close_one_lead(
+                            driver,
+                            lead,
+                            config,
+                            results_path,
+                            screenshot_directory,
+                            logger,
+                            run_id,
+                            country=country,
+                        )
+                    except (ValueError, TimeoutException, WebDriverException, HTTPError, RuntimeError) as error:
+                        entry = fail_lead(
+                            driver,
+                            screenshot_directory,
+                            logger,
+                            results_path,
+                            lead["lead_id"],
+                            lead["reason"],
+                            run_id,
+                            error,
+                            country=country,
+                        )
+                else:
+                    entry = fail_lead(
+                        driver,
+                        screenshot_directory,
+                        logger,
+                        results_path,
+                        lead["lead_id"],
+                        lead["reason"],
+                        run_id,
+                        error,
+                        country=country,
+                    )
             stats[entry["status"]] = stats.get(entry["status"], 0) + 1
             batch_results.append(entry)
             print(f"Resultado: {entry['status']}")

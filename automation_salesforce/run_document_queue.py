@@ -15,9 +15,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from selenium.common.exceptions import TimeoutException, WebDriverException
+from urllib3.exceptions import HTTPError
 
 from attempt_identity import partition_attempts
-from browser_factory import create_driver, detect_browser, release_driver
+from browser_factory import create_driver, detect_browser, is_driver_wedge, release_driver
 from comment_reader import (
     OTHER_INFORMATION_LABELS,
     build_record_url,
@@ -357,6 +358,28 @@ def main(argv: list[str] | None = None) -> int:
     def fail(extra=None, **kwargs):
         return fail_lead(driver, screenshot_directory, logger, results_path, extra=extra, **kwargs)
 
+    # Presupuesto de sesiones de repuesto (ver distribución).
+    revive_budget = 3
+
+    def revive_on_wedge(reason):
+        """Sesión muerta: descarta y readjunta para que el resto del lote
+        no falle en cascada (el lead afectado queda en 'error' una vez)."""
+        nonlocal driver, revive_budget
+        if not is_driver_wedge(reason) or revive_budget <= 0:
+            return
+        revive_budget -= 1
+        logger.error("Sesión WebDriver trabada; reattach para el próximo lead")
+        try:
+            release_driver(driver)
+            driver = create_driver(
+                browser,
+                executable,
+                profile_directory,
+                config.get("debugger_address", "127.0.0.1:9222"),
+            )
+        except (RuntimeError, WebDriverException):
+            pass  # el próximo wedge reintenta mientras quede presupuesto
+
     try:
         prompt_for_manual_authentication(driver, config)
         batch_started_at = time.monotonic()
@@ -412,7 +435,8 @@ def main(argv: list[str] | None = None) -> int:
                 # ambiguos (sin call_id con campo cargado) no se duplican.
                 missing_attempts, present_ids, unverifiable = partition_attempts(existing_comment, attempts)
                 context["documented_call_ids"] = list(present_ids)
-            except (ValueError, TimeoutException, WebDriverException) as error:
+            except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
+                revive_on_wedge(error)
                 stats["error"] += 1
                 failure_entry = fail(
                     lead_id=lead_id,
@@ -506,7 +530,8 @@ def main(argv: list[str] | None = None) -> int:
                     display_name=attempt_display,
                 )
                 stage_seconds["editor"] = time.monotonic() - stage_started_at
-            except (ValueError, TimeoutException, WebDriverException) as error:
+            except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
+                revive_on_wedge(error)
                 stats["error"] += 1
                 failure_entry = fail(
                     lead_id=lead_id,
@@ -532,11 +557,12 @@ def main(argv: list[str] | None = None) -> int:
                         driver, record_url, prepared, timeout_seconds, labels=attempt_labels
                     )
                     stage_seconds["verification"] = time.monotonic() - stage_started_at
-                except (ValueError, TimeoutException, WebDriverException) as error:
+                except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
                     # El editor puede quedar cargando aunque el guardado haya
                     # terminado: recargar el registro descarta el formulario
                     # trabado y confirma el valor persistido antes de declarar
                     # error (evita falsos errores por lentitud de Salesforce).
+                    revive_on_wedge(error)
                     stage_seconds["save_settle"] = time.monotonic() - stage_started_at
                     stage_started_at = time.monotonic()
                     try:
@@ -545,7 +571,7 @@ def main(argv: list[str] | None = None) -> int:
                         persisted = read_attempts(driver, timeout_seconds)
                         persisted_length = len(persisted)
                         saved = normalize_persisted_text(persisted) == normalize_persisted_text(prepared)
-                    except (ValueError, TimeoutException, WebDriverException):
+                    except (ValueError, TimeoutException, WebDriverException, HTTPError):
                         saved = False
                     stage_seconds["verification"] = time.monotonic() - stage_started_at
                     if not saved:

@@ -392,6 +392,40 @@ def create_driver(browser: str, executable: Path, profile_directory: Path, debug
     return driver
 
 
+# Marcas de sesión/transporte muerto. Un TimeoutException de espera de
+# elemento NO entra: ese es un problema del lead, no de la sesión.
+_DEAD_SESSION_MARKERS = (
+    "invalid session id",
+    "session deleted",
+    "no such session",
+    "disconnected",
+    "target closed",
+    "chrome not reachable",
+    "unable to connect to renderer",
+    "no such window",
+    "read timed out",
+    "max retries exceeded",
+    "connection refused",
+)
+
+
+def is_driver_wedge(error: BaseException) -> bool:
+    """True si la sesión WebDriver quedó muerta o colgada.
+
+    El wedge típico: la sesión responde sondas baratas pero un comando real
+    cuelga 120 s y urllib3 propaga ``Read timed out`` crudo, sin envolverlo
+    en ``WebDriverException`` — por eso se detecta por tipo Y por mensaje.
+    """
+    try:
+        from urllib3.exceptions import HTTPError as Urllib3HTTPError
+    except ImportError:  # pragma: no cover - urllib3 viene con selenium
+        Urllib3HTTPError = ()  # type: ignore[assignment]
+    if isinstance(error, Urllib3HTTPError):
+        return True
+    marker = str(error).lower()
+    return any(fragment in marker for fragment in _DEAD_SESSION_MARKERS)
+
+
 def release_driver(driver, close_tab: bool = True) -> None:
     """Libera la sesión de WebDriver sin tumbar el navegador persistente.
 

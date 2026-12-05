@@ -1858,6 +1858,68 @@ class MonitorTickTests(unittest.TestCase):
             ui_server.consecutive_browser_failures = 0
             ui_server.browser_started_monotonic = time.monotonic()
 
+    def test_driver_wedge_error_counts_toward_auto_restart(self):
+        """Un comando de sesión que cuelga (MaxRetryError/ReadTimeout) es
+        wedge de navegador: cuenta para el auto-reinicio y la UI muestra el
+        motivo accionable — antes quedaba 'error:MaxRetryError' para siempre."""
+        import time
+
+        from urllib3.exceptions import MaxRetryError
+
+        import ui_server
+
+        ui_server.consecutive_browser_failures = 0
+        ui_server.browser_started_monotonic = time.monotonic() - ui_server.AUTO_RESTART_COOLDOWN_SECONDS - 1
+        wedge = MaxRetryError(None, "/session/x/window/handles", Exception("read timed out"))
+        driver = unittest.mock.Mock()
+        driver.current_url = "https://sf.example/report"
+        try:
+            with TemporaryDirectory() as tmp, self._enabled_state(tmp):
+                with (
+                    patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                    patch("ui_server.create_driver", return_value=driver),
+                    patch("ui_server.ensure_monitor_window"),
+                    patch("ui_server.release_driver"),
+                    patch("ui_server.run_cycle", side_effect=wedge),
+                    patch("ui_server.restart_browser") as restart,
+                ):
+                    for _ in range(ui_server.AUTO_RESTART_AFTER_FAILURES + 1):
+                        ui_server.monitor_tick(self._config(tmp))
+                restart.assert_called_once()
+                saved = json.loads((Path(tmp) / "monitor_state.json").read_text(encoding="utf-8"))
+                self.assertEqual(saved["paused_reason"], "navegador_trabado")
+        finally:
+            ui_server.consecutive_browser_failures = 0
+            ui_server.browser_started_monotonic = time.monotonic()
+
+    def test_wedged_cycle_discards_dead_session_without_blocking(self):
+        """Tras un wedge la sesión persistente se descarta (el próximo ciclo
+        crea una nueva en vez de re-sondear el cadáver ~120 s) y el descarte
+        no bloquea el fin del ciclo: quit() corre en un daemon."""
+        import threading as _threading
+
+        import ui_server
+
+        driver = unittest.mock.Mock()
+        driver.current_url = "https://sf.example/report"
+        released = _threading.Event()
+
+        def _release(*_args, **_kwargs):
+            released.set()
+
+        wedge = RuntimeError("HTTPConnectionPool: Read timed out")
+        with TemporaryDirectory() as tmp, self._enabled_state(tmp):
+            with (
+                patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                patch("ui_server.create_driver", return_value=driver),
+                patch("ui_server.ensure_monitor_window"),
+                patch("ui_server.release_driver", side_effect=_release),
+                patch("ui_server.run_cycle", side_effect=wedge),
+            ):
+                ui_server.monitor_tick(self._config(tmp))
+            self.assertIsNone(ui_server.monitor_driver)
+            self.assertTrue(released.wait(timeout=5))
+
     def test_restart_browser_closes_leftover_blank_tab(self):
         """El relanzado abre about:blank como URL inicial: se cierra cuando
         quedan otras pestañas, para no acumular una vacía por reinicio."""
@@ -2712,10 +2774,46 @@ class AperturaApiTests(unittest.TestCase):
         desde, hasta, _ = self._rango()
         with (
             patch("ui_server._attach_monitor_driver", side_effect=RuntimeError("sin navegador")),
+            patch("ui_server._drop_monitor_driver"),
         ):
             status, body = self._post("/api/apertura/preview", {"bandeja": "AR", "desde": desde, "hasta": hasta})
         self.assertEqual(status, 502)
         self.assertIn("no se pudo leer", body["error"])
+
+    def test_preview_reintenta_una_vez_tras_sesion_trabada(self):
+        """El patrón recurrente del WebDriver: la sesión responde el probe
+        pero un comando cuelga. Se descarta y se reintenta una vez — como
+        hace el ciclo del monitor — antes de devolver error."""
+        desde, hasta, _ = self._rango()
+        llamadas = {"attach": 0}
+
+        def attach(_cfg, _state):
+            llamadas["attach"] += 1
+            if llamadas["attach"] == 1:
+                raise RuntimeError("Read timed out")
+            return object()
+
+        with (
+            patch("ui_server._attach_monitor_driver", side_effect=attach),
+            patch("ui_server._drop_monitor_driver") as drop,
+            patch("ui_server.open_report"),
+            patch("ui_server.report_session_lost", return_value=False),
+            patch("ui_server.read_bandeja_leads", return_value=(0, [])),
+        ):
+            status, _ = self._post("/api/apertura/preview", {"bandeja": "AR", "desde": desde, "hasta": hasta})
+        self.assertEqual(status, 200)
+        self.assertEqual(llamadas["attach"], 2)
+        drop.assert_called_once()
+
+    def test_preview_dos_fallos_seguidos_siguen_siendo_502(self):
+        desde, hasta, _ = self._rango()
+        with (
+            patch("ui_server._attach_monitor_driver", side_effect=RuntimeError("trabado")),
+            patch("ui_server._drop_monitor_driver") as drop,
+        ):
+            status, body = self._post("/api/apertura/preview", {"bandeja": "AR", "desde": desde, "hasta": hasta})
+        self.assertEqual(status, 502)
+        drop.assert_called_once()
 
     def test_preview_ocupado_409(self):
         """Con el navegador ocupado por un ciclo, la recogida espera (833)."""

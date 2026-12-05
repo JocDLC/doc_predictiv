@@ -4595,6 +4595,16 @@ function monitorCell(entry, index, total, key) {
     badge.className = `badge ${ok ? "st-bot" : entry.status === "error" ? "st-error" : "st-parcial"}`;
     badge.textContent = MONITOR_STATUS_LABELS[entry.status] || entry.status;
     wrap.appendChild(badge);
+    if (entry.status === "error" && entry.finalizacion) {
+      // El 'error' mudo ya no existe: la celda muestra el tipo de falla
+      // (error:TimeoutException, marca_error:..., limpieza_error:...) y
+      // el tooltip el detalle que guardó finalize_diag.
+      const why = document.createElement("span");
+      why.className = "asignado";
+      why.textContent = ` ${entry.finalizacion}`;
+      wrap.appendChild(why);
+      wrap.title = entry.finalize_diag || entry.finalizacion;
+    }
     if (entry.motivo === "sin_cobertura") {
       const warn = document.createElement("span");
       warn.className = "asignado";

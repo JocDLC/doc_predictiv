@@ -1024,6 +1024,25 @@ class RunBandejaCycleTests(unittest.TestCase):
         lead_events = [e for e in events if e["type"] == "lead_result"]
         self.assertEqual(lead_events[0]["status"], STATUS_ERROR)
 
+    def test_take_lead_failure_records_the_exception_type(self):
+        """El 'error' mudo ya no existe: la excepción tragada por el ciclo
+        deja tipo y detalle — la UI los muestra sin abrir el log."""
+        from selenium.common.exceptions import TimeoutException
+
+        state = self._state()
+        with (
+            patch("lead_monitor.open_report"),
+            patch("lead_monitor.report_session_lost", return_value=False),
+            patch("lead_monitor.read_bandeja_leads", return_value=(1, [lead()])),
+            patch("lead_monitor.take_lead", side_effect=TimeoutException("la ficha no cargó")),
+        ):
+            events = run_bandeja_cycle(object(), CONFIG, state["bandejas"][0], state, 5)
+        lead_events = [e for e in events if e["type"] == "lead_result"]
+        self.assertEqual(lead_events[0]["status"], STATUS_ERROR)
+        self.assertEqual(lead_events[0]["entry"]["finalizacion"], "error:TimeoutException")
+        self.assertEqual(lead_events[0]["entry"]["finalize_diag"], "la ficha no cargó")
+        self.assertEqual(state["results"][0]["finalizacion"], "error:TimeoutException")
+
     def test_own_shift_disables_team_reassignment(self):
         """Dentro de la franja del monitor (usuario logueado) los leads son
         suyos: el equipo no se evalúa para reasignación."""

@@ -1517,8 +1517,13 @@ def run_bandeja_cycle(
                     equipo=_equipo_para_lead(state, bandeja, lead.details),
                     bot_owner=state.get("bot_owner"),
                 )
-            except (TimeoutException, WebDriverException, ValueError):
-                status, assigned_to, finalize, diagnostic = STATUS_ERROR, "", "", ""
+            except (TimeoutException, WebDriverException, ValueError) as error:
+                # El tipo de excepción viaja en `finalizacion`/`finalize_diag`
+                # para que el resultado diga QUÉ falló — antes quedaba un
+                # 'error' mudo sin pista (caso 'error en la toma' sin detalle).
+                status, assigned_to = STATUS_ERROR, ""
+                finalize = f"error:{type(error).__name__}"
+                diagnostic = str(error).removeprefix("Message:").strip()[:200]
         if status == STATUS_TOMADO and assigned_to and not str(finalize).endswith("/reasignado"):
             # El propietario tras un tomado directo es el usuario de la
             # sesión: distingue "lo tomó el bot" de "lo tomó otra persona"

@@ -11,6 +11,7 @@ from browser_factory import (
     _same_site,
     create_driver,
     debugger_tab_urls,
+    is_driver_wedge,
     launch_persistent_browser,
     open_missing_tabs,
     open_url_in_browser,
@@ -291,6 +292,28 @@ class BrowserFactoryTests(unittest.TestCase):
         self.assertIn("/json/close/T1", urls[0])
         self.assertIn("/json/close/T3", urls[1])
         self.assertEqual(closed, ["edge://newtab/", "edge://new-tab-page-online/"])
+
+    def test_is_driver_wedge_detects_dead_transport(self):
+        """El wedge típico: urllib3 propaga 'Read timed out' crudo, sin
+        envolverlo en WebDriverException — se detecta por tipo."""
+        from urllib3.exceptions import MaxRetryError, ReadTimeoutError
+
+        self.assertTrue(is_driver_wedge(ReadTimeoutError(None, "/", "Read timed out. (read timeout=120)")))
+        self.assertTrue(is_driver_wedge(MaxRetryError(None, "/", "max retries")))
+
+    def test_is_driver_wedge_detects_dead_session_markers(self):
+        from selenium.common.exceptions import WebDriverException
+
+        self.assertTrue(is_driver_wedge(WebDriverException("invalid session id")))
+        self.assertTrue(is_driver_wedge(WebDriverException("disconnected: not connected to DevTools")))
+
+    def test_is_driver_wedge_ignores_element_timeouts_and_business_errors(self):
+        """Un timeout de espera de elemento es problema del lead, no de la
+        sesión: no amerita recreate."""
+        from selenium.common.exceptions import TimeoutException
+
+        self.assertFalse(is_driver_wedge(TimeoutException("campo no apareció")))
+        self.assertFalse(is_driver_wedge(ValueError("regla de negocio")))
 
     def test_create_driver_closes_stuck_targets_before_attaching(self):
         """El cierre de NTP trabados precede a NEW_SESSION, no va después."""

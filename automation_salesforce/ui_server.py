@@ -33,6 +33,7 @@ from browser_factory import (
     debugger_is_listening,
     debugger_tab_targets,
     detect_browser,
+    is_driver_wedge,
     launch_persistent_browser,
     open_missing_tabs,
     release_driver,
@@ -638,25 +639,33 @@ def apertura_preview(config: dict, bandeja_code: object, desde_raw: object, hast
         raise AperturaOcupada("hay un ciclo u operación del monitor en curso; reintenta al finalizar")
     try:
         timeout_seconds = int(cfg.get("timeouts", {}).get("page_load_seconds", 30))
-        try:
-            driver = _attach_monitor_driver(cfg, state)
-            open_report(driver, bandeja, timeout_seconds)
-            if report_session_lost(driver):
-                raise AperturaLecturaFallida("la sesión de Salesforce se perdió durante la lectura")
-            diagnostics: list[dict] = []
-            visible_rows, leads = read_bandeja_leads(
-                driver,
-                bandeja,
-                timeout_seconds,
-                cfg.get("record_object_api_name", "Lead"),
-                cfg.get("lead_list_fields", {}),
-                diagnostics,
-                full=True,
-            )
-        except AperturaLecturaFallida:
-            raise
-        except Exception as error:  # noqa: BLE001 — una lectura rota nunca es "0 pendientes"
-            raise AperturaLecturaFallida(f"no se pudo leer el reporte: {error}") from error
+        for intento in range(2):
+            try:
+                driver = _attach_monitor_driver(cfg, state)
+                open_report(driver, bandeja, timeout_seconds)
+                if report_session_lost(driver):
+                    raise AperturaLecturaFallida("la sesión de Salesforce se perdió durante la lectura")
+                diagnostics: list[dict] = []
+                visible_rows, leads = read_bandeja_leads(
+                    driver,
+                    bandeja,
+                    timeout_seconds,
+                    cfg.get("record_object_api_name", "Lead"),
+                    cfg.get("lead_list_fields", {}),
+                    diagnostics,
+                    full=True,
+                )
+                break
+            except AperturaLecturaFallida:
+                raise
+            except Exception as error:  # noqa: BLE001 — una lectura rota nunca es "0 pendientes"
+                if intento == 0:
+                    # Sesión WebDriver trabada (probe responde pero un comando
+                    # cuelga): se descarta y el reintento crea una nueva —
+                    # la misma autocuración del ciclo del monitor.
+                    _drop_monitor_driver()
+                    continue
+                raise AperturaLecturaFallida(f"no se pudo leer el reporte: {error}") from error
     finally:
         cycle_lock.release()
     candidatos, excluidos = [], []
@@ -947,6 +956,19 @@ def _drop_monitor_driver() -> None:
         release_driver(driver, close_tab=False)
 
 
+def _drop_monitor_driver_async() -> None:
+    """Descarta la sesión wedgeada sin bloquear el ciclo.
+
+    ``quit()`` sobre una sesión colgada tarda el timeout de lectura entero;
+    el descarte del global es inmediato (el próximo ciclo recrea) y el
+    cierre del cadáver corre en un daemon.
+    """
+    global monitor_driver
+    driver, monitor_driver = monitor_driver, None
+    if driver is not None:
+        threading.Thread(target=release_driver, args=(driver,), kwargs={"close_tab": False}, daemon=True).start()
+
+
 def _turno_propio_activo(state: dict, bandejas: set | None = None) -> bool:
     """La franja del monitor (del usuario logueado) cubre ahora. Vacía NO
     cuenta: los leads solo se toman dentro de franjas configuradas.
@@ -1167,9 +1189,11 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
     except Exception as error:  # noqa: BLE001 — un ciclo fallido espera al siguiente
         reason = (
             "navegador_trabado"
-            if "navegador" in str(error) or "depuraci" in str(error)
+            if "navegador" in str(error) or "depuraci" in str(error) or is_driver_wedge(error)
             else f"error:{type(error).__name__}"
         )
+        if reason == "navegador_trabado":
+            _drop_monitor_driver_async()
         touch_cycle(state, reason)
         print(f"[monitor] ciclo falló ({reason}): {error}", flush=True)
         events = [{"type": "cycle_error", "error": type(error).__name__, "reason": reason}]

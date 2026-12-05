@@ -17,6 +17,59 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — Leads distribuidos con el Save del panel sin apretar
+
+- **El panel "Contact Client" post-Pick-Up quedaba abierto y nadie se
+  enteraba**: `save_contact_panel_if_present` es best-effort y su outcome
+  se descartaba — un render tardío del panel (sesión recién reiniciada,
+  consola fría) dejaba leads "tomados a medias" reportados `reasignado`.
+  Ahora el outcome se escribe en `detalle` cuando no quedó guardado:
+  `panel:sin_panel|panel_sin_save|panel_tardio_sin_save|panel_error —
+  revisar Save manual`, visible en la columna Detalle de resultados para
+  verificación manual. Regla permanente:
+  `tests.test_run_distribucion_queue.DistributeOneLeadTests
+  .test_panel_sin_save_queda_senalado_para_revision_manual`.
+
+### Corregido — Error de toma del monitor ya no es mudo
+
+- **`take_lead` tragaba la excepción sin dejar rastro**: el `except` del
+  ciclo guardaba solo `status: error` — la UI mostraba el badge sin motivo
+  (caso "error en la toma" del equipo CO). Ahora `finalizacion` lleva el
+  tipo (`error:TimeoutException`, `marca_error:...`) y `finalize_diag` el
+  mensaje; la celda Resultado del monitor los muestra con tooltip.
+  Además el ciclo descarta la sesión wedgeada en daemon (sin bloquear)
+  y `is_driver_wedge` alimenta el auto-reinicio del navegador.
+  Regla permanente: `tests.test_lead_monitor.RunBandejaCycleTests
+  .test_take_lead_failure_records_the_exception_type` y
+  `tests.test_ui_server.MonitorTickTests
+  .test_driver_wedge_error_counts_toward_auto_restart` /
+  `test_wedged_cycle_discards_dead_session_without_blocking`
+  (un `MaxRetryError`/`Read timed out` de la sesión persistente se
+  clasifica `navegador_trabado` — antes quedaba `error:MaxRetryError`
+  sin disparar el auto-reinicio ni descartar el cadáver).
+
+
+### Corregido — Wedge de sesión WebDriver cascada en las colas
+
+- **Sesión zombi mataba el resto del lote**: cada runner (distribución,
+  cierre, documentar, lectura) creaba UNA sesión WebDriver para toda la
+  corrida. Si el transporte moría a mitad (`Read timed out` a los 120s),
+  cada lead restante fallaba — y el `ReadTimeoutError` crudo de urllib3 ni
+  siquiera era capturado por el `except`. Ahora `is_driver_wedge`
+  (`browser_factory.py`) detecta sesión/transporte muerto (HTTPError de
+  urllib3 + marcas "invalid session id"/"read timed out"/etc.) y cada
+  runner descarta la sesión, adjunta una nueva y reintenta:
+  distribución/cierre/lectura reintentan el lead UNA vez (presupuesto de
+  3 reattach por corrida); documentar sana la sesión para el resto del
+  lote en sus 3 puntos de falla (su flujo por lead es multi-fase).
+  Laboratorio ya se auto-curaba por engine/watchdog — sin cambios.
+  Regla permanente: `tests.test_browser_factory.BrowserFactoryTests
+  .test_is_driver_wedge_*` y `tests.test_run_distribucion_queue
+  .MainCycleMetricsTests.test_wedged_session_recreates_driver_and_
+  retries_the_lead_once` / `test_persistent_wedge_errors_the_lead_
+  without_crashing_the_run`.
+
+
 ### Corregido — El Distribuidor perdía todo al actualizar la página
 
 - **La vista Distribución persistía solo la cola en corrida**: al recargar

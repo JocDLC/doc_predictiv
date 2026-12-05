@@ -153,6 +153,27 @@ class DistributeOneLeadTests(unittest.TestCase):
         patches["press_pick_up"].assert_not_called()
         patches["save_contact_panel_if_present"].assert_not_called()
 
+    def test_panel_sin_save_queda_senalado_para_revision_manual(self):
+        """Regresión 2026-12-05: un render tardío del panel dejaba el Save
+        sin apretar y el resultado salía 'reasignado' sin rastro. Ahora el
+        outcome del panel se guarda en detalle para revisión manual."""
+        for outcome in ("sin_panel", "panel_sin_save", "panel_tardio_sin_save", "panel_error"):
+            entry, _ = self.run_lead(
+                ["AR_LEAD_QUALIF", "AR_LEAD_QUALIF", "Usuario Bot"],
+                panel=Mock(return_value=outcome),
+            )
+            self.assertEqual(entry["status"], "reasignado", outcome)
+            self.assertIn(f"panel:{outcome}", entry["detalle"], outcome)
+            self.assertIn("revisar Save manual", entry["detalle"], outcome)
+
+    def test_panel_guardado_no_ensucia_el_detalle(self):
+        for outcome in ("panel_guardado", "panel_tardio_guardado", "panel_otra_tab_guardado"):
+            entry, _ = self.run_lead(
+                ["AR_LEAD_QUALIF", "AR_LEAD_QUALIF", "Usuario Bot"],
+                panel=Mock(return_value=outcome),
+            )
+            self.assertNotIn("detalle", entry, outcome)
+
     def test_lookup_failure_keeps_error_outcome(self):
         entry, _ = self.run_lead(["Otra Persona"], reassign="reasignacion_error:opcion")
         self.assertEqual(entry["status"], "reasignacion_error:opcion")
@@ -409,7 +430,7 @@ class ConsumirAperturaTests(unittest.TestCase):
 class MainCycleMetricsTests(unittest.TestCase):
     """La corrida escribe métricas de ciclo y reporta el tiempo total."""
 
-    def _run_main(self, root: Path):
+    def _run_main(self, root: Path, leads=None, process=None, drivers=None, mocks=None):
         queue_directory = root / "queues"
         queue_directory.mkdir()
         queue_path = queue_directory / "cola_distribucion_activa.json"
@@ -423,7 +444,7 @@ class MainCycleMetricsTests(unittest.TestCase):
             "queue_directory": "queues",
         }
         queue_payload = {
-            "leads": [LEAD],
+            "leads": leads if leads is not None else [LEAD],
             "modo": "real",
             "run_id": "test-run",
         }
@@ -434,30 +455,33 @@ class MainCycleMetricsTests(unittest.TestCase):
             "run_id": "test-run",
             "elapsed_seconds": 1.0,
         }
+        create = Mock(side_effect=drivers) if drivers else Mock(return_value=FakeDriver())
+        mocks = {
+            "load_config": Mock(return_value=config),
+            "queue_directory_from_config": Mock(return_value=queue_directory),
+            "load_distribucion_queue": Mock(return_value=queue_payload),
+            "detect_browser": Mock(return_value=("edge", root / "edge.exe")),
+            "create_driver": create,
+            "release_driver": Mock(),
+            "is_authenticated": Mock(return_value=True),
+            "distribute_one_lead": process if process is not None else Mock(return_value=entry),
+            "create_logger": Mock(),
+            "_ingreso_owners": Mock(return_value=INGRESO),
+            "capture_failure": Mock(return_value=Path("cap.png")),
+            **(mocks or {}),
+        }
         output = io.StringIO()
         with (
             patch.object(run_distribucion_queue, "ROOT", root),
-            patch.multiple(
-                run_distribucion_queue,
-                load_config=Mock(return_value=config),
-                queue_directory_from_config=Mock(return_value=queue_directory),
-                load_distribucion_queue=Mock(return_value=queue_payload),
-                detect_browser=Mock(return_value=("edge", root / "edge.exe")),
-                create_driver=Mock(return_value=FakeDriver()),
-                release_driver=Mock(),
-                is_authenticated=Mock(return_value=True),
-                distribute_one_lead=Mock(return_value=entry),
-                create_logger=Mock(),
-                _ingreso_owners=Mock(return_value=INGRESO),
-            ),
+            patch.multiple(run_distribucion_queue, **mocks),
             redirect_stdout(output),
         ):
             exit_code = run_distribucion_queue.main(["--auto", "--results", str(results_path), str(queue_path)])
-        return exit_code, output.getvalue(), results_path
+        return exit_code, output.getvalue(), results_path, mocks
 
     def test_writes_cycle_metrics_and_reports_total(self):
         with TemporaryDirectory() as temporary:
-            exit_code, output, results_path = self._run_main(Path(temporary))
+            exit_code, output, results_path, _ = self._run_main(Path(temporary))
             metrics_path = results_path.with_name("cola_distribucion_activa.metricas.json")
             metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
 
@@ -467,6 +491,57 @@ class MainCycleMetricsTests(unittest.TestCase):
         self.assertEqual(metrics["status_counts"], {"ya_asignado": 1})
         self.assertIn("Tiempo total:", output)
 
+    def test_wedged_session_recreates_driver_and_retries_the_lead_once(self):
+        """El wedge de sesión (Read timed out a los 120s) ya no cascada:
+        se descarta la sesión, se adjunta una nueva y el lead se reintenta."""
+        from urllib3.exceptions import ReadTimeoutError
+
+        entry = {
+            "lead_id": LEAD["lead_id"],
+            "persona": LEAD["persona"],
+            "status": "reasignado",
+            "run_id": "test-run",
+            "elapsed_seconds": 1.0,
+        }
+        wedge = ReadTimeoutError(None, "/", "Read timed out. (read timeout=120)")
+        process = Mock(side_effect=[wedge, entry])
+        first, second = FakeDriver(), FakeDriver()
+        with TemporaryDirectory() as temporary:
+            exit_code, output, results_path, mocks = self._run_main(
+                Path(temporary),
+                process=process,
+                drivers=[first, second],
+            )
+            metrics = json.loads(results_path.with_name("cola_distribucion_activa.metricas.json").read_text())
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(process.call_count, 2)
+        self.assertIs(process.call_args_list[1].args[0], second)
+        self.assertEqual(mocks["create_driver"].call_count, 2)
+        self.assertEqual(metrics["status_counts"], {"reasignado": 1})
+
+    def test_persistent_wedge_errors_the_lead_without_crashing_the_run(self):
+        """Si la sesión sigue muerta tras el reintento, el lead queda 'error'
+        una vez y la corrida termina — antes el lote entero moría."""
+        from urllib3.exceptions import ReadTimeoutError
+
+        wedge = ReadTimeoutError(None, "/", "Read timed out. (read timeout=120)")
+        leads = [{**LEAD, "lead_id": f"00Q00000000000{i}AAA"} for i in range(5)]
+        process = Mock(side_effect=wedge)
+        with TemporaryDirectory() as temporary:
+            exit_code, output, results_path, mocks = self._run_main(
+                Path(temporary),
+                leads=leads,
+                process=process,
+                drivers=[FakeDriver() for _ in range(6)],
+            )
+            results = json.loads(results_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(len(results), 5)
+        self.assertTrue(all(row["status"] == "error" for row in results))
+        # Presupuesto de 3 sesiones de repuesto: 1 inicial + 3 reattach.
+        self.assertEqual(mocks["create_driver"].call_count, 4)
 
 if __name__ == "__main__":
     unittest.main()

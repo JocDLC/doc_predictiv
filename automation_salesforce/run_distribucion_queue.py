@@ -31,8 +31,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from selenium.common.exceptions import TimeoutException, WebDriverException
+from urllib3.exceptions import HTTPError
 
-from browser_factory import create_driver, detect_browser, release_driver
+from browser_factory import create_driver, detect_browser, is_driver_wedge, release_driver
 from closure_store import record_result
 from distribucion_loader import load_distribucion_queue
 from lead_closure import normalized_key
@@ -240,6 +241,7 @@ def distribute_one_lead(
         return record(STATUS_YA_ASIGNADO, propietario=owner)
     if _owner_in(owner, SKIP_OWNERS):
         return record(STATUS_COLA_EXCLUIDA, propietario=owner)
+    panel_detail = ""
     if _owner_in(owner, ingreso_owners):
         if press_pick_up(driver) != "clicked":
             return record(STATUS_PICKUP_ERROR, propietario=owner, detail="sin_boton_pickup")
@@ -248,10 +250,15 @@ def distribute_one_lead(
             if not owner or _owner_in(owner, ingreso_owners):
                 return record(STATUS_PICKUP_ERROR, propietario=owner, detail="propietario_no_cambio")
         # El panel "Contact Client" post-pickup se guarda best-effort sin
-        # escribir marcas: la distribución no documenta comentarios.
-        save_contact_panel_if_present(driver, timeout_seconds)
+        # escribir marcas: la distribución no documenta comentarios. Si no
+        # quedó guardado (render tardío, pestaña no cubierta, error) queda
+        # señalado en detalle para revisión manual — antes salía
+        # "reasignado" con el Save sin apretar y nadie se enteraba.
+        panel_outcome = save_contact_panel_if_present(driver, timeout_seconds)
+        if not str(panel_outcome).endswith("guardado"):
+            panel_detail = f"panel:{panel_outcome} — revisar Save manual"
     outcome = reassign_owner(driver, persona, timeout_seconds)
-    return record(outcome, propietario=owner)
+    return record(outcome, propietario=owner, detail=panel_detail)
 
 
 def _format_lookup_diag(diagnostics: dict) -> str:
@@ -394,6 +401,40 @@ def main(argv: list[str] | None = None) -> int:
                 "Iniciá sesión (con 2FA) en la pestaña de Salesforce y volvé a intentar."
             )
             return 1
+        # Presupuesto de sesiones de repuesto: un navegador que muere más de
+        # N veces en la misma corrida está roto de verdad y conviene cortar
+        # los reintentos (cada attach al puerto trabado cuesta hasta 15 s).
+        revive_budget = 3
+
+        def revive_driver():
+            release_driver(driver)
+            return create_driver(
+                browser,
+                executable,
+                profile_directory,
+                config.get("debugger_address", "127.0.0.1:9222"),
+            )
+
+        def failure_entry(reason):
+            capture_failure(driver, screenshot_directory, "distribucion")
+            logger.error(
+                "Distribución fallida: lead=%s motivo=%s",
+                mask_lead_id(lead["lead_id"]),
+                type(reason).__name__,
+            )
+            entry = _result_entry(
+                lead["lead_id"],
+                lead["persona"],
+                f"{STATUS_PRUEBA_ERROR}:excepcion" if modo == "prueba" else STATUS_ERROR,
+                run_id,
+                started_at,
+                detail=type(reason).__name__,
+                modo=modo,
+                nombre=str(lead.get("nombre") or ""),
+            )
+            record_result(results_path, entry)
+            return entry
+
         for index, lead in enumerate(leads, start=1):
             print(f"\n=== {etiqueta} {index}/{len(leads)} ===")
             started_at = time.monotonic()
@@ -408,24 +449,32 @@ def main(argv: list[str] | None = None) -> int:
                     logger,
                     run_id,
                 )
-            except (ValueError, TimeoutException, WebDriverException) as error:
-                capture_failure(driver, screenshot_directory, "distribucion")
-                logger.error(
-                    "Distribución fallida: lead=%s motivo=%s",
-                    mask_lead_id(lead["lead_id"]),
-                    type(error).__name__,
-                )
-                entry = _result_entry(
-                    lead["lead_id"],
-                    lead["persona"],
-                    f"{STATUS_PRUEBA_ERROR}:excepcion" if modo == "prueba" else STATUS_ERROR,
-                    run_id,
-                    started_at,
-                    detail=type(error).__name__,
-                    modo=modo,
-                    nombre=str(lead.get("nombre") or ""),
-                )
-                record_result(results_path, entry)
+            except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
+                if is_driver_wedge(error) and revive_budget > 0:
+                    # Sesión muerta: antes el wedge cascada marcaba 'error' a
+                    # todo el resto del lote. Se descarta la sesión, se
+                    # adjunta una nueva y se reintenta el lead una sola vez.
+                    revive_budget -= 1
+                    logger.error(
+                        "Sesión WebDriver trabada; reattach y reintento: lead=%s",
+                        mask_lead_id(lead["lead_id"]),
+                    )
+                    try:
+                        driver = revive_driver()
+                        entry = process_lead(
+                            driver,
+                            lead,
+                            config,
+                            ingreso_owners,
+                            results_path,
+                            screenshot_directory,
+                            logger,
+                            run_id,
+                        )
+                    except (ValueError, TimeoutException, WebDriverException, HTTPError, RuntimeError) as retry_error:
+                        entry = failure_entry(retry_error)
+                else:
+                    entry = failure_entry(error)
             _consumir_apertura(config, lead["lead_id"], entry["status"], modo, run_id)
             stats[entry["status"]] = stats.get(entry["status"], 0) + 1
             batch_results.append(entry)

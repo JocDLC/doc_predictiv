@@ -35,8 +35,9 @@ const script = fs.readFileSync(htmlPath, 'utf-8').match(/<script>([\s\S]*)<\/scr
 
 const elements = {};
 function makeEl() {
-  return {
-    addEventListener() {},
+  const el = {
+    _listeners: {},
+    addEventListener(type, fn) { (el._listeners[type] ||= []).push(fn); },
     classList: { add() {}, remove() {}, toggle() {}, contains: () => true },
     innerHTML: '', textContent: '', value: '', checked: false, style: {},
     dataset: {}, appendChild() {}, append() {},
@@ -44,13 +45,14 @@ function makeEl() {
     querySelectorAll() { return []; },
     click() {}, focus() {},
   };
+  return el;
 }
 
 const storage = {};
 const context = {
   document: {
     getElementById: id => (elements[id] ||= makeEl()),
-    createElement: () => makeEl(),
+    createElement: tag => { const el = makeEl(); el._tag = tag; return el; },
     addEventListener() {},
     querySelectorAll: () => [],
   },
@@ -197,6 +199,164 @@ check('cola cierre congela country', buildCierresCloseQueue().country === 'colom
 queueCountryMode = 'argentina';
 """
 
+SCENARIO_POLL_JS = r"""
+const leadA = { id: '00Q000000000001AAA', nombre: 'Ana Uno', propietario: 'JM', tel: '5491123456789' };
+const leadB = { id: '00Q000000000002AAA', nombre: 'Beto Dos', propietario: 'JM', tel: '5491123456700' };
+cierresLeads = [leadA, leadB];
+cierresFileKey = 'test_poll';
+cierresFileName = 'cierres.csv';
+cierresClosure = {};
+cierresLectura = {};
+cierresCloseStatus = {};
+cierresCloseMotivo = {};
+queueCountryMode = 'argentina';
+
+// Capturar los elementos creados para inspeccionar lo que se renderiza.
+const created = [];
+const origCreate = document.createElement;
+document.createElement = tag => { const el = origCreate(tag); created.push(el); return el; };
+const newDetails = () => created.filter(el => el._tag === 'details');
+const fire = (el, type) => (el._listeners[type] || []).forEach(fn => fn());
+
+// A) Badge de lectura: un status error se muestra con el estilo de error.
+cierresLectura[leadA.id] = { lead_id: leadA.id, status: 'error', motivo: 'lead inaccesible', run_id: 'r1' };
+renderCierresList();
+const badgeHtml = created.map(el => el.innerHTML || '').join(' ');
+check('badge de lectura error usa st-error', badgeHtml.includes('st-error'));
+check('badge de lectura error no sale como parcial', !badgeHtml.includes('st-parcial'));
+
+// B) El <details> que el usuario abrió sobrevive al re-render del polling.
+cierresLectura[leadA.id] = { lead_id: leadA.id, status: 'leido', n_intentos: 2, field_value: 'texto sf', run_id: 'r1' };
+created.length = 0;
+renderCierresList();
+const primerDetalle = newDetails()[0];
+primerDetalle.open = true;
+fire(primerDetalle, 'toggle');
+created.length = 0;
+renderCierresList();
+const segundoDetalle = newDetails()[0];
+check('details abierto sigue abierto tras re-render', !!segundoDetalle && segundoDetalle.open === true);
+
+// C) El polling no reconstruye la lista cuando el archivo no trae datos nuevos.
+botDirGranted = async () => true;
+readBotFile = async () => [{ lead_id: leadA.id, status: 'leido', n_intentos: 2, field_value: 't', run_id: 'r9' }];
+Promise.resolve()
+  .then(() => pollCierresResults())
+  .then(() => { created.length = 0; return pollCierresResults(); })
+  .then(() => {
+    check('poll sin datos nuevos no re-renderiza', created.length === 0);
+  })
+  // D) Al terminar la lectura el flag se apaga aunque el archivo de resultados falte.
+  .then(() => {
+    readBotFile = async () => { throw new Error('aún no existe'); };
+    cierresRunning = true;
+    return pollCierresResults('lectura', 1);
+  })
+  .then(() => {
+    check('lectura terminada apaga el flag aunque falte el archivo', cierresRunning === false);
+  });
+"""
+
+SCENARIO_ADV_JS = r"""
+// Adversarial: intenta romper el polling de cierres con casos límite.
+const leadA = { id: '00Q000000000001AAA', nombre: 'Ana Uno', propietario: 'JM', tel: '5491123456789' };
+const leadB = { id: '00Q000000000002AAA', nombre: 'Beto Dos', propietario: 'JM', tel: '5491123456700' };
+const ids = new Set([leadA.id, leadB.id]);
+cierresLeads = [leadA, leadB];
+cierresFileKey = 'test_adv';
+cierresFileName = 'cierres.csv';
+cierresClosure = {};
+cierresLectura = {};
+cierresCloseStatus = {};
+cierresCloseMotivo = {};
+queueCountryMode = 'argentina';
+
+const created = [];
+const origCreate = document.createElement;
+document.createElement = tag => { const el = origCreate(tag); created.push(el); return el; };
+const newDetails = () => created.filter(el => el._tag === 'details');
+const fire = (el, type) => (el._listeners[type] || []).forEach(fn => fn());
+botDirGranted = async () => true;
+
+// A1) Lead cerrado que el usuario re-incluye a mano: el próximo poll con el
+// MISMO resultado tiene que sacarlo de la selección otra vez — la idempotencia
+// no puede tapar el efecto de desmarcar, o el lead cerrado vuelve a la cola.
+applyCierresCloseResult({ lead_id: leadA.id, status: 'cerrado_verificado', run_id: 'r1' }, ids);
+cierresClosure[leadA.id] = 'ilocalizable';
+const resA1 = applyCierresCloseResult({ lead_id: leadA.id, status: 'cerrado_verificado', run_id: 'r1' }, ids);
+check('lead ya cerrado re-incluido vuelve a salir de la selección', cierresClosure[leadA.id] === undefined);
+check('el re-desmarque se reporta como cambio', resA1 !== 'ignorado');
+
+// A2) Mismo status pero motivo distinto: no es ignorado y el motivo se actualiza.
+applyCierresCloseResult({ lead_id: leadB.id, status: 'error', motivo: 'a', run_id: 'r1' }, ids);
+const resA2 = applyCierresCloseResult({ lead_id: leadB.id, status: 'error', motivo: 'b', run_id: 'r1' }, ids);
+check('mismo status con motivo nuevo no se ignora', resA2 === 'error');
+check('motivo de cierre actualizado', cierresCloseMotivo[leadB.id] === 'b');
+
+// A3) Resultado de lectura sin run_id: el contrato exige run_id (igual que
+// cierre); un item suelto no puede colarse como lectura vigente.
+cierresLectura = {};
+readBotFile = async (dir, name) =>
+  name === LECTURA_RESULT_NAME ? [{ lead_id: leadA.id, status: 'leido', n_intentos: 3 }] : [];
+Promise.resolve()
+  .then(() => pollCierresResults())
+  .then(() => {
+    check('lectura sin run_id no se aplica', cierresLectura[leadA.id] === undefined);
+  })
+  // A4) Nuevo run con la misma cantidad de resultados: la firma lleva el run_id,
+  // y los datos del run anterior no quedan mezclados como si fueran vigentes.
+  .then(() => {
+    readBotFile = async (dir, name) =>
+      name === LECTURA_RESULT_NAME ? [{ lead_id: leadA.id, status: 'leido', n_intentos: 2, run_id: 'r9' }] : [];
+    return pollCierresResults();
+  })
+  .then(() => {
+    readBotFile = async (dir, name) =>
+      name === LECTURA_RESULT_NAME ? [{ lead_id: leadB.id, status: 'leido', n_intentos: 1, run_id: 'r10' }] : [];
+    created.length = 0;
+    return pollCierresResults();
+  })
+  .then(() => {
+    check('nuevo run con misma cantidad re-renderiza', created.length > 0);
+    check('dato del run anterior no queda como vigente', cierresLectura[leadA.id] === undefined);
+  })
+  // A5) Fin de un cierre no apaga una lectura en curso (operaciones distintas).
+  .then(() => {
+    cierresRunning = true;
+    return pollCierresResults('cierre', 0);
+  })
+  .then(() => {
+    check('fin de cierre no apaga lectura en curso', cierresRunning === true);
+  })
+  // A6) El <details> abierto sobrevive cuando llegan datos de OTRO lead.
+  .then(() => {
+    cierresLectura[leadA.id] = { lead_id: leadA.id, status: 'leido', n_intentos: 2, field_value: 'v', run_id: 'r10' };
+    created.length = 0;
+    renderCierresList();
+    const abierto = newDetails()[0];
+    abierto.open = true;
+    fire(abierto, 'toggle');
+    readBotFile = async (dir, name) =>
+      name === LECTURA_RESULT_NAME
+        ? [cierresLectura[leadA.id], { lead_id: leadB.id, status: 'leido', n_intentos: 1, run_id: 'r10' }]
+        : [];
+    created.length = 0;
+    return pollCierresResults();
+  })
+  .then(() => {
+    const recreado = newDetails()[0];
+    check('details abierto no se cierra al llegar datos de otro lead', !!recreado && recreado.open === true);
+  })
+  // A7) Status desconocido de lectura: parcial (ámbar), nunca error ni bot.
+  .then(() => {
+    cierresLectura[leadB.id] = { lead_id: leadB.id, status: 'sin_campo', run_id: 'r10' };
+    created.length = 0;
+    renderCierresList();
+    const html = created.map(el => el.innerHTML || '').join(' ');
+    check('status intermedio usa parcial y no error', html.includes('st-parcial') && !html.includes('st-error'));
+  });
+"""
+
 
 class UiCierresMarkupTests(unittest.TestCase):
     """La vista existe en el HTML con sus controles y está en la navegación."""
@@ -232,23 +392,37 @@ class UiCierresMarkupTests(unittest.TestCase):
 
 @unittest.skipUnless(node_executable(), "node no disponible para tests de UI")
 class UiCierresViewTests(unittest.TestCase):
-    def test_cierres_view_scenario(self):
+    def run_scenario(self, scenario_source: str) -> str:
         with TemporaryDirectory() as temporary_directory:
             harness_path = Path(temporary_directory) / "harness.js"
             scenario_path = Path(temporary_directory) / "scenario.js"
             harness_path.write_text(HARNESS_JS, encoding="utf-8")
-            scenario_path.write_text(SCENARIO_JS, encoding="utf-8")
+            scenario_path.write_text(scenario_source, encoding="utf-8")
             result = subprocess.run(
                 [node_executable(), str(harness_path), str(UI_PAGE), str(scenario_path)],
                 capture_output=True,
                 text=True,
                 timeout=60,
             )
+        return result.stdout + result.stderr
 
-        output = result.stdout
+    def test_cierres_view_scenario(self):
+        output = self.run_scenario(SCENARIO_JS)
         failures = [line for line in output.splitlines() if line.startswith("FAIL")]
-        self.assertFalse(failures, "Fallos en el escenario de cierres:\n" + output + result.stderr)
+        self.assertFalse(failures, "Fallos en el escenario de cierres:\n" + output)
         self.assertIn("PASS", output)
+
+    def test_cierres_polling_scenario(self):
+        output = self.run_scenario(SCENARIO_POLL_JS)
+        failures = [line for line in output.splitlines() if line.startswith("FAIL")]
+        self.assertFalse(failures, "Fallos en el escenario de polling de cierres:\n" + output)
+        self.assertGreaterEqual(output.count("PASS"), 5, output)
+
+    def test_cierres_adversarial_scenario(self):
+        output = self.run_scenario(SCENARIO_ADV_JS)
+        failures = [line for line in output.splitlines() if line.startswith("FAIL")]
+        self.assertFalse(failures, "Fallos en el escenario adversarial de cierres:\n" + output)
+        self.assertGreaterEqual(output.count("PASS"), 9, output)
 
 
 if __name__ == "__main__":

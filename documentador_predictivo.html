@@ -3100,6 +3100,11 @@ let cierresClosure = {};
 let cierresLectura = {};
 let cierresCloseStatus = {};
 let cierresCloseMotivo = {};
+// Estado visual que sobrevive a los re-render del polling: qué <details> de
+// "Texto actual en Salesforce" dejó abierto el usuario, y la firma del último
+// run de lectura ya volcado a la lista (evita re-render si no hay datos nuevos).
+const cierresHistState = new Map();
+let cierresLecturaSignature = "";
 let cierresRunning = false;
 let cierresPollTimer = null;
 let cierresSyncInfo = "";
@@ -3226,7 +3231,7 @@ function renderCierresList() {
     const row = document.createElement("div");
     row.className = "queue-row";
     const lecturaBadge = lectura
-      ? `<span class="badge st-${lectura.status === "leido" ? "bot" : "parcial"}" title="${escapeHTML(lectura.motivo || "")}">${LECTURA_STATUS_LABELS[lectura.status] || lectura.status}</span>`
+      ? `<span class="badge st-${lectura.status === "leido" ? "bot" : lectura.status === "error" ? "error" : "parcial"}" title="${escapeHTML(lectura.motivo || "")}">${LECTURA_STATUS_LABELS[lectura.status] || lectura.status}</span>`
       : "";
     row.innerHTML =
       `<span class="name">${escapeHTML(lead.nombre || "(sin nombre)")}</span>` +
@@ -3279,6 +3284,8 @@ function renderCierresList() {
     if (lectura && typeof lectura.field_value === "string" && lectura.field_value) {
       const review = document.createElement("details");
       review.className = "queue-hist";
+      review.open = cierresHistState.get(lead.id) === true;
+      review.addEventListener("toggle", () => cierresHistState.set(lead.id, review.open));
       const summary = document.createElement("summary");
       const readAt = lectura.at ? new Date(lectura.at) : null;
       const when = readAt && !isNaN(readAt)
@@ -3343,6 +3350,8 @@ async function loadCierresFile(file) {
   cierresLectura = {};
   cierresCloseStatus = {};
   cierresCloseMotivo = {};
+  cierresHistState.clear();
+  cierresLecturaSignature = "";
   $("cierresDropzone").classList.add("hidden");
   $("cierresApp").classList.remove("hidden");
   cierresSyncInfo = `${valid.length} lead${valid.length === 1 ? "" : "s"} · ${file.name}` +
@@ -3530,58 +3539,80 @@ async function updateCierresSyncState() {
 // entrar en el próximo lote — igual que en la cola del bot.
 function applyCierresCloseResult(item, leadIds) {
   if (!item || typeof item.lead_id !== "string" || !leadIds.has(item.lead_id) || !item.run_id) return "ignorado";
+  const unchanged = cierresCloseStatus[item.lead_id] === item.status
+    && cierresCloseMotivo[item.lead_id] === String(item.motivo || "");
   cierresCloseStatus[item.lead_id] = item.status;
   cierresCloseMotivo[item.lead_id] = String(item.motivo || "");
+  // El desmarque corre siempre: si el usuario re-incluyó a mano un lead ya
+  // cerrado, el mismo resultado lo vuelve a sacar aunque no haya badge nuevo.
+  let desmarcado = false;
   if ((item.status === "cerrado_verificado" || item.status === "ya_cerrado")
     && cierresClosure[item.lead_id] !== undefined) {
     delete cierresClosure[item.lead_id];
     saveCierresClosure();
+    desmarcado = true;
   }
-  return item.status;
+  return unchanged && !desmarcado ? "ignorado" : item.status;
 }
 
 async function pollCierresResults(finishedOp, exitCode) {
   if (!cierresLeads.length || !(await botDirGranted())) return;
   const leadIds = new Set(cierresLeads.map(lead => lead.id));
+  let needsRender = false;
+  let lecturaDetalle = "";
   try {
     const results = await readBotFile("queues", LECTURA_RESULT_NAME);
     if (Array.isArray(results)) {
       const lastRunId = results.map(item => item && item.run_id).filter(Boolean).pop();
+      const counts = {};
+      let matching = 0;
       results.forEach(item => {
-        if (!item || typeof item.lead_id !== "string" || !leadIds.has(item.lead_id) || item.run_id !== lastRunId) return;
+        if (!item || typeof item.lead_id !== "string" || !leadIds.has(item.lead_id)
+          || typeof item.run_id !== "string" || item.run_id !== lastRunId) return;
         cierresLectura[item.lead_id] = item;
+        matching++;
+        counts[item.status] = (counts[item.status] || 0) + 1;
       });
-      if (finishedOp === "lectura") {
-        cierresRunning = false;
-        const counts = {};
-        results.forEach(item => {
-          if (item && item.run_id === lastRunId && leadIds.has(item.lead_id)) {
-            counts[item.status] = (counts[item.status] || 0) + 1;
+      // Datos de runs anteriores no se muestran como vigentes: al aparecer un
+      // run_id nuevo se descartan las lecturas que ese run no trajo.
+      if (typeof lastRunId === "string") {
+        Object.keys(cierresLectura).forEach(id => {
+          if (cierresLectura[id].run_id !== lastRunId) {
+            delete cierresLectura[id];
+            needsRender = true;
           }
         });
-        const detalle = Object.entries(counts)
-          .map(([status, count]) => `${count} ${LECTURA_STATUS_LABELS[status] || status}`)
-          .join(" · ");
-        cierresSyncInfo = exitCode !== null && exitCode !== 0 && exitCode !== undefined
-          ? `La lectura terminó con un error (código ${exitCode}). Revisá la sesión de Salesforce y reintentá.`
-          : `Lectura finalizada — ${detalle || "sin resultados"}.`;
-        updateCierresSyncState();
       }
+      // Firma del último run volcado a la lista: sin datos nuevos no se
+      // re-renderiza (un re-render por poll cerraría los <details> abiertos).
+      const signature = `${lastRunId || "sin-run"}:${matching}`;
+      if (signature !== cierresLecturaSignature) {
+        cierresLecturaSignature = signature;
+        needsRender = true;
+      }
+      lecturaDetalle = Object.entries(counts)
+        .map(([status, count]) => `${count} ${LECTURA_STATUS_LABELS[status] || status}`)
+        .join(" · ");
     }
   } catch { /* el archivo aún no existe o está siendo escrito */ }
+  if (finishedOp === "lectura") {
+    cierresRunning = false;
+    cierresSyncInfo = exitCode !== null && exitCode !== 0 && exitCode !== undefined
+      ? `La lectura terminó con un error (código ${exitCode}). Revisá la sesión de Salesforce y reintentá.`
+      : `Lectura finalizada — ${lecturaDetalle || "sin resultados"}.`;
+    updateCierresSyncState();
+  }
   try {
     const closeResults = await readBotFile("queues", CLOSE_QUEUE_RESULT_NAME);
     if (Array.isArray(closeResults)) {
       const lastRunId = closeResults.map(item => item && item.run_id).filter(Boolean).pop();
-      let changed = false;
       closeResults.forEach(item => {
         if (!item || item.run_id !== lastRunId) return;
-        changed = applyCierresCloseResult(item, leadIds) !== "ignorado" || changed;
+        needsRender = applyCierresCloseResult(item, leadIds) !== "ignorado" || needsRender;
       });
-      if (changed) renderCierresList();
     }
   } catch { /* sin corrida de cierre todavía */ }
-  renderCierresList();
+  if (needsRender) renderCierresList();
 }
 
 async function openCierresView() {

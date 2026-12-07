@@ -17,6 +17,40 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — Cierres masivos: polling no pisa los detalles abiertos
+
+- **El `<details>` "Texto actual en Salesforce" ya no se cierra solo durante
+  la lectura/cierre**: la vista re-renderizaba la lista entera en cada poll
+  (3 s) aunque no hubiera datos nuevos, colapsando los paneles abiertos. Ahora
+  el estado `open` se persiste por lead (`cierresHistState`, mismo patrón que
+  `queueHistState` de la Cola del bot) y `pollCierresResults` solo re-renderiza
+  cuando llegó algo nuevo (firma `run_id:cantidad` para lectura y aplicación
+  idempotente de resultados de cierre).
+- **La vista ya no queda en "Lectura en curso" para siempre**: `cierresRunning`
+  solo se apagaba si el archivo de resultados existía al llegar el evento
+  `run_finished`; si la corrida murió antes de escribirlo, el flag quedaba
+  prendido y el polling no paraba nunca. El apagado del flag y el mensaje de
+  cierre ahora ocurren aunque la lectura del archivo falle.
+- **Los errores de lectura se ven en rojo**: un lead con `status: "error"`
+  (inaccesible, sesión caída) salía con el badge ámbar `parcial`; ahora usa
+  `st-error` como el resto de la app.
+- **Un lead ya cerrado no puede quedarse en la selección**: si el usuario
+  re-incluía a mano un lead con `cerrado_verificado`/`ya_cerrado`, la
+  idempotencia del poll ignoraba el resultado repetido y el lead volvía a la
+  próxima cola de cierre. El desmarque ahora corre siempre, aunque el badge
+  ya esté registrado.
+- **Lecturas sin `run_id` no se aplican**: simetría con el contrato de cierre —
+  un item del archivo de resultados sin `run_id` válido se descarta en vez de
+  mostrarse como lectura vigente.
+- **Lecturas de runs anteriores no se muestran como vigentes**: al llegar un
+  `run_id` nuevo se descartan las entradas que ese run no trajo (antes el badge
+  quedaba con el dato viejo si el lead no se re-leyó).
+
+  Reglas permanentes: `tests.test_ui_cierres.UiCierresViewTests
+  .test_cierres_polling_scenario` y
+  `tests.test_ui_cierres.UiCierresViewTests
+  .test_cierres_adversarial_scenario`.
+
 ### Cambiado — Cierre Colombia/México escribe el motivo también en Descripción
 
 - **El motivo de cierre en `colombia_mexico` ahora va a `Otra información`

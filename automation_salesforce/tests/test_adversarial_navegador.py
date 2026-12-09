@@ -68,6 +68,9 @@ def _monitor_aislado():
             patch("ui_server.monitor_state_path", return_value=raiz / "monitor_state.json"),
             patch("ui_server._monitor_history_dir", return_value=raiz / "monitor_history"),
             patch("ui_server.open_lease", return_value=sim.TestigoEspia(), create=True),
+            # monitor_loop evalúa alertas de verdad: sin este mock un estado
+            # calentamiento_fallido dispararía un toast real de Windows.
+            patch("ui_server.windows_toast"),
         ):
             yield raiz
 

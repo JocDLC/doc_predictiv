@@ -17,6 +17,24 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — Toast real de Windows disparado por un test
+
+- **`test_n07` corría el `monitor_loop` real y `_evaluar_alertas` disparaba
+  `windows_toast` sin mock**: con `browser_started_monotonic` viejo la sonda
+  da `calentamiento_fallido` siempre → toast "el navegador no terminó de
+  cargar" en la PC durante la corrida. `_monitor_aislado` ahora mockea
+  `windows_toast` para todos los tests del loop.
+
+### Corregido — Tarjeta del monitor con pausa vieja durante el ciclo
+
+- **"Fuera de horario" persistía mientras el ciclo ya corría**: la pausa se
+  limpiaba solo al terminar el ciclo, así que tras el inicio de una franja
+  la tarjeta seguía mostrando el motivo viejo durante todo el arranque en
+  frío (~10 min con un `MaxRetryError` el 9-dic). Ahora `_monitor_cycle`
+  limpia `paused_reason` — estado + broadcast — apenas las verificaciones
+  de pausa pasan y el ciclo arranca. Regla permanente:
+  `tests.test_ui_server.MonitorTickTests.test_cycle_start_clears_stale_pause`.
+
 ### Corregido — Verificación de WhatsApp y panel Contact Client
 
 - **Fallback de verificación por "Relacionado"**: si el toast de confirmación

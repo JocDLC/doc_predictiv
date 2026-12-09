@@ -57,6 +57,6 @@
 ## 6. Cierre
 
 - [x] 6.1 Actualizar `CHANGELOG.md`, `MEMORY.md` (decisiones D1–D11, pendientes: paralelismo de dos bots y servidor central) y reemplazar `PROMPT_analisis_mapa_errores.md` por una referencia a PLAN.md.
-- [ ] 6.2 **(pendiente: regenerar mapa archify con estado final — hacer antes del archive)** Regenerar el mapa de errores con archify reflejando el estado final.
+- [x] 6.2 Regenerar el mapa de errores con archify reflejando el estado final — `.archify/architecture-mapa-errores-20261209/` (showcase, 4 gates OK).
 - [x] 6.3 `graphify update .`, registrar avance en el Gantt, sincronizar `dist` con `python packaging/build_zip.py --sync-dist`.
 - [ ] 6.4 **(pendiente: requiere cerrar 2.6/2.8/3.9/5.2 — todas dependen del usuario)** `openspec validate --changes`, archivar el cambio y pedir aprobación del usuario para commit y push.

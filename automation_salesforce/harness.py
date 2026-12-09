@@ -43,6 +43,14 @@ LAYER_MODULES: dict[str, tuple[str, ...]] = {
         "-v",
     ),
     "browser-local": ("tests.test_harness_smoke", "-v"),
+    # Puerta previa al piloto real: las tres suites adversariales en un solo
+    # comando (testigo, código productivo fases 1–5 e integración).
+    "adversarial": (
+        "tests.test_adversarial_turnos",
+        "tests.test_adversarial_navegador",
+        "tests.test_adversarial_integracion",
+        "-v",
+    ),
 }
 
 COVERAGE_EXCLUDED_FILES = frozenset({"harness.py"})

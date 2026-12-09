@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import json
+import os
 import sys
 import time
 from datetime import datetime, timezone
@@ -28,6 +29,7 @@ from selenium.common.exceptions import WebDriverException
 
 from agent_browser import AgentBrowserUnavailable, make_agent_browser
 from browser_factory import create_driver, detect_browser
+from browser_lease import acquire_forever, open_lease
 from comment_reader import OTHER_INFORMATION_LABELS, next_attempt_number
 from comment_writer import compose_other_information
 from laboratory_browser import SeleniumLabBrowser, normalize_persisted_text
@@ -74,6 +76,7 @@ from laboratory_store import (
 from local_audit import capture_failure, create_logger, mask_lead_id
 from run_document_queue import new_run_id, output_override, parse_queue_args
 from salesforce_session import local_path, load_config
+from whatsapp_related import WA_RELATED_WAIT_SECONDS
 
 ROOT = Path(__file__).parent
 FIELD_RENDER_WAIT_SECONDS = 10
@@ -368,6 +371,15 @@ def send_for_lead(
         "click": click,
         "expected_lead_id": lead_id,
     }
+    if outcome != "confirmado":
+        # Fallback: el toast puede no observarse aunque el envío haya
+        # salido; la fila fresca en "Lead Whatsapp Details" (pestaña
+        # Relacionado) es la evidencia objetiva.
+        related = browser.whatsapp_related_confirmation(WA_RELATED_WAIT_SECONDS)
+        journal_evidence["related"] = related
+        if related.get("state") == "confirmado":
+            outcome = "confirmado"
+            reason = "relacionado"
     if outcome == "confirmado":
         browser.close_whatsapp_toast()
         store.advance(
@@ -491,6 +503,14 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
     stopped = False
     lead_budget = lead_timeout_seconds(config)
     executors: list[concurrent.futures.ThreadPoolExecutor] = []
+    # Testigo del navegador: un lead por turno; si el epoch cambió los
+    # engines se recrean antes del próximo lead (ver distribución).
+    try:
+        testigo = open_lease(config)
+    except Exception:  # noqa: BLE001 — la coordinación nunca corta el trabajo
+        testigo = None
+    titular = f"laboratorio-{os.getpid()}"
+    epoch_visto = testigo.epoch() if testigo is not None else 0
 
     def browser_for(engine: str):
         if engine not in engines:
@@ -517,117 +537,135 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
                 emit(entry)
                 stats[entry["status"]] = stats.get(entry["status"], 0) + 1
                 continue
-            for engine in lead["engines"]:
-                if engine in unavailable_engines:
-                    continue
-                started_at = time.monotonic()
-                holder: dict[str, object] = {}
-
-                def compute():
-                    browser = browser_for(engine)
-                    if holder.get("dead"):
-                        # El watchdog ya descartó el lead: el engine recién
-                        # creado se aborta para no tocar la ficha ni quedar
-                        # registrado como disponible para el próximo lead.
-                        engines.pop(engine, None)
+            cortar_latido = acquire_forever(testigo, titular, "bot")
+            try:
+                if testigo is not None and testigo.epoch() != epoch_visto:
+                    # El navegador se reinició: los engines apuntan a un
+                    # proceso muerto y se descartan para recrearse.
+                    epoch_visto = testigo.epoch()
+                    for _engine, _browser in list(engines.items()):
                         try:
-                            browser.abort()
+                            _browser.release()
                         except Exception:  # noqa: BLE001
                             pass
-                        raise TimeoutError("lead descartado por el watchdog")
-                    holder["browser"] = browser
-                    if mode == "auditoria":
-                        return audit_lead(browser, lead, config, store)
-                    if mode == "prueba":
-                        return verify_lead(browser, lead, config, permitir_sin_preferencia)
-                    return send_for_lead(browser, lead, config, store, campaign_id, permitir_sin_preferencia)
+                    engines.clear()
+                for engine in lead["engines"]:
+                    if engine in unavailable_engines:
+                        continue
+                    started_at = time.monotonic()
+                    holder: dict[str, object] = {}
 
-                executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-                executors.append(executor)
-                future = executor.submit(compute)
-                try:
-                    # Presupuesto por lead: cada llamada consume lo que quede;
-                    # al vencer se aborta el engine para que el worker zombie
-                    # falle rápido y el próximo lead arranque con uno nuevo.
-                    remaining = max(1.0, lead_deadline - time.monotonic())
-                    outcome = future.result(timeout=remaining)
-                    browser = holder.get("browser")
-                    entry = result_entry(
-                        lead,
-                        engine,
-                        outcome["status"],
-                        run_id,
-                        started_at,
-                        detail=outcome.get("detail", ""),
-                        stages=outcome.get("stages"),
-                        attempt_line=outcome.get("attempt_line", ""),
-                    )
-                except concurrent.futures.TimeoutError:
-                    holder["dead"] = True
-                    browser = holder.get("browser") or engines.get(engine)
-                    engines.pop(engine, None)
+                    def compute():
+                        browser = browser_for(engine)
+                        if holder.get("dead"):
+                            # El watchdog ya descartó el lead: el engine recién
+                            # creado se aborta para no tocar la ficha ni quedar
+                            # registrado como disponible para el próximo lead.
+                            engines.pop(engine, None)
+                            try:
+                                browser.abort()
+                            except Exception:  # noqa: BLE001
+                                pass
+                            raise TimeoutError("lead descartado por el watchdog")
+                        holder["browser"] = browser
+                        if mode == "auditoria":
+                            return audit_lead(browser, lead, config, store)
+                        if mode == "prueba":
+                            return verify_lead(browser, lead, config, permitir_sin_preferencia)
+                        return send_for_lead(browser, lead, config, store, campaign_id, permitir_sin_preferencia)
+
+                    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+                    executors.append(executor)
+                    future = executor.submit(compute)
                     try:
-                        if browser is not None:
-                            browser.abort()
-                    except Exception:  # noqa: BLE001 — abort es best-effort
-                        pass
-                    stage = getattr(browser, "last_call", "") or "lead"
-                    logger.error(
-                        "Laboratorio timeout: lead=%s engine=%s etapa=%s",
-                        mask_lead_id(lead["lead_id"]),
-                        engine,
-                        stage,
+                        # Presupuesto por lead: cada llamada consume lo que quede;
+                        # al vencer se aborta el engine para que el worker zombie
+                        # falle rápido y el próximo lead arranque con uno nuevo.
+                        remaining = max(1.0, lead_deadline - time.monotonic())
+                        outcome = future.result(timeout=remaining)
+                        browser = holder.get("browser")
+                        entry = result_entry(
+                            lead,
+                            engine,
+                            outcome["status"],
+                            run_id,
+                            started_at,
+                            detail=outcome.get("detail", ""),
+                            stages=outcome.get("stages"),
+                            attempt_line=outcome.get("attempt_line", ""),
+                        )
+                    except concurrent.futures.TimeoutError:
+                        holder["dead"] = True
+                        browser = holder.get("browser") or engines.get(engine)
+                        engines.pop(engine, None)
+                        try:
+                            if browser is not None:
+                                browser.abort()
+                        except Exception:  # noqa: BLE001 — abort es best-effort
+                            pass
+                        stage = getattr(browser, "last_call", "") or "lead"
+                        logger.error(
+                            "Laboratorio timeout: lead=%s engine=%s etapa=%s",
+                            mask_lead_id(lead["lead_id"]),
+                            engine,
+                            stage,
+                        )
+                        entry = result_entry(
+                            lead,
+                            engine,
+                            STATUS_ERROR,
+                            run_id,
+                            started_at,
+                            detail=f"timeout:{stage}",
+                        )
+                    except AgentBrowserUnavailable as error:
+                        unavailable_engines.add(engine)
+                        entry = result_entry(
+                            lead,
+                            engine,
+                            STATUS_ERROR,
+                            run_id,
+                            started_at,
+                            detail=f"agent_browser_no_disponible:{error}",
+                        )
+                    except (ValueError, TimeoutError, WebDriverException, RuntimeError) as error:
+                        try:
+                            browser = engines.get(engine)
+                            driver = getattr(browser, "driver", None)
+                            if driver is not None:
+                                capture_failure(driver, screenshot_directory, "laboratorio")
+                        except Exception:  # noqa: BLE001
+                            pass
+                        logger.error(
+                            "Laboratorio falló: lead=%s engine=%s motivo=%s",
+                            mask_lead_id(lead["lead_id"]),
+                            engine,
+                            type(error).__name__,
+                        )
+                        entry = result_entry(
+                            lead,
+                            engine,
+                            STATUS_ERROR,
+                            run_id,
+                            started_at,
+                            detail=type(error).__name__,
+                        )
+                    emit(entry)
+                    stats[entry["status"]] = stats.get(entry["status"], 0) + 1
+                    print(
+                        f"[laboratorio] {engine} lead {mask_lead_id(lead['lead_id'])} -> {entry['status']}",
+                        flush=True,
                     )
-                    entry = result_entry(
-                        lead,
-                        engine,
-                        STATUS_ERROR,
-                        run_id,
-                        started_at,
-                        detail=f"timeout:{stage}",
-                    )
-                except AgentBrowserUnavailable as error:
-                    unavailable_engines.add(engine)
-                    entry = result_entry(
-                        lead,
-                        engine,
-                        STATUS_ERROR,
-                        run_id,
-                        started_at,
-                        detail=f"agent_browser_no_disponible:{error}",
-                    )
-                except (ValueError, TimeoutError, WebDriverException, RuntimeError) as error:
-                    try:
-                        browser = engines.get(engine)
-                        driver = getattr(browser, "driver", None)
-                        if driver is not None:
-                            capture_failure(driver, screenshot_directory, "laboratorio")
-                    except Exception:  # noqa: BLE001
-                        pass
-                    logger.error(
-                        "Laboratorio falló: lead=%s engine=%s motivo=%s",
-                        mask_lead_id(lead["lead_id"]),
-                        engine,
-                        type(error).__name__,
-                    )
-                    entry = result_entry(
-                        lead,
-                        engine,
-                        STATUS_ERROR,
-                        run_id,
-                        started_at,
-                        detail=type(error).__name__,
-                    )
-                emit(entry)
-                stats[entry["status"]] = stats.get(entry["status"], 0) + 1
-                print(
-                    f"[laboratorio] {engine} lead {mask_lead_id(lead['lead_id'])} -> {entry['status']}",
-                    flush=True,
-                )
-            write_progress(lead_index, lead, ",".join(lead["engines"]), "lead_completado")
-            if store.stop_requested(run_id):
-                stopped = True
-                break
+                write_progress(lead_index, lead, ",".join(lead["engines"]), "lead_completado")
+                if store.stop_requested(run_id):
+                    stopped = True
+                    break
+            finally:
+                # Turno cedido siempre al terminar el lead (nunca a mitad).
+                if cortar_latido is not None:
+                    cortar_latido()
+                if testigo is not None:
+                    testigo.release(titular)
     finally:
         for engine, browser in engines.items():
             try:

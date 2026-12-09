@@ -17,6 +17,55 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — Verificación de WhatsApp y panel Contact Client
+
+- **Fallback de verificación por "Relacionado"**: si el toast de confirmación
+  no aparece tras enviar el WhatsApp, el bot abre la solapa Relacionado y
+  confirma la fila de "Lead Whatsapp Details" por `Contact Status`
+  (`whatsapp_related.py`). Aplica a los tres puntos de envío:
+  `lead_monitor.send_whatsapp` (outcome nuevo `wa_ok_relacionado`),
+  `SeleniumLabBrowser.whatsapp_related_present` y
+  `AgentLabBrowser.whatsapp_related_present`, llamado desde
+  `run_laboratory_queue` cuando la evidencia queda `no_confirmado`/`sin_senal`
+  — elimina el falso negativo `verificar_manual` con WhatsApp sí enviado.
+- **Panel Contact Client con cuerpo vacío ya no se rinde**: el bot ahora
+  detecta el "shell" del panel (título presente, contenido lazy sin render)
+  y sigue esperando en vez de abortar; `execute_in_any_frame_deep`
+  (`comment_reader.py`) escanea iframes anidados donde vive el botón Save
+  (tests `test_lead_monitor`).
+
+### Corregido — Resiliencia del navegador dedicado (fase 1 del cambio `resiliencia-navegador-turnos`)
+
+- **Los fallos del navegador se clasifican por tipo, no por texto**: la nueva
+  excepción `BrowserAttachError` (`browser_factory.py`) distingue adjunte
+  wedgeado de navegador no escuchando; `_monitor_cycle` y `_attach_session_once`
+  ya no dependen de subcadenas como "navegador"/"depuraci" — un `ValueError`
+  con esas palabras ya no dispara un reinicio ni un mensaje en inglés queda
+  sin detectar (tests `N01`–`N03`).
+- **El contador de fallos distingue tres resultados**: conectó → se reinicia;
+  no conectó (wedge/`BrowserAttachError`) → suma; fallo antes de intentar
+  conectar → no cambia. Antes un error de negocio entre dos wedges borraba
+  la cuenta y el navegador trabado se re-sondeaba indefinidamente (`N04`/`N05`).
+- **Auto-recuperación más rápida**: umbral de reinicio 3→2 ciclos sin conectar
+  y reintento adelantado a 30 s (`RETRY_AFTER_BROWSER_FAILURE_SECONDS`), para
+  que fallo → reintento → reinicio → calentamiento quede bajo 5 minutos.
+- **Descartar una sesión muerta ya no bloquea**: `_monitor_driver`,
+  `apertura_preview` y `restart_browser` usan el descarte asíncrono
+  (`_drop_monitor_driver_async`); un `quit()` colgado ya no retiene el lock
+  de ciclo ni el reinicio. La sonda `current_url` tiene tope de 10 s — una
+  sesión wedgeada podía colgarla 120 s (`N06`, `I02`).
+- **Un tick que lanza ya no mata el monitor**: `monitor_loop` envuelve cada
+  tick en try/except y `_monitor_cycle` cierra `monitor_cycle_active` en
+  `finally` (`N07`).
+- **Un reattach fallido corta la corrida en vez de wedgear el lote**: los
+  cuatro runners usan `revive_driver_or_none`; si el reattach falla el
+  `driver` no queda apuntando a la sesión liberada, el lead queda en
+  `error` y los restantes pendientes (exit ≠ 0) en vez de fallar en cascada
+  (`N08` + pruebas por runner).
+- **"Ventana perdida" ya no es "sesión muerta"**: `is_window_lost` separa
+  `no such window` de los marcadores de wedge; los runners reponen la
+  pestaña sin consumir el presupuesto de reattach (`N09`).
+
 ### Corregido — Cierres masivos: polling no pisa los detalles abiertos
 
 - **El `<details>` "Texto actual en Salesforce" ya no se cierra solo durante

@@ -17,6 +17,7 @@ from selenium.common.exceptions import TimeoutException, WebDriverException
 import background_eval
 from comment_reader import (
     build_record_url,
+    execute_in_any_frame_deep,
     field_result_if_found,
     find_field_text,
     normalize_label,
@@ -58,6 +59,11 @@ from apertura import (
 )
 from report_reader import read_full_report, read_report_horizontal
 from salesforce_session import is_authenticated, wait_for_lightning_ready
+from whatsapp_related import (
+    WA_RELATED_HELPERS,
+    WA_RELATED_WAIT_SECONDS,
+    confirm_whatsapp_by_related,
+)
 
 # El botón de la barra de acciones del registro; normalize() en el script
 # ya baja a minúsculas y quita acentos.
@@ -93,6 +99,10 @@ LATE_PANEL_WAIT_SECONDS = 4
 # la ficha — a veces es un error transitorio de Salesforce al montarlo (el
 # reload además descarta formularios de edición colgados que lo tapan).
 RELOAD_PANEL_WAIT_SECONDS = 3
+# El encabezado "Contact Client" se ve antes que su cuerpo (un iframe del
+# adaptador CTI que monta el Save tarde): con el shell visible se concede
+# esta espera extra para que el cuerpo termine de cargar.
+PANEL_BODY_EXTRA_SECONDS = 10
 
 # Primer contacto por WhatsApp (cambio envio-whatsapp-automatico): solo
 # bandeja AR + toggle de UI + preferencia "vía whatsapp". El intento se
@@ -176,6 +186,13 @@ function panelSaveButton(panel) {
     return descendants.find(el => isVisible(el) && el.matches('button')
         && ['save', 'guardar'].includes(normalize(el.textContent))) || null;
 }
+function panelShell() {
+    // El shell del panel existe aunque su cuerpo (iframe del adaptador con
+    // el Save) todavía no cargó: el encabezado "Contact Client" ya se ve.
+    return elements.find(el => isVisible(el) && el.children.length === 0
+        && /contact client|contactar|estatus de la llamada|estado de la llamada/.test(
+            normalize(el.textContent))) || null;
+}
 // Diagnóstico cuando el panel no se detecta: encabezados de los
 // diálogos/paneles visibles + cadena de ancestros de cada botón
 // Save/SendEmail visible, para descubrir contenedores no conocidos.
@@ -216,12 +233,20 @@ function panelDiagnostics() {
     for (const button of buttons.slice(0, 4)) {
         findings.push('btn:' + normalize(button.textContent).slice(0, 20) + ' < ' + domChain(button));
     }
+    if (panelShell()) findings.push('shell:contact_client');
+    const frames = document.querySelectorAll('iframe, frame');
+    findings.push('iframes:' + frames.length + ' ' + [...frames].slice(0, 4)
+        .map(f => (f.getAttribute('src') || '').split('/').slice(0, 3).join('/') || 'inline')
+        .join(', '));
     return findings.slice(0, 8);
 }
 """
 )
 
-PANEL_PRESENT_SCRIPT = _CONTACT_PANEL_HELPERS + "return contactPanel() ? 'found' : 'missing';"
+PANEL_PRESENT_SCRIPT = (
+    _CONTACT_PANEL_HELPERS
+    + "if (contactPanel()) return 'found'; return panelShell() ? 'shell' : 'missing';"
+)
 PANEL_SAVE_CLICK_SCRIPT = (
     _CONTACT_PANEL_HELPERS + "const p = contactPanel(); if (!p) return 'no_panel'; "
     "const b = panelSaveButton(p); if (!b) return 'no_button'; b.click(); return 'clicked';"
@@ -1052,7 +1077,9 @@ def verify_persona_option(driver, nombre: str, timeout_seconds: int, diagnostics
 def send_whatsapp(driver) -> str:
     """Pulsa ``Send To Whatsapp`` y confirma el envío por el toast verde.
 
-    Si el toast no aparece se reporta ``wa_no_confirmado`` y NUNCA se
+    Si el toast no aparece se prueba el fallback de la pestaña Relacionado
+    (fila fresca en "Lead Whatsapp Details" → ``wa_ok_relacionado``) y si
+    tampoco hay evidencia se reporta ``wa_no_confirmado``. NUNCA se
     reintenta el clic: un segundo clic podría mandar el mensaje dos veces.
     """
     try:
@@ -1067,6 +1094,18 @@ def send_whatsapp(driver) -> str:
                     pass  # el toast igual caduca solo; el envío ya está
                 return "wa_ok"
             time.sleep(POLL_SECONDS)
+        # Fallback sin toast: una fila fresca en la lista "Lead Whatsapp
+        # Details" de la pestaña Relacionado prueba que el envío salió
+        # (el toast puede perderse: shadow DOM, contexto no observado).
+        related = confirm_whatsapp_by_related(
+            lambda body: execute_in_any_frame(
+                driver, _SEND_WHATSAPP_HELPERS + WA_RELATED_HELPERS + body
+            ),
+            WA_RELATED_WAIT_SECONDS,
+            poll_seconds=POLL_SECONDS,
+        )
+        if related.get("state") == "confirmado":
+            return "wa_ok_relacionado"
         return "wa_no_confirmado"
     except WebDriverException as error:
         return f"wa_error:{type(error).__name__}"
@@ -1108,18 +1147,52 @@ def _save_panel_in_other_handles(driver) -> str | None:
     return None
 
 
+# Resultados de los scripts del panel que significan "nada encontrado":
+# ante ellos se prueba el escaneo profundo de iframes (cuerpo CTI anidado).
+_PANEL_MISS = (None, "missing", "not_found", "no_panel", "sin_boton", "no_button")
+
+
+def _exec_panel_script(driver, script, *args):
+    """Plano primero, profundo después: el cuerpo del panel "Contact
+    Client" (y su Save) puede vivir en un iframe anidado dentro del
+    contenedor del utility bar — el barrido plano no lo ve."""
+    result = execute_in_any_frame(driver, script, *args)
+    if result in _PANEL_MISS:
+        deep = execute_in_any_frame_deep(driver, script, *args)
+        if deep not in _PANEL_MISS:
+            return deep
+    return result
+
+
+def _panel_missing(outcome: str) -> bool:
+    """El panel no quedó guardado ni visto: ausente o solo su shell."""
+    return outcome.startswith("sin_panel") or outcome.endswith("sin_cuerpo")
+
+
 def _save_contact_panel_initial(driver, timeout_seconds: int) -> str:
-    """Ventana inicial del panel "Contact Client": espera y pulsa su Save."""
+    """Ventana inicial del panel "Contact Client": espera y pulsa su Save.
+
+    ``panel_sin_cuerpo`` = solo el encabezado renderizó: el iframe del
+    adaptador (donde vive el Save) nunca terminó de cargar — con shell
+    visible se concede ``PANEL_BODY_EXTRA_SECONDS`` extra antes de darse.
+    """
     outcome = "sin_panel"
+    saw_shell = False
     try:
         deadline = time.monotonic() + PANEL_WAIT_SECONDS
-        while time.monotonic() < deadline:
-            if execute_in_any_frame(driver, PANEL_PRESENT_SCRIPT) == "found":
+        while True:
+            state = _exec_panel_script(driver, PANEL_PRESENT_SCRIPT)
+            if state == "found":
                 outcome = "panel_sin_save"
                 break
+            if state == "shell":
+                saw_shell = True
+            limit = deadline + (PANEL_BODY_EXTRA_SECONDS if saw_shell else 0)
+            if time.monotonic() >= limit:
+                return "panel_sin_cuerpo" if saw_shell else "sin_panel"
             time.sleep(POLL_SECONDS)
         if outcome == "panel_sin_save":
-            if execute_in_any_frame(driver, PANEL_SAVE_CLICK_SCRIPT) == "clicked":
+            if _exec_panel_script(driver, PANEL_SAVE_CLICK_SCRIPT) == "clicked":
                 outcome = "panel_guardado"
                 time.sleep(SAVE_SETTLE_SECONDS)
                 # El Save del panel recarga la ficha: sin este settle el
@@ -1134,18 +1207,24 @@ def _save_contact_panel_late(driver) -> str:
     """Chequeo tardío del panel + barrido por otros handles (subtabs de la
     consola): el barrido de frames solo cubre la pestaña activa."""
     outcome = "sin_panel"
+    saw_shell = False
     try:
         deadline = time.monotonic() + LATE_PANEL_WAIT_SECONDS
         while time.monotonic() < deadline:
-            if execute_in_any_frame(driver, PANEL_PRESENT_SCRIPT) == "found":
+            state = _exec_panel_script(driver, PANEL_PRESENT_SCRIPT)
+            if state == "found":
                 outcome = "panel_tardio_sin_save"
-                if execute_in_any_frame(driver, PANEL_SAVE_CLICK_SCRIPT) == "clicked":
+                if _exec_panel_script(driver, PANEL_SAVE_CLICK_SCRIPT) == "clicked":
                     outcome = "panel_tardio_guardado"
                 break
+            if state == "shell":
+                saw_shell = True
             time.sleep(POLL_SECONDS)
     except WebDriverException:
         pass
-    if outcome == "sin_panel":
+    if outcome == "sin_panel" and saw_shell:
+        outcome = "panel_tardio_sin_cuerpo"
+    if _panel_missing(outcome):
         cross = _save_panel_in_other_handles(driver)
         if cross:
             outcome = cross
@@ -1234,12 +1313,12 @@ def finalize_pick_up(
         except (TimeoutException, WebDriverException, ValueError) as error:
             mark = f"marca_error:{type(error).__name__}"
     # Chequeo tardío: el panel puede aparecer pasada la ventana inicial.
-    if outcome == "sin_panel":
+    if _panel_missing(outcome):
         outcome = _save_contact_panel_late(driver)
     # Último recurso: el panel puede no haber renderizado por un error
     # transitorio de Salesforce — recargar la ficha lo vuelve a intentar.
     # Sin ese Save el lead queda "Nuevo" aunque la toma haya salido.
-    if outcome == "sin_panel":
+    if _panel_missing(outcome):
         outcome, reloaded = _save_contact_panel_after_reload(driver, timeout_seconds)
         if reloaded and mark_text is not None:
             # El reload descarta una edición inline abierta: hay que
@@ -1248,7 +1327,7 @@ def finalize_pick_up(
                 mark = _ensure_take_mark(driver, timeout_seconds, mark_text, drop_take_mark=whatsapp)
             except (TimeoutException, WebDriverException, ValueError) as error:
                 mark = f"marca_error:{type(error).__name__}"
-    if outcome == "sin_panel":
+    if _panel_missing(outcome):
         try:
             findings = execute_in_any_frame(driver, PANEL_DIAGNOSTIC_SCRIPT)
             if isinstance(findings, list) and findings:

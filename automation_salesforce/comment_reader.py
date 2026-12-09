@@ -356,6 +356,75 @@ def execute_in_any_frame(driver, script: str, *args):
     return next((r for r in results if r and r != "not_found"), results[0] if results else None)
 
 
+def execute_in_any_frame_deep(driver, script: str, *args, max_depth: int = 3, max_frames: int = 40):
+    """Como ``execute_in_any_frame`` pero desciende a iframes anidados.
+
+    El barrido plano solo mira los iframes de primer nivel del documento;
+    contenido montado dentro de un iframe que a su vez está dentro de otro
+    (panel CTI/Visualforce dentro del contenedor del utility bar) queda
+    invisible para el DOM del padre y nunca se evalúa. Acotado por
+    ``max_depth`` y ``max_frames`` para que una página con muchos frames
+    no convierta el sondeo en espera larga. Misma semántica de retorno:
+    primer resultado no vacío/no ``not_found`` en orden DFS.
+    """
+    switch_to = getattr(driver, "switch_to", None)
+    if switch_to is None:
+        execute = getattr(driver, "execute_script", None)
+        return execute(script, *args) if execute else None
+
+    results = []
+    remaining = [max_frames]
+
+    def back_to_parent() -> bool:
+        try:
+            switch_to.parent_frame()
+            return True
+        except WebDriverException:
+            try:
+                switch_to.default_content()
+            except WebDriverException:
+                pass
+            return False
+
+    def scan(depth: int) -> None:
+        if not remaining[0]:
+            return
+        try:
+            results.append(driver.execute_script(script, *args))
+        except WebDriverException:
+            pass
+        if depth >= max_depth:
+            return
+        try:
+            frames = list(driver.find_elements(By.CSS_SELECTOR, "iframe, frame"))
+        except (WebDriverException, TypeError):
+            return
+        for frame in frames:
+            if not remaining[0]:
+                return
+            remaining[0] -= 1
+            try:
+                switch_to.frame(frame)
+            except (WebDriverException, TypeError):
+                continue
+            try:
+                scan(depth + 1)
+            finally:
+                restored = back_to_parent()
+            if not restored:
+                return
+
+    switch_to.default_content()
+    try:
+        scan(0)
+    finally:
+        try:
+            switch_to.default_content()
+        except WebDriverException:
+            pass
+    return next((r for r in results if r and r != "not_found"), results[0] if results else None)
+
+
 def field_result_with_text(driver, labels: tuple[str, ...] = OTHER_INFORMATION_LABELS):
     result = field_result_if_found(driver, labels)
     return result if result and result.get("text") else False

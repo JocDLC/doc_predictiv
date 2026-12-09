@@ -33,6 +33,11 @@ from lead_monitor import (
     open_record,
 )
 from salesforce_session import is_authenticated, wait_for_lightning_ready
+from whatsapp_related import (
+    WA_RELATED_HELPERS,
+    WA_RELATED_WAIT_SECONDS,
+    confirm_whatsapp_by_related,
+)
 
 # ---------------------------------------------------------------------------
 # Confirmación de WhatsApp con evidencia (compartida por ambos motores).
@@ -339,6 +344,13 @@ class LabBrowser(Protocol):
 
     def dispose_whatsapp_observation(self) -> None: ...
 
+    def whatsapp_related_confirmation(self, timeout_seconds: float) -> dict:
+        """Fallback sin señal de toast: abre la pestaña Relacionado y busca
+        una fila fresca en la lista "Lead Whatsapp Details" — su estado
+        "Waiting Whatsapp Confirmation" prueba el envío aunque el toast se
+        haya perdido. ``{"state": "confirmado"|"<motivo>", ...}``."""
+        ...
+
     def release(self) -> None: ...
 
     def abort(self) -> None:
@@ -517,6 +529,13 @@ class SeleniumLabBrowser:
             self._wa_exec(JS_WA_DISPOSE)
         except WebDriverException:
             pass
+
+    def whatsapp_related_confirmation(self, timeout_seconds: float = WA_RELATED_WAIT_SECONDS) -> dict:
+        return confirm_whatsapp_by_related(
+            lambda body: self._wa_exec(WA_RELATED_HELPERS + body),
+            timeout_seconds,
+            els="waAll()",
+        )
 
     def release(self) -> None:
         from browser_factory import release_driver

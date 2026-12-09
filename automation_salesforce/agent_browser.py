@@ -31,6 +31,7 @@ from laboratory_browser import (
     LAB_WA_CONFIRM_HELPERS,
     normalize_persisted_text,
 )
+from whatsapp_related import WA_RELATED_HELPERS, confirm_whatsapp_by_related
 
 DEFAULT_SESSION = "laboratorio"
 COMMAND_TIMEOUT_SECONDS = 45
@@ -990,6 +991,13 @@ class AgentLabBrowser:
             self._wa_eval(JS_WA_DISPOSE)
         except Exception:  # noqa: BLE001
             pass
+
+    def whatsapp_related_confirmation(self, timeout_seconds: float = 15.0) -> dict:
+        return confirm_whatsapp_by_related(
+            lambda body: self._wa_eval(WA_RELATED_HELPERS + body),
+            timeout_seconds,
+            els="waAll()",
+        )
 
     def abort(self) -> None:
         """Corta el lead colgado: toda llamada posterior del worker zombie

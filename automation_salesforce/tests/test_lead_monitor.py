@@ -282,6 +282,60 @@ class FinalizePickUpTests(unittest.TestCase):
         outcome, reloaded = _save_contact_panel_after_reload(object(), 5)
         self.assertEqual((outcome, reloaded), ("sin_panel", False))
 
+    def test_shell_sin_cuerpo_espera_extra_y_distingue_outcome(self):
+        """El encabezado "Contact Client" se ve pero el cuerpo (iframe del
+        adaptador con el Save) no carga: espera extra y reporta
+        ``panel_sin_cuerpo`` — distinto de un panel ausente (``sin_panel``)."""
+        from lead_monitor import PANEL_PRESENT_SCRIPT, _save_contact_panel_initial
+
+        def scripts(_driver, script, *_args):
+            if script == PANEL_PRESENT_SCRIPT:
+                return "shell"
+            return "missing"
+
+        driver = unittest.mock.Mock()
+        with (
+            patch("lead_monitor.execute_in_any_frame", side_effect=scripts),
+            patch("lead_monitor.execute_in_any_frame_deep", side_effect=scripts),
+            patch("lead_monitor.PANEL_WAIT_SECONDS", 0.01),
+            patch("lead_monitor.PANEL_BODY_EXTRA_SECONDS", 0.01),
+            patch("lead_monitor.POLL_SECONDS", 0.001),
+            patch("lead_monitor.time.sleep"),
+        ):
+            self.assertEqual(_save_contact_panel_initial(driver, 5), "panel_sin_cuerpo")
+
+    def test_exec_panel_script_cae_al_escaneo_profundo(self):
+        """El cuerpo del panel dentro de un iframe anidado: el barrido plano
+        no lo ve, el profundo sí — cubre el Save encerrado por el CTI."""
+        from lead_monitor import _exec_panel_script
+
+        with (
+            patch("lead_monitor.execute_in_any_frame", return_value="missing"),
+            patch("lead_monitor.execute_in_any_frame_deep", return_value="found") as deep,
+        ):
+            self.assertEqual(_exec_panel_script(object(), "script"), "found")
+            deep.assert_called_once()
+
+    def test_exec_panel_script_no_escanea_si_plano_lo_ve(self):
+        from lead_monitor import _exec_panel_script
+
+        with (
+            patch("lead_monitor.execute_in_any_frame", return_value="found"),
+            patch("lead_monitor.execute_in_any_frame_deep") as deep,
+        ):
+            self.assertEqual(_exec_panel_script(object(), "script"), "found")
+            deep.assert_not_called()
+
+    def test_panel_sin_cuerpo_reintenta_como_sin_panel(self):
+        """``panel_sin_cuerpo`` corre el mismo camino de reintento que
+        ``sin_panel``: chequeo tardío + reload + diagnóstico."""
+        from lead_monitor import _panel_missing
+
+        self.assertTrue(_panel_missing("panel_sin_cuerpo"))
+        self.assertTrue(_panel_missing("panel_tardio_sin_cuerpo"))
+        self.assertTrue(_panel_missing("sin_panel"))
+        self.assertFalse(_panel_missing("panel_guardado"))
+
     def test_toma_simple_o_reasignada_no_escribe_comentarios(self):
         """Tomar un lead no documenta contacto ni edita texto previo."""
         from lead_monitor import finalize_pick_up

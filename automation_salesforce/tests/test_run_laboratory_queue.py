@@ -47,6 +47,7 @@ class FakeBrowser:
         self.wa_clicks = 0
         self.armed = 0
         self.aborted = False
+        self.related = {"state": "sin_lista"}  # fallback pestaña Relacionado
 
     def open_record(self, lead_id):
         self.lead_id = lead_id
@@ -100,6 +101,9 @@ class FakeBrowser:
 
     def dispose_whatsapp_observation(self):
         pass
+
+    def whatsapp_related_confirmation(self, timeout):
+        return self.related
 
     def close_whatsapp_toast(self):
         pass
@@ -235,6 +239,34 @@ class SendForLeadTests(unittest.TestCase):
             # Reanudar: el lead bloqueado sigue bloqueado tras releer el diario.
             blocked2, reason = store.is_blocked("camp", LEAD["lead_id"])
             self.assertTrue(blocked2)
+
+    def test_related_fallback_confirms_when_toast_missing(self):
+        """Sin toast, una fila fresca en "Lead Whatsapp Details" (pestaña
+        Relacionado) confirma el envío — evidencia objetiva de Salesforce."""
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tmp_store(tmp)
+            browser = FakeBrowser(ar_fields(), toast=False)
+            browser.related = {
+                "state": "confirmado",
+                "row": ["a4n000001", "Jose", "5/12/2026 10:00", "Waiting Whatsapp Confirmation"],
+            }
+            outcome = lab.send_for_lead(browser, LEAD, CONFIG, store, "camp")
+            self.assertEqual(outcome["status"], STATUS_ENVIADO)
+            self.assertEqual(browser.wa_clicks, 1)
+            op = store.get_operation("camp", LEAD["lead_id"])
+            self.assertEqual(op["send_status"], "confirmado")
+            self.assertIn("related", op.get("evidence") or {})
+
+    def test_related_fallback_sin_lista_sigue_no_confirmado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tmp_store(tmp)
+            browser = FakeBrowser(ar_fields(), toast=False)
+            browser.related = {"state": "sin_lista"}
+            outcome = lab.send_for_lead(browser, LEAD, CONFIG, store, "camp")
+            self.assertEqual(outcome["status"], "documentado_wa_no_confirmado")
+            op = store.get_operation("camp", LEAD["lead_id"])
+            self.assertEqual(op["send_status"], "no_confirmado")
+            self.assertIn("related", op.get("evidence") or {})
 
     def test_click_reservado_crash_is_indeterminate(self):
         with tempfile.TemporaryDirectory() as tmp:

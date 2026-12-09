@@ -23,6 +23,7 @@ Todos en `automation_salesforce/tests/`:
 | `test_adversarial_turnos.py` | Contrato del testigo, simulación, desempeño | T01–T14, S01–S08, P01–P05 |
 | `test_adversarial_navegador.py` | Código productivo, fases 1 a 5 | N01–N18 |
 | `test_adversarial_integracion.py` | Aislamiento, apertura, testigo en el producto, alertas, corrida conjunta | I01–I14 |
+| `test_run_close_queue.py` · `test_run_read_intentos.py` · `test_run_document_queue.py` | Réplica de N08 en cada runner (clase `MainReviveAdversarialTests`) | 1 por runner |
 
 Scripts de medición (solo lectura), en esta carpeta:
 
@@ -67,8 +68,14 @@ Las tres suites también corren dentro de `python harness.py test`.
 | T01–T13 contra `BrowserLease` | Ejecutadas: 13 fallos esperados (el módulo no existe) |
 | N01–N18 | Ejecutadas: N05 en verde, 17 fallos esperados. Con `ADVERSARIAL_FASE=9` cada una falló por el defecto que ataca |
 | T14 e I01–I14 | **Escritas sin ejecutar** (solo lint y compilación) |
+| Réplicas de N08 (tarea 1.6) | Ejecutadas: 3 fallos esperados; con `ADVERSARIAL_FASE=1` cada una falló por el defecto que ataca (sesión liberada reutilizada) |
 | `_monitor_aislado` (ayudante compartido) | Cambió una línea después de la última ejecución (inyecta `open_lease`) |
 | Corrida vía `python harness.py test` (modo discover) | No verificada con los archivos nuevos |
+
+**WhatsApp diferido por decisión del usuario:** las pruebas de la fase 5 (N18
+y las que cubran `mark_confirmed` atómico) quedan pendientes mientras otro
+frente implementa `endurecer-confirmacion-whatsapp-laboratorio`. No quitar
+sus marcas ni exigir `ADVERSARIAL_FASE=5` hasta que ese trabajo se cierre.
 
 Al ejecutar por primera vez: si T14 o una I falla después de implementar su
 tarea, revisar primero el andamiaje de la prueba contra el contrato de D12.
@@ -185,7 +192,6 @@ No se entregan porque dependen de andamiaje o de interfaz que todavía no existe
 
 | Tarea | Prueba a escribir | Exigencia |
 | --- | --- | --- |
-| 1.6 | N08 replicada para cierre, lectura y documentación | Misma aserción que N08 |
 | 2.6 | Spike del adjunte colgado | Reproducir con Edge de prueba, sin Salesforce |
 | 3.7 | UI: texto de cola y estado `espera_turno` | En `tests/test_ui_monitor.py` |
 | 4.2–4.3 | Vigía de alertas dentro del servidor | Aviso de Windows solo al activarse |

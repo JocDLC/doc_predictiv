@@ -343,10 +343,11 @@ def create_driver(browser: str, executable: Path, profile_directory: Path, debug
         # anti-suspensión: un navegador fantasma que el reinicio no
         # encuentra y cuyas pestañas se suspenden. El camino correcto es
         # launch_persistent_browser (restart): se falla claro y rápido.
-        raise RuntimeError(
+        raise BrowserAttachError(
             f"El navegador dedicado no está escuchando en {debugger_address}. "
             "Reiniciá el navegador del bot ('Reiniciar navegador del bot' "
-            "en la app o INICIAR.bat)."
+            "en la app o INICIAR.bat).",
+            wedged=False,
         )
     if attached:
         options.add_experimental_option("debuggerAddress", debugger_address)
@@ -363,16 +364,18 @@ def create_driver(browser: str, executable: Path, profile_directory: Path, debug
         try:
             driver = _create_driver_with_timeout(constructor, options, ATTACH_SESSION_TIMEOUT_SECONDS)
         except WebDriverException as error:
-            raise RuntimeError(
+            raise BrowserAttachError(
                 "No se pudo conectar al navegador persistente en "
-                f"{debugger_address}. Revisá que la ventana dedicada esté abierta."
+                f"{debugger_address}. Revisá que la ventana dedicada esté abierta.",
+                wedged=False,
             ) from error
         except RuntimeError as error:
-            raise RuntimeError(
+            raise BrowserAttachError(
                 "No se pudo conectar al navegador persistente en "
                 f"{debugger_address} ({ATTACH_SESSION_TIMEOUT_SECONDS} s). El puerto de "
                 "depuración parece trabado: reiniciá el navegador dedicado del bot "
-                "('Reiniciar navegador del bot' en la app o INICIAR.bat)."
+                "('Reiniciar navegador del bot' en la app o INICIAR.bat).",
+                wedged=True,
             ) from error
     else:
         driver = constructor(options=options)
@@ -392,8 +395,24 @@ def create_driver(browser: str, executable: Path, profile_directory: Path, debug
     return driver
 
 
+class BrowserAttachError(RuntimeError):
+    """El adjunte al navegador dedicado no formó una sesión WebDriver.
+
+    ``wedged`` es True cuando el puerto responde pero ``NEW_SESSION`` cuelga
+    (el fallo dominante del mapa de errores); False cuando el navegador
+    directamente no está escuchando. Hereda de ``RuntimeError`` para que los
+    ``except RuntimeError`` existentes sigan funcionando.
+    """
+
+    def __init__(self, mensaje: str, *, wedged: bool = False):
+        super().__init__(mensaje)
+        self.wedged = wedged
+
+
 # Marcas de sesión/transporte muerto. Un TimeoutException de espera de
 # elemento NO entra: ese es un problema del lead, no de la sesión.
+# "no such window" tampoco: la pestaña se cerró pero la sesión sigue viva
+# — con reabrir una ventana alcanza, no hace falta recrear la sesión.
 _DEAD_SESSION_MARKERS = (
     "invalid session id",
     "session deleted",
@@ -402,11 +421,13 @@ _DEAD_SESSION_MARKERS = (
     "target closed",
     "chrome not reachable",
     "unable to connect to renderer",
-    "no such window",
     "read timed out",
     "max retries exceeded",
     "connection refused",
 )
+
+# Marcas de ventana/pestaña perdida con sesión viva.
+_WINDOW_LOST_MARKERS = ("no such window", "window handle", "handle not found")
 
 
 def is_driver_wedge(error: BaseException) -> bool:
@@ -426,6 +447,51 @@ def is_driver_wedge(error: BaseException) -> bool:
     return any(fragment in marker for fragment in _DEAD_SESSION_MARKERS)
 
 
+def is_window_lost(error: BaseException) -> bool:
+    """True si la ventana/pestaña se cerró pero la sesión sigue viva.
+
+    Caso distinto del wedge: ``NoSuchWindowException`` (el usuario cerró la
+    pestaña, un popup se autodestruyó) se remedia reabriendo una ventana con
+    ``switch_to.new_window()``, sin tirar ni recrear la sesión WebDriver.
+    """
+    marker = str(error).lower()
+    return any(fragment in marker for fragment in _WINDOW_LOST_MARKERS)
+
+
+def evaluar_calentamiento(segundos, pestanas, salesforce):
+    """Decisión pura del calentamiento tras un reinicio (D7).
+
+    ``listo``: al menos 20 s desde el reinicio y las dos sondas bien —
+    pestañas restauradas y una pestaña de Salesforce presente.
+    ``calentamiento_fallido``: pasaron más de 120 s sin estar listo.
+    ``calentando``: cualquier otro caso.
+    """
+    if pestanas and salesforce and segundos >= 20:
+        return "listo"
+    if segundos > 120:
+        return "calentamiento_fallido"
+    return "calentando"
+
+
+def revive_driver_or_none(driver, *, release, create):
+    """Descarta la sesión wedgeada y adjunta una nueva.
+
+    ``release``/``create`` son las funciones del módulo llamador (así los
+    tests las siguen pudiendo parchear). Devuelve la sesión nueva o ``None``
+    si el reattach falló. Crucial: el llamador debe usar el retorno — la
+    sesión vieja queda liberada y no se puede seguir usando (antes el
+    driver stale wedgeaba todo el lote).
+    """
+    try:
+        (release or release_driver)(driver)
+    except Exception:  # noqa: BLE001 — liberar el cadáver es best-effort
+        pass
+    try:
+        return create()
+    except Exception:  # noqa: BLE001 — sin sesión nueva el lote se corta
+        return None
+
+
 def release_driver(driver, close_tab: bool = True) -> None:
     """Libera la sesión de WebDriver sin tumbar el navegador persistente.
 
@@ -437,6 +503,8 @@ def release_driver(driver, close_tab: bool = True) -> None:
     ``close_tab=False`` deja abierta la pestaña/ventana activa: lo usa el
     monitor, cuya ventana dedicada debe sobrevivir al ciclo para reutilizarla.
     """
+    if driver is None:
+        return
     if getattr(driver, "attached_to_persistent_browser", False):
         if close_tab:
             try:

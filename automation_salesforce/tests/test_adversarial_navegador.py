@@ -138,14 +138,12 @@ class _EstadoDelServidor(unittest.TestCase):
 class DeteccionAdversarialTests(_EstadoDelServidor):
     """Fase 1: clasificación del fallo y contador de auto-reinicio."""
 
-    @pendiente(fase=1, tarea="1.2")
     def test_n01_error_ajeno_con_la_palabra_navegador_no_es_navegador_trabado(self):
         with _monitor_aislado() as raiz, _navegador(run_cycle=ValueError("configuración del navegador inválida")):
             ui_server.monitor_tick(_config())
             self.assertEqual(_motivo_de_pausa(raiz), "error:ValueError")
             self.assertIsNotNone(ui_server.monitor_driver, "la sesión sana no se descarta")
 
-    @pendiente(fase=1, tarea="1.1")
     def test_n02_el_adjunte_fallido_lanza_una_excepcion_tipada(self):
         with (
             patch("browser_factory.debugger_is_listening", return_value=True),
@@ -157,14 +155,12 @@ class DeteccionAdversarialTests(_EstadoDelServidor):
         self.assertTrue(contexto.exception.wedged)
         self.assertIsInstance(contexto.exception, RuntimeError, "compatibilidad con los except existentes")
 
-    @pendiente(fase=1, tarea="1.2")
     def test_n03_el_fallo_dominante_se_detecta_por_tipo_sin_depender_del_texto(self):
         fallo = browser_factory.BrowserAttachError("sin sesión", wedged=True)
         with _monitor_aislado() as raiz, _navegador(create_driver=fallo):
             ui_server.monitor_tick(_config())
             self.assertEqual(_motivo_de_pausa(raiz), "navegador_trabado")
 
-    @pendiente(fase=1, tarea="1.3")
     def test_n04_un_error_previo_a_conectar_no_borra_la_cuenta_de_fallos(self):
         secuencia_deteccion = [EDGE, ValueError("config inválida"), EDGE]
         fallos = [_fallo_de_adjunte(), _fallo_de_adjunte()]
@@ -186,7 +182,6 @@ class DeteccionAdversarialTests(_EstadoDelServidor):
 class AutocuracionAdversarialTests(_EstadoDelServidor):
     """Fase 1: descartes sin bloqueo, hilo del monitor y runners."""
 
-    @pendiente(fase=1, tarea="1.4")
     def test_n06_descartar_una_sesion_muerta_no_bloquea_el_ciclo(self):
         muerta = Mock()
         type(muerta).current_url = PropertyMock(side_effect=RuntimeError("Read timed out"))
@@ -204,7 +199,6 @@ class AutocuracionAdversarialTests(_EstadoDelServidor):
             hilo.join(6)
         self.assertFalse(bloqueado, "el descarte esperó a release_driver")
 
-    @pendiente(fase=1, tarea="1.5")
     def test_n07_una_excepcion_en_un_tick_no_mata_el_hilo_del_monitor(self):
         parada = Mock()
         parada.wait.side_effect = [False, False, True]
@@ -212,7 +206,6 @@ class AutocuracionAdversarialTests(_EstadoDelServidor):
             ui_server.monitor_loop(_config(), parada)
         self.assertEqual(tick.call_count, 2)
 
-    @pendiente(fase=1, tarea="1.6")
     def test_n08_revive_fallido_no_reusa_la_sesion_liberada(self):
         from urllib3.exceptions import ReadTimeoutError
 
@@ -230,7 +223,6 @@ class AutocuracionAdversarialTests(_EstadoDelServidor):
         restantes = {lead["lead_id"] for lead in leads[1:]}
         self.assertFalse([fila for fila in filas if fila["lead_id"] in restantes and fila["status"] == "error"])
 
-    @pendiente(fase=1, tarea="1.7")
     def test_n09_ventana_perdida_no_es_sesion_muerta(self):
         ventana = RuntimeError("no such window: target window already closed")
         self.assertFalse(browser_factory.is_driver_wedge(ventana))
@@ -241,7 +233,6 @@ class AutocuracionAdversarialTests(_EstadoDelServidor):
 class ReinicioSeguroAdversarialTests(_EstadoDelServidor):
     """Fase 2: reinicio con bot vivo, calentamiento y reinicio fallido."""
 
-    @pendiente(fase=2, tarea="2.1")
     def test_n10_lanzar_un_bot_no_reinicia_el_navegador_de_otro_bot_vivo(self):
         ui_server.running_operations["documentacion"] = _operacion_viva()
         with (
@@ -254,7 +245,6 @@ class ReinicioSeguroAdversarialTests(_EstadoDelServidor):
         reiniciar.assert_not_called()
         self.assertIsNotNone(error)
 
-    @pendiente(fase=2, tarea="2.2")
     def test_n11_calentamiento_exige_tiempo_minimo_pestanas_y_salesforce(self):
         evaluar = browser_factory.evaluar_calentamiento
         casos = [
@@ -269,7 +259,6 @@ class ReinicioSeguroAdversarialTests(_EstadoDelServidor):
             with self.subTest(segundos=segundos, pestanas=pestanas, salesforce=salesforce):
                 self.assertEqual(evaluar(segundos, pestanas, salesforce), esperado)
 
-    @pendiente(fase=2, tarea="2.3")
     def test_n12_incidente_del_5_de_diciembre_bot_no_sale_contra_navegador_frio(self):
         tarea = {"route": "/run-laboratorio", "operation": "laboratorio", "enqueued_at": "2026-12-05T14:22:10Z"}
         with (
@@ -286,7 +275,6 @@ class ReinicioSeguroAdversarialTests(_EstadoDelServidor):
         arrancar.assert_not_called()
         self.assertEqual(ui_server.pending_operations, [tarea], "la corrida sigue encolada")
 
-    @pendiente(fase=2, tarea="2.3")
     def test_n13_el_monitor_no_se_adjunta_durante_el_calentamiento(self):
         with (
             _monitor_aislado(),
@@ -296,7 +284,6 @@ class ReinicioSeguroAdversarialTests(_EstadoDelServidor):
             ui_server.monitor_tick(_config())
             mocks["create_driver"].assert_not_called()
 
-    @pendiente(fase=2, tarea="2.4")
     def test_n14_reinicio_que_no_abre_el_puerto_se_avisa(self):
         with (
             _monitor_aislado(),
@@ -316,7 +303,6 @@ class ReinicioSeguroAdversarialTests(_EstadoDelServidor):
 class TurnosEnElServidorAdversarialTests(_EstadoDelServidor):
     """Fase 3: el monitor no se pausa por un bot y corre un bot a la vez."""
 
-    @pendiente(fase=3, tarea="3.5")
     def test_n15_el_monitor_cicla_aunque_haya_un_bot_corriendo(self):
         ui_server.running_operations["distribucion"] = _operacion_viva()
         with _monitor_aislado() as raiz, _navegador() as mocks, patch("ui_server.TURNOS_ACTIVOS", True, create=True):
@@ -324,7 +310,6 @@ class TurnosEnElServidorAdversarialTests(_EstadoDelServidor):
             mocks["run_cycle"].assert_called_once()
             self.assertNotEqual(_motivo_de_pausa(raiz), "run_activo")
 
-    @pendiente(fase=3, tarea="3.5")
     def test_n16_un_bot_distinto_se_encola_mientras_otro_corre(self):
         ui_server.running_operations["documentacion"] = _operacion_viva()
         servidor = ThreadingHTTPServer(("127.0.0.1", 0), ui_server.make_handler("token-x"))

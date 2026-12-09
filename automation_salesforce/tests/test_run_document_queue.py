@@ -8,6 +8,11 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 import run_document_queue
+
+try:
+    import sinteticos as sim
+except ImportError:  # corrida por id: python -m unittest tests.test_run_document_queue
+    from tests import sinteticos as sim
 from run_document_queue import (
     ask_lead_action,
     fail_lead,
@@ -378,6 +383,91 @@ class RunDocumentQueueTests(unittest.TestCase):
         self.assertNotIn("SaveEdit", source)
         self.assertNotIn("save_record", source)
         self.assertNotIn("updateRecord", source)
+
+
+class MainReviveAdversarialTests(unittest.TestCase):
+    """Réplica de N08 (documentación): un revive fallido no reusa la sesión.
+
+    Marcada ``@pendiente(fase=1, tarea="1.6")``: hoy es un fallo esperado y
+    pasa cuando el runner use ``revive_driver_or_none`` — los leads restantes
+    quedan ``pendiente`` y la corrida sale distinto de cero (ver
+    ``openspec/changes/resiliencia-navegador-turnos/PRUEBAS_ADVERSARIALES.md``).
+    """
+
+    def _run_main(self, root: Path, leads=None, drivers=None, lightning=None, mocks=None):
+        queue_directory = root / "queues"
+        queue_directory.mkdir(parents=True, exist_ok=True)
+        queue_path = queue_directory / "cola_documentacion_activa.json"
+        results_path = queue_directory / "cola_documentacion_activa.resultado.json"
+        config = {
+            "browser": "edge",
+            "profile_directory": str(root / "perfil"),
+            "salesforce_url": "https://sf.example",
+            "log_directory": str(root / "logs"),
+            "screenshot_directory": str(root / "capturas"),
+            "queue_directory": "queues",
+            "ui_output_directory": "ui_output",
+            "timeouts": {"page_load_seconds": 5},
+        }
+        queue_payload = {
+            "country": "argentina",
+            "run_id": "test-run",
+            "source_file": "sintetico.csv",
+            "leads": leads if leads is not None else [{"lead_id": "00QSYN000000001AAA", "attempts": []}],
+        }
+        mocks = {
+            "load_config": Mock(return_value=config),
+            "queue_directory_from_config": Mock(return_value=queue_directory),
+            "load_queue_file": Mock(return_value=queue_payload),
+            "create_logger": Mock(),
+            "detect_browser": Mock(return_value=("edge", root / "edge.exe")),
+            "local_path": Mock(return_value=root / "perfil"),
+            "create_driver": Mock(side_effect=drivers) if drivers else Mock(),
+            "release_driver": Mock(),
+            "prompt_for_manual_authentication": Mock(),
+            "wait_for_lightning_ready": lightning if lightning is not None else Mock(),
+            "find_field_text": Mock(return_value=""),
+            "find_field_value": Mock(return_value=""),
+            "find_other_information": Mock(return_value=""),
+            "capture_failure": Mock(return_value=Path("cap.png")),
+            "record_snapshot": Mock(),
+            **(mocks or {}),
+        }
+        output = io.StringIO()
+        try:
+            with (
+                patch.object(run_document_queue, "ROOT", root),
+                patch.multiple(run_document_queue, **mocks),
+                redirect_stdout(output),
+            ):
+                exit_code = run_document_queue.main(["--auto", str(queue_path)])
+        except SystemExit as error:
+            exit_code = error.code if isinstance(error.code, int) else 1
+        except Exception:
+            exit_code = -1  # abortó sin código limpio: también distinto de cero
+        return exit_code, output.getvalue(), results_path, mocks
+
+    def test_revive_fallido_no_reusa_la_sesion_liberada(self):
+        """Si el reattach falla (puerto trabado), el próximo lead no debe
+        navegar con la sesión liberada ni quedar 'error': la corrida aborta."""
+        from urllib3.exceptions import ReadTimeoutError
+
+        leads = [{"lead_id": lead_id, "attempts": []} for lead_id in sim.leads_sinteticos(3)]
+        liberada = Mock()
+        wedge = ReadTimeoutError(None, "/", "Read timed out.")
+        sesiones = [liberada, RuntimeError("No se pudo conectar al navegador persistente")]
+        with TemporaryDirectory() as tmp:
+            codigo, _salida, resultados_path, _mocks = self._run_main(
+                Path(tmp),
+                leads=leads,
+                drivers=sesiones,
+                lightning=Mock(side_effect=[wedge, None, None]),
+            )
+            filas = json.loads(resultados_path.read_text(encoding="utf-8")) if resultados_path.exists() else []
+        self.assertEqual(liberada.get.call_count, 1, "ningún lead posterior usa la sesión liberada")
+        self.assertNotEqual(codigo, 0)
+        restantes = {lead["lead_id"] for lead in leads[1:]}
+        self.assertFalse([fila for fila in filas if fila["lead_id"] in restantes and fila["status"] == "error"])
 
 
 if __name__ == "__main__":

@@ -53,6 +53,10 @@ PAUSE_RUN_ACTIVO = "run_activo"
 PAUSE_FUERA_DE_HORARIO = "fuera_de_horario"
 PAUSE_SESSION_LOST = "session_lost"
 PAUSE_SIN_BANDEJAS = "sin_bandejas"
+# Navegador recién reiniciado restaurando pestañas: adjuntar wedgea el puerto.
+PAUSE_CALENTANDO = "calentando"
+# El testigo del navegador no se obtuvo dentro del tope (un bot lo retiene).
+PAUSE_ESPERA_TURNO = "espera_turno"
 
 HHMM_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 

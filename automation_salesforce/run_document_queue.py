@@ -8,6 +8,7 @@ reabre el Lead y verifica que el texto quedó persistido antes de seguir.
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import sys
 import time
@@ -18,7 +19,15 @@ from selenium.common.exceptions import TimeoutException, WebDriverException
 from urllib3.exceptions import HTTPError
 
 from attempt_identity import partition_attempts
-from browser_factory import create_driver, detect_browser, is_driver_wedge, release_driver
+from browser_lease import acquire_forever, open_lease
+from browser_factory import (
+    create_driver,
+    detect_browser,
+    is_driver_wedge,
+    is_window_lost,
+    release_driver,
+    revive_driver_or_none,
+)
 from comment_reader import (
     OTHER_INFORMATION_LABELS,
     build_record_url,
@@ -361,25 +370,50 @@ def main(argv: list[str] | None = None) -> int:
     # Presupuesto de sesiones de repuesto (ver distribución).
     revive_budget = 3
 
-    def revive_on_wedge(reason):
+    def revive_on_wedge(reason) -> bool:
         """Sesión muerta: descarta y readjunta para que el resto del lote
-        no falle en cascada (el lead afectado queda en 'error' una vez)."""
+        no falle en cascada (el lead afectado queda en 'error' una vez).
+
+        Devuelve False cuando el reattach falló: ``driver`` queda en None
+        (nunca apunta a la sesión liberada) y la corrida debe cortarse —
+        los leads restantes wedgearían igual con el puerto trabado."""
         nonlocal driver, revive_budget
+        if is_window_lost(reason):
+            # Pestaña cerrada con sesión viva: se repone una ventana sin
+            # gastar el presupuesto de reattach.
+            try:
+                driver.switch_to.new_window("tab")
+            except Exception:  # noqa: BLE001 — si la sesión también murió, el próximo wedge la reattacha
+                pass
+            return True
         if not is_driver_wedge(reason) or revive_budget <= 0:
-            return
+            return True
         revive_budget -= 1
         logger.error("Sesión WebDriver trabada; reattach para el próximo lead")
-        try:
-            release_driver(driver)
-            driver = create_driver(
+        driver = revive_driver_or_none(
+            driver,
+            release=release_driver,
+            create=lambda: create_driver(
                 browser,
                 executable,
                 profile_directory,
                 config.get("debugger_address", "127.0.0.1:9222"),
-            )
-        except (RuntimeError, WebDriverException):
-            pass  # el próximo wedge reintenta mientras quede presupuesto
+            ),
+        )
+        if driver is None:
+            logger.error("Reattach fallido; se corta la corrida")
+            return False
+        return True
 
+    # Testigo del navegador: un lead por turno; si el epoch cambió la sesión
+    # se recrea antes del próximo lead (ver distribución).
+    try:
+        testigo = open_lease(config)
+    except Exception:  # noqa: BLE001 — la coordinación nunca corta el trabajo
+        testigo = None
+    titular = f"documentacion-{os.getpid()}"
+    epoch_visto = testigo.epoch() if testigo is not None else 0
+    run_aborted = False
     try:
         prompt_for_manual_authentication(driver, config)
         batch_started_at = time.monotonic()
@@ -389,191 +423,244 @@ def main(argv: list[str] | None = None) -> int:
             context = lead_context(run_id, source_file, attempts)
             context["country"] = country
             print(f"\n=== Lead {index}/{len(leads)} ===")
-            next_int = 0
-            stage_seconds: dict[str, float] = {}
-            lead_started_at = time.monotonic()
+            cortar_latido = acquire_forever(testigo, titular, "bot")
             try:
-                # Salesforce es la fuente de verdad para la numeración del próximo INT.
-                record_url = build_record_url(
-                    config["salesforce_url"],
-                    lead_id,
-                    config.get("record_object_api_name", "Lead"),
-                )
-                stage_started_at = time.monotonic()
-                driver.get(record_url)
-                wait_for_lightning_ready(driver, timeout_seconds)
-                stage_seconds["navigation"] = time.monotonic() - stage_started_at
-                stage_started_at = time.monotonic()
-                # La marca "Lead duplicado" puede quedar en cualquiera de los
-                # dos campos según el país; se revisan ambos sin espera.
-                duplicate = is_duplicate_lead(find_field_text(driver, closure_labels))
-                stage_seconds["comment_check"] = time.monotonic() - stage_started_at
-                if not duplicate:
-                    stage_started_at = time.monotonic()
-                    existing_comment = read_attempts(driver, timeout_seconds)
-                    stage_seconds["field_read"] = time.monotonic() - stage_started_at
-                    duplicate = is_duplicate_lead(existing_comment)
-                if duplicate:
-                    stats["duplicado"] += 1
-                    duplicate_entry = result_entry(
+                if testigo is not None and testigo.epoch() != epoch_visto:
+                    # El navegador se reinició: la sesión vieja apunta a un
+                    # proceso muerto y hay que recrearla antes del lead.
+                    epoch_visto = testigo.epoch()
+                    nuevo = revive_driver_or_none(
+                        driver,
+                        release=release_driver,
+                        create=lambda: create_driver(
+                            browser,
+                            executable,
+                            profile_directory,
+                            config.get("debugger_address", "127.0.0.1:9222"),
+                        ),
+                    )
+                    if nuevo is None:
+                        logger.error("Reattach fallido tras reinicio; se corta la corrida")
+                        run_aborted = True
+                        break
+                    driver = nuevo
+                next_int = 0
+                stage_seconds: dict[str, float] = {}
+                lead_started_at = time.monotonic()
+                try:
+                    # Salesforce es la fuente de verdad para la numeración del próximo INT.
+                    record_url = build_record_url(
+                        config["salesforce_url"],
                         lead_id,
-                        "duplicado",
+                        config.get("record_object_api_name", "Lead"),
+                    )
+                    stage_started_at = time.monotonic()
+                    driver.get(record_url)
+                    wait_for_lightning_ready(driver, timeout_seconds)
+                    stage_seconds["navigation"] = time.monotonic() - stage_started_at
+                    stage_started_at = time.monotonic()
+                    # La marca "Lead duplicado" puede quedar en cualquiera de los
+                    # dos campos según el país; se revisan ambos sin espera.
+                    duplicate = is_duplicate_lead(find_field_text(driver, closure_labels))
+                    stage_seconds["comment_check"] = time.monotonic() - stage_started_at
+                    if not duplicate:
+                        stage_started_at = time.monotonic()
+                        existing_comment = read_attempts(driver, timeout_seconds)
+                        stage_seconds["field_read"] = time.monotonic() - stage_started_at
+                        duplicate = is_duplicate_lead(existing_comment)
+                    if duplicate:
+                        stats["duplicado"] += 1
+                        duplicate_entry = result_entry(
+                            lead_id,
+                            "duplicado",
+                            next_int,
+                            len(attempts),
+                            time.monotonic() - lead_started_at if auto_mode else None,
+                            stage_seconds if auto_mode else None,
+                            extra=context,
+                        )
+                        record_result(results_path, duplicate_entry)
+                        if auto_mode:
+                            batch_results.append(duplicate_entry)
+                        logger.info("Lead duplicado omitido: lead=%s", mask_lead_id(lead_id))
+                        print("Lead marcado como duplicado; no se documenta automáticamente.")
+                        continue
+                    next_int = next_attempt_number(existing_comment)
+                    # Solo se escriben los call_id ausentes; los ya presentes y los
+                    # ambiguos (sin call_id con campo cargado) no se duplican.
+                    missing_attempts, present_ids, unverifiable = partition_attempts(existing_comment, attempts)
+                    context["documented_call_ids"] = list(present_ids)
+                except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
+                    run_aborted = not revive_on_wedge(error)
+                    stats["error"] += 1
+                    failure_entry = fail(
+                        lead_id=lead_id,
+                        next_int=next_int,
+                        attempts_count=len(attempts),
+                        reason=error,
+                        elapsed_seconds=time.monotonic() - lead_started_at if auto_mode else None,
+                        stage_seconds=stage_seconds if auto_mode else None,
+                        extra=context,
+                    )
+                    if auto_mode:
+                        batch_results.append(failure_entry)
+                    if run_aborted:
+                        break
+                    continue
+
+                if not missing_attempts and not unverifiable:
+                    stats["ya_documentado"] += 1
+                    entry = result_entry(
+                        lead_id,
+                        "ya_documentado",
                         next_int,
                         len(attempts),
                         time.monotonic() - lead_started_at if auto_mode else None,
                         stage_seconds if auto_mode else None,
                         extra=context,
                     )
-                    record_result(results_path, duplicate_entry)
+                    record_result(results_path, entry)
+                    record_snapshot(
+                        snapshot_path,
+                        lead_id,
+                        existing_comment,
+                        run_id,
+                        field=attempt_field_key,
+                        country=country,
+                    )
                     if auto_mode:
-                        batch_results.append(duplicate_entry)
-                    logger.info("Lead duplicado omitido: lead=%s", mask_lead_id(lead_id))
-                    print("Lead marcado como duplicado; no se documenta automáticamente.")
-                    continue
-                next_int = next_attempt_number(existing_comment)
-                # Solo se escriben los call_id ausentes; los ya presentes y los
-                # ambiguos (sin call_id con campo cargado) no se duplican.
-                missing_attempts, present_ids, unverifiable = partition_attempts(existing_comment, attempts)
-                context["documented_call_ids"] = list(present_ids)
-            except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
-                revive_on_wedge(error)
-                stats["error"] += 1
-                failure_entry = fail(
-                    lead_id=lead_id,
-                    next_int=next_int,
-                    attempts_count=len(attempts),
-                    reason=error,
-                    elapsed_seconds=time.monotonic() - lead_started_at if auto_mode else None,
-                    stage_seconds=stage_seconds if auto_mode else None,
-                    extra=context,
-                )
-                if auto_mode:
-                    batch_results.append(failure_entry)
-                continue
-
-            if not missing_attempts and not unverifiable:
-                stats["ya_documentado"] += 1
-                entry = result_entry(
-                    lead_id,
-                    "ya_documentado",
-                    next_int,
-                    len(attempts),
-                    time.monotonic() - lead_started_at if auto_mode else None,
-                    stage_seconds if auto_mode else None,
-                    extra=context,
-                )
-                record_result(results_path, entry)
-                record_snapshot(
-                    snapshot_path,
-                    lead_id,
-                    existing_comment,
-                    run_id,
-                    field=attempt_field_key,
-                    country=country,
-                )
-                if auto_mode:
-                    batch_results.append(entry)
-                logger.info(
-                    "Lead ya documentado: lead=%s intentos=%d",
-                    mask_lead_id(lead_id),
-                    len(attempts),
-                )
-                print("Ya documentado en Salesforce; no se escribe nada.")
-                continue
-
-            if unverifiable and not missing_attempts:
-                stats["revision"] += 1
-                entry = result_entry(
-                    lead_id,
-                    "revision",
-                    next_int,
-                    len(attempts),
-                    time.monotonic() - lead_started_at if auto_mode else None,
-                    stage_seconds if auto_mode else None,
-                    extra=context,
-                )
-                record_result(results_path, entry)
-                if auto_mode:
-                    batch_results.append(entry)
-                logger.info(
-                    "Lead a revisión por identidad ambigua: lead=%s",
-                    mask_lead_id(lead_id),
-                )
-                print("Identidad ambigua (intento sin call_id sobre campo no vacío); se deja para revisión.")
-                continue
-
-            prepared = compose_attempts(existing_comment, next_int, missing_attempts)
-            print_lead_summary(lead_id, len(existing_comment), next_int, len(missing_attempts), len(prepared))
-            if not auto_mode:
-                action = ask_lead_action()
-                if action == "terminar":
-                    print("Cola interrumpida por el operador.")
-                    break
-                if action == "omitir":
-                    stats["omitido"] += 1
-                    logger.info("Lead omitido por el operador: lead=%s", mask_lead_id(lead_id))
-                    record_result(
-                        results_path,
-                        result_entry(lead_id, "omitido", next_int, len(attempts), extra=context),
+                        batch_results.append(entry)
+                    logger.info(
+                        "Lead ya documentado: lead=%s intentos=%d",
+                        mask_lead_id(lead_id),
+                        len(attempts),
                     )
+                    print("Ya documentado en Salesforce; no se escribe nada.")
                     continue
 
-            try:
-                # Solo carga el borrador; Guardar o Cancelar siguen siendo manuales
-                # salvo en modo --auto.
-                stage_started_at = time.monotonic()
-                prepare_other_information(
-                    driver,
-                    prepared,
-                    timeout_seconds,
-                    labels=attempt_labels,
-                    display_name=attempt_display,
-                )
-                stage_seconds["editor"] = time.monotonic() - stage_started_at
-            except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
-                revive_on_wedge(error)
-                stats["error"] += 1
-                failure_entry = fail(
-                    lead_id=lead_id,
-                    next_int=next_int,
-                    attempts_count=len(attempts),
-                    reason=error,
-                    elapsed_seconds=time.monotonic() - lead_started_at if auto_mode else None,
-                    stage_seconds=stage_seconds if auto_mode else None,
-                    extra=context,
-                )
-                if auto_mode:
-                    batch_results.append(failure_entry)
-                continue
+                if unverifiable and not missing_attempts:
+                    stats["revision"] += 1
+                    entry = result_entry(
+                        lead_id,
+                        "revision",
+                        next_int,
+                        len(attempts),
+                        time.monotonic() - lead_started_at if auto_mode else None,
+                        stage_seconds if auto_mode else None,
+                        extra=context,
+                    )
+                    record_result(results_path, entry)
+                    if auto_mode:
+                        batch_results.append(entry)
+                    logger.info(
+                        "Lead a revisión por identidad ambigua: lead=%s",
+                        mask_lead_id(lead_id),
+                    )
+                    print("Identidad ambigua (intento sin call_id sobre campo no vacío); se deja para revisión.")
+                    continue
 
-            if auto_mode:
-                verify_reloads = 0
+                prepared = compose_attempts(existing_comment, next_int, missing_attempts)
+                print_lead_summary(lead_id, len(existing_comment), next_int, len(missing_attempts), len(prepared))
+                if not auto_mode:
+                    action = ask_lead_action()
+                    if action == "terminar":
+                        print("Cola interrumpida por el operador.")
+                        break
+                    if action == "omitir":
+                        stats["omitido"] += 1
+                        logger.info("Lead omitido por el operador: lead=%s", mask_lead_id(lead_id))
+                        record_result(
+                            results_path,
+                            result_entry(lead_id, "omitido", next_int, len(attempts), extra=context),
+                        )
+                        continue
+
                 try:
+                    # Solo carga el borrador; Guardar o Cancelar siguen siendo manuales
+                    # salvo en modo --auto.
                     stage_started_at = time.monotonic()
-                    save_edit_form(driver, timeout_seconds)
-                    stage_seconds["save_settle"] = time.monotonic() - stage_started_at
-                    stage_started_at = time.monotonic()
-                    saved, persisted_length, verify_reloads = verify_saved_value(
-                        driver, record_url, prepared, timeout_seconds, labels=attempt_labels
+                    prepare_other_information(
+                        driver,
+                        prepared,
+                        timeout_seconds,
+                        labels=attempt_labels,
+                        display_name=attempt_display,
                     )
-                    stage_seconds["verification"] = time.monotonic() - stage_started_at
+                    stage_seconds["editor"] = time.monotonic() - stage_started_at
                 except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
-                    # El editor puede quedar cargando aunque el guardado haya
-                    # terminado: recargar el registro descarta el formulario
-                    # trabado y confirma el valor persistido antes de declarar
-                    # error (evita falsos errores por lentitud de Salesforce).
-                    revive_on_wedge(error)
-                    stage_seconds["save_settle"] = time.monotonic() - stage_started_at
-                    stage_started_at = time.monotonic()
+                    run_aborted = not revive_on_wedge(error)
+                    stats["error"] += 1
+                    failure_entry = fail(
+                        lead_id=lead_id,
+                        next_int=next_int,
+                        attempts_count=len(attempts),
+                        reason=error,
+                        elapsed_seconds=time.monotonic() - lead_started_at if auto_mode else None,
+                        stage_seconds=stage_seconds if auto_mode else None,
+                        extra=context,
+                    )
+                    if auto_mode:
+                        batch_results.append(failure_entry)
+                    if run_aborted:
+                        break
+                    continue
+
+                if auto_mode:
+                    verify_reloads = 0
                     try:
-                        driver.get(record_url)
-                        wait_for_lightning_ready(driver, timeout_seconds)
-                        persisted = read_attempts(driver, timeout_seconds)
-                        persisted_length = len(persisted)
-                        saved = normalize_persisted_text(persisted) == normalize_persisted_text(prepared)
-                    except (ValueError, TimeoutException, WebDriverException, HTTPError):
-                        saved = False
-                    stage_seconds["verification"] = time.monotonic() - stage_started_at
+                        stage_started_at = time.monotonic()
+                        save_edit_form(driver, timeout_seconds)
+                        stage_seconds["save_settle"] = time.monotonic() - stage_started_at
+                        stage_started_at = time.monotonic()
+                        saved, persisted_length, verify_reloads = verify_saved_value(
+                            driver, record_url, prepared, timeout_seconds, labels=attempt_labels
+                        )
+                        stage_seconds["verification"] = time.monotonic() - stage_started_at
+                    except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
+                        # El editor puede quedar cargando aunque el guardado haya
+                        # terminado: recargar el registro descarta el formulario
+                        # trabado y confirma el valor persistido antes de declarar
+                        # error (evita falsos errores por lentitud de Salesforce).
+                        if not revive_on_wedge(error):
+                            stats["error"] += 1
+                            batch_results.append(
+                                fail(
+                                    lead_id=lead_id,
+                                    next_int=next_int,
+                                    attempts_count=len(attempts),
+                                    reason=error,
+                                    elapsed_seconds=time.monotonic() - lead_started_at,
+                                    stage_seconds=stage_seconds,
+                                    extra=context,
+                                )
+                            )
+                            run_aborted = True
+                            break
+                        stage_seconds["save_settle"] = time.monotonic() - stage_started_at
+                        stage_started_at = time.monotonic()
+                        try:
+                            driver.get(record_url)
+                            wait_for_lightning_ready(driver, timeout_seconds)
+                            persisted = read_attempts(driver, timeout_seconds)
+                            persisted_length = len(persisted)
+                            saved = normalize_persisted_text(persisted) == normalize_persisted_text(prepared)
+                        except (ValueError, TimeoutException, WebDriverException, HTTPError):
+                            saved = False
+                        stage_seconds["verification"] = time.monotonic() - stage_started_at
+                        if not saved:
+                            stats["error"] += 1
+                            batch_results.append(
+                                fail(
+                                    lead_id=lead_id,
+                                    next_int=next_int,
+                                    attempts_count=len(attempts),
+                                    reason=error,
+                                    elapsed_seconds=time.monotonic() - lead_started_at,
+                                    stage_seconds=stage_seconds,
+                                    extra=context,
+                                )
+                            )
+                            continue
                     if not saved:
                         stats["error"] += 1
                         batch_results.append(
@@ -581,81 +668,73 @@ def main(argv: list[str] | None = None) -> int:
                                 lead_id=lead_id,
                                 next_int=next_int,
                                 attempts_count=len(attempts),
-                                reason=error,
+                                reason=ValueError(
+                                    "El guardado no se verificó al releer el registro "
+                                    f"(esperados={len(prepared)} leidos={persisted_length})."
+                                ),
                                 elapsed_seconds=time.monotonic() - lead_started_at,
                                 stage_seconds=stage_seconds,
+                                verify_reloads=verify_reloads,
                                 extra=context,
                             )
                         )
                         continue
-                if not saved:
-                    stats["error"] += 1
-                    batch_results.append(
-                        fail(
-                            lead_id=lead_id,
-                            next_int=next_int,
-                            attempts_count=len(attempts),
-                            reason=ValueError(
-                                "El guardado no se verificó al releer el registro "
-                                f"(esperados={len(prepared)} leidos={persisted_length})."
-                            ),
-                            elapsed_seconds=time.monotonic() - lead_started_at,
-                            stage_seconds=stage_seconds,
-                            verify_reloads=verify_reloads,
-                            extra=context,
-                        )
+                    written_ids = [attempt["call_id"] for attempt in missing_attempts if attempt.get("call_id")]
+                    context["documented_call_ids"] = list(present_ids) + written_ids
+                    context["added_call_ids"] = written_ids
+                    final_status = "parcial" if unverifiable else "guardado"
+                    stats[final_status] += 1
+                    # El snapshot se guarda solo localmente; el resultado no contiene texto.
+                    stage_started_at = time.monotonic()
+                    record_snapshot(
+                        snapshot_path,
+                        lead_id,
+                        read_attempts(driver, timeout_seconds),
+                        run_id,
+                        context["documented_call_ids"],
+                        field=attempt_field_key,
+                        country=country,
                     )
+                    stage_seconds["snapshot"] = time.monotonic() - stage_started_at
+                    logger.info(
+                        "Lead %s y verificado: lead=%s proximo_int=%d intentos=%d",
+                        final_status,
+                        mask_lead_id(lead_id),
+                        next_int,
+                        len(attempts),
+                    )
+                    saved_entry = result_entry(
+                        lead_id,
+                        final_status,
+                        next_int,
+                        len(attempts),
+                        time.monotonic() - lead_started_at,
+                        stage_seconds,
+                        verify_reloads,
+                        context,
+                    )
+                    record_result(results_path, saved_entry)
+                    batch_results.append(saved_entry)
                     continue
-                written_ids = [attempt["call_id"] for attempt in missing_attempts if attempt.get("call_id")]
-                context["documented_call_ids"] = list(present_ids) + written_ids
-                context["added_call_ids"] = written_ids
-                final_status = "parcial" if unverifiable else "guardado"
-                stats[final_status] += 1
-                # El snapshot se guarda solo localmente; el resultado no contiene texto.
-                stage_started_at = time.monotonic()
-                record_snapshot(
-                    snapshot_path,
-                    lead_id,
-                    read_attempts(driver, timeout_seconds),
-                    run_id,
-                    context["documented_call_ids"],
-                    field=attempt_field_key,
-                    country=country,
-                )
-                stage_seconds["snapshot"] = time.monotonic() - stage_started_at
+
                 logger.info(
-                    "Lead %s y verificado: lead=%s proximo_int=%d intentos=%d",
-                    final_status,
+                    "Borrador cargado sin guardado: lead=%s proximo_int=%d intentos=%d",
                     mask_lead_id(lead_id),
                     next_int,
-                    len(attempts),
+                    len(missing_attempts),
                 )
-                saved_entry = result_entry(
-                    lead_id,
-                    final_status,
-                    next_int,
-                    len(attempts),
-                    time.monotonic() - lead_started_at,
-                    stage_seconds,
-                    verify_reloads,
-                    context,
+                wait_for_manual_decision(driver, attempt_labels, attempt_display)
+                stats["preparado"] += 1
+                record_result(
+                    results_path,
+                    result_entry(lead_id, "preparado", next_int, len(attempts), extra=context),
                 )
-                record_result(results_path, saved_entry)
-                batch_results.append(saved_entry)
-                continue
-
-            logger.info(
-                "Borrador cargado sin guardado: lead=%s proximo_int=%d intentos=%d",
-                mask_lead_id(lead_id),
-                next_int,
-                len(missing_attempts),
-            )
-            wait_for_manual_decision(driver, attempt_labels, attempt_display)
-            stats["preparado"] += 1
-            record_result(
-                results_path,
-                result_entry(lead_id, "preparado", next_int, len(attempts), extra=context),
-            )
+            finally:
+                # Turno cedido siempre al terminar el lead (nunca a mitad).
+                if cortar_latido is not None:
+                    cortar_latido()
+                if testigo is not None:
+                    testigo.release(titular)
     finally:
         # Libera únicamente el driver que este runner creó o al que se adjuntó.
         release_driver(driver)
@@ -677,7 +756,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Resultados: {results_path}")
     if auto_mode:
         print(f"Métricas: {metrics_path}")
-    return 0
+    return 1 if run_aborted else 0
 
 
 if __name__ == "__main__":

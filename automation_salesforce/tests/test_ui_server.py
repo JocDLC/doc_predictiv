@@ -1,4 +1,5 @@
 import json
+import os
 import threading
 import time
 import unittest
@@ -232,7 +233,9 @@ class UiServerApiTests(unittest.TestCase):
         import ui_server
 
         cfg = {"browser": "edge", "profile_directory": "perfil"}
-        wedged = RuntimeError("No se pudo conectar al navegador persistente: puerto trabado")
+        from browser_factory import BrowserAttachError
+
+        wedged = BrowserAttachError("No se pudo conectar al navegador persistente: puerto trabado", wedged=True)
         with (
             patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
             patch("ui_server.create_driver", side_effect=wedged) as create,
@@ -248,7 +251,8 @@ class UiServerApiTests(unittest.TestCase):
         runner.poll.return_value = None
         ui_server.running_operations["documentacion"] = runner
         try:
-            status, payload = self._post("/api/restart-browser")
+            with patch("ui_server.TURNOS_ACTIVOS", False):
+                status, payload = self._post("/api/restart-browser")
             self.assertEqual(status, 202)
             self.assertEqual(payload["status"], "encolado")
             self.assertEqual(ui_server.pending_operations[0]["route"], "restart_browser")
@@ -276,7 +280,8 @@ class UiServerApiTests(unittest.TestCase):
         runner.poll.return_value = None
         ui_server.running_operations["documentacion"] = runner
         try:
-            status, payload = self._post("/api/restart-browser")
+            with patch("ui_server.TURNOS_ACTIVOS", False):
+                status, payload = self._post("/api/restart-browser")
             self.assertEqual(status, 202)
             self.assertEqual(payload["status"], "encolado")
         finally:
@@ -504,6 +509,9 @@ class UiServerApiTests(unittest.TestCase):
             patch.object(ui_server, "ROOT", Path(tmp)),
             patch.object(ui_server, "load_config", return_value={}),
             patch("ui_server.debugger_is_listening", return_value=True),
+            # Sin ciclo reciente: la sonda de adjunte no se omite (un tick
+            # exitoso de otro test dejaría el testigo fresco y no probaría).
+            patch.object(ui_server, "last_ok_cycle_monotonic", 0.0),
             # El puerto responde /json pero la sesión de Selenium no se crea:
             # es el estado trabado real. Tras el reinicio la sonda ya pasa.
             patch("ui_server.debugger_http_ready", return_value=True),
@@ -1470,7 +1478,7 @@ class UiServerMonitorTests(unittest.TestCase):
         runner.poll.return_value = None
         ui_server.running_operations["documentacion"] = runner
         try:
-            with patch("ui_server.start_manual_check") as check:
+            with patch("ui_server.start_manual_check") as check, patch("ui_server.TURNOS_ACTIVOS", False):
                 ui_server.pending_operations.append(
                     {"route": "monitor_check", "operation": "monitor_check"}
                 )
@@ -1551,6 +1559,13 @@ class MonitorTickTests(unittest.TestCase):
         ui_server.monitor_driver = None
         ui_server.running_operations.clear()
         ui_server.pending_operations.clear()
+        # El gate de calentamiento depende del reloj de pared: sin parchear,
+        # un reinicio reciente pausa el ciclo y los tests quedan a merced del
+        # orden/timing de la suite. "listo" es el default; cada test que
+        # necesita otro estado lo parchea localmente.
+        patcher = patch("ui_server.estado_calentamiento", return_value="listo")
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         import ui_server
@@ -1605,13 +1620,14 @@ class MonitorTickTests(unittest.TestCase):
         return Path(tmp) / "monitor_state.json"
 
     def test_tick_pauses_while_a_run_is_active(self):
+        """Sin turnos (flag apagado) una corrida viva autopausa el ciclo."""
         import ui_server
 
         runner = unittest.mock.Mock()
         runner.poll.return_value = None
         ui_server.running_operations["documentacion"] = runner
         try:
-            with TemporaryDirectory() as tmp, self._enabled_state(tmp), patch("ui_server.detect_browser") as detect:
+            with TemporaryDirectory() as tmp, self._enabled_state(tmp), patch("ui_server.detect_browser") as detect, patch("ui_server.TURNOS_ACTIVOS", False):
                 events = ui_server.monitor_tick(self._config(tmp))
                 self.assertEqual(events, [])
                 detect.assert_not_called()
@@ -1785,6 +1801,7 @@ class MonitorTickTests(unittest.TestCase):
         import time
 
         import ui_server
+        from browser_factory import BrowserAttachError
 
         ui_server.consecutive_browser_failures = 0
         # Pasado el cooldown pero dentro del reinicio programado de 4 h —
@@ -1796,7 +1813,9 @@ class MonitorTickTests(unittest.TestCase):
                     patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
                     patch(
                         "ui_server.create_driver",
-                        side_effect=RuntimeError("El puerto de depuración parece trabado"),
+                        side_effect=BrowserAttachError(
+                            "El puerto de depuración parece trabado", wedged=True
+                        ),
                     ),
                     patch("ui_server.restart_browser") as restart,
                 ):
@@ -1812,6 +1831,7 @@ class MonitorTickTests(unittest.TestCase):
         import time
 
         import ui_server
+        from browser_factory import BrowserAttachError
 
         ui_server.consecutive_browser_failures = 0
         ui_server.browser_started_monotonic = time.monotonic() - ui_server.AUTO_RESTART_COOLDOWN_SECONDS - 1
@@ -1821,7 +1841,9 @@ class MonitorTickTests(unittest.TestCase):
                     patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
                     patch(
                         "ui_server.create_driver",
-                        side_effect=RuntimeError("El puerto de depuración parece trabado"),
+                        side_effect=BrowserAttachError(
+                            "El puerto de depuración parece trabado", wedged=True
+                        ),
                     ),
                     patch("ui_server.restart_browser") as restart,
                 ):
@@ -1838,6 +1860,7 @@ class MonitorTickTests(unittest.TestCase):
         import time
 
         import ui_server
+        from browser_factory import BrowserAttachError
 
         ui_server.consecutive_browser_failures = 0
         ui_server.browser_started_monotonic = time.monotonic()
@@ -1847,7 +1870,9 @@ class MonitorTickTests(unittest.TestCase):
                     patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
                     patch(
                         "ui_server.create_driver",
-                        side_effect=RuntimeError("El puerto de depuración parece trabado"),
+                        side_effect=BrowserAttachError(
+                            "El puerto de depuración parece trabado", wedged=True
+                        ),
                     ),
                     patch("ui_server.restart_browser") as restart,
                 ):
@@ -2209,7 +2234,7 @@ class MonitorTickTests(unittest.TestCase):
         ui_server.running_operations["documentacion"] = runner
         try:
             with TemporaryDirectory() as tmp, self._enabled_state(tmp):
-                with patch("ui_server.detect_browser") as detect:
+                with patch("ui_server.detect_browser") as detect, patch("ui_server.TURNOS_ACTIVOS", False):
                     ui_server.monitor_tick(self._config(tmp), force=True)
                 detect.assert_not_called()
                 saved = json.loads((Path(tmp) / "monitor_state.json").read_text(encoding="utf-8"))
@@ -2774,7 +2799,7 @@ class AperturaApiTests(unittest.TestCase):
         desde, hasta, _ = self._rango()
         with (
             patch("ui_server._attach_monitor_driver", side_effect=RuntimeError("sin navegador")),
-            patch("ui_server._drop_monitor_driver"),
+            patch("ui_server._drop_monitor_driver_async"),
         ):
             status, body = self._post("/api/apertura/preview", {"bandeja": "AR", "desde": desde, "hasta": hasta})
         self.assertEqual(status, 502)
@@ -2795,7 +2820,7 @@ class AperturaApiTests(unittest.TestCase):
 
         with (
             patch("ui_server._attach_monitor_driver", side_effect=attach),
-            patch("ui_server._drop_monitor_driver") as drop,
+            patch("ui_server._drop_monitor_driver_async") as drop,
             patch("ui_server.open_report"),
             patch("ui_server.report_session_lost", return_value=False),
             patch("ui_server.read_bandeja_leads", return_value=(0, [])),
@@ -2809,7 +2834,7 @@ class AperturaApiTests(unittest.TestCase):
         desde, hasta, _ = self._rango()
         with (
             patch("ui_server._attach_monitor_driver", side_effect=RuntimeError("trabado")),
-            patch("ui_server._drop_monitor_driver") as drop,
+            patch("ui_server._drop_monitor_driver_async") as drop,
         ):
             status, body = self._post("/api/apertura/preview", {"bandeja": "AR", "desde": desde, "hasta": hasta})
         self.assertEqual(status, 502)
@@ -2944,6 +2969,15 @@ class HistorialApiTests(unittest.TestCase):
     def setUp(self):
         self._tmp = TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
+        # El historial vive bajo DOCUMENTADOR_HISTORY_DIR cuando está puesta
+        # (el harness la apunta a un temporal global): este test la ata a su
+        # propio temporal para sembrar y leer lo mismo que el endpoint.
+        env = patch.dict(
+            os.environ,
+            {"DOCUMENTADOR_HISTORY_DIR": str(Path(self._tmp.name) / "ui_output" / "monitor_history")},
+        )
+        env.start()
+        self.addCleanup(env.stop)
         self.queue_dir = Path(self._tmp.name) / "queues"
         self.queue_dir.mkdir()
         self.config = {

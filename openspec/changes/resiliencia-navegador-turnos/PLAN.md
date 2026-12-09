@@ -234,16 +234,36 @@ alertas verificadas por el usuario en la UI; mapa de errores regenerado;
 
 | Fase | Fecha | Tests | Medición | Observaciones |
 | --- | --- | --- | --- | --- |
-| 0 | | | | |
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
+| 0 | 2026-12-05 | 1041 OK (45 esperados), lint OK; adversariales: 70 (44 esperados) | línea base reproducida idéntica (8,8 %) | I01 en verde; 0.5 falta respaldo de eventos viejos (requiere autorización) |
+| 1 | 2026-12-09 | 1065 OK (35 esperados, todos de fases ≥2), lint OK, `openspec validate --strict` OK | pendiente medición tras deploy | `BrowserAttachError` tipada; clasificación por tipo; contador de 3 estados + reintento 30 s + umbral 2; descarte no bloqueante en `_monitor_driver`/`apertura_preview`/`restart_browser` + sonda `current_url` con tope de 10 s; `monitor_loop` con try/except; `revive_driver_or_none` en los 4 runners (reattach fallido aborta con exit≠0 y el resto queda pendiente); `is_window_lost` separado del wedge (reponer pestaña sin gastar presupuesto); N01–N09, I01–I02 y `revive_fallido`×3 en verde |
+| 2 | 2026-12-09 | 1065 OK (30 esperados), lint OK, validate --strict OK | pendiente medición tras deploy | `_ensure_browser_ready` no reinicia con bot vivo (N10); `evaluar_calentamiento` + `estado_calentamiento` por HTTP `/json` (N11); despacho y ciclo pausados en `calentando` (N12, N13); reinicio fallido → historial + SSE `reinicio_fallido` + campo `/api/monitor` (N14); sonda de adjunte omitida con ciclo OK <180 s (I03, I04). 2.6 (spike real Edge) y 2.8 (sync dist + medición 3 días) quedan para el usuario |
+| 3 | 2026-12-09 | 1065 OK (6 esperados, todos de fases ≥4), lint OK, validate --strict OK | pendiente medición tras deploy | `browser_lease.py` con contrato T01–T14 en verde (SQLite `BEGIN IMMEDIATE`, prioridad monitor, FIFO, latido 180 s, epoch, modo solitario); testigo por lead en los 5 runners (I05–I07); `_monitor_cycle` sin pausa `run_activo` bajo `TURNOS_ACTIVOS` y `espera_turno` a los 120 s (N15); `MAX_BOTS_ACTIVOS=1` encola la operación distinta (N16); testigo en `apertura_preview`/`apertura_confirm` (I08); `restart_browser` exclusivo + `bump_epoch` (I09); corrida conjunta monitor+bot (I10); textos UI actualizados (`espera_turno`, `calentando`, "un bot a la vez"). 3.9: suite/lint/validate OK; falta piloto real supervisado + medición de 3 días (usuario) |
 | 4 | | | | |
 | 5 | | | | |
 
 ### Síntoma del usuario reproducido (tarea 0.3)
 
-_Pendiente._
+Verificado en código el 2026-12-05 (commit `ea10ffa` + tests):
+
+- **`POST /run*` con `monitor_cycle_active=True`**: el manejador solo rechaza
+  cuando la MISMA operación está viva (`operation in live_operations()` → 202
+  `encolado`). Un ciclo del monitor no bloquea el despacho: pasa a
+  `_ensure_browser_ready`, sondea el puerto y arranca el runner en paralelo
+  (`test_run_allowed_while_monitor_cycle_active` lo fija en verde).
+- **Con el puerto trabado** (el caso real del usuario): la sonda
+  `debugger_http_ready`/`debugger_session_attachable` falla,
+  `_ensure_browser_ready` llama `restart_browser` y, si no recupera, responde
+  **503** "el puerto de depuración quedó trabado…". Si la tarea quedó
+  encolada por operación ocupada, `_drain_pending_locked` la retiene mientras
+  el puerto no responda con el aviso "la tarea sigue encolada"
+  (`test_run_rejects_when_the_debugger_port_is_wedged`).
+- **Monitor con un bot vivo**: `live_operations()` pone el ciclo en
+  `paused_reason=run_activo` y el monitor no lee la bandeja (74 ciclos ≈ 2,5 h
+  en la línea base; `test_monitor_check_stays_queued_while_a_run_is_live`
+  muestra que la revisión manual también espera).
+- **Síntoma traducido**: "se encola" = 202 encolado que no despacha por
+  puerto muerto; "no funciona" = 503 directo tras el reinicio fallido. El
+  monitor además quedaba ciego (`run_activo`) durante toda la corrida.
 
 ### Clasificación de tomas en `error` (tarea 0.5)
 
@@ -255,7 +275,20 @@ _Pendiente._
 
 ### Duración por lead de cada runner (tarea 3.2)
 
-_Pendiente._
+Medido el 2026-12-05 sobre resultados reales (fixture `tests/fixtures/rangos_normales.json`; segundos por lead/ciclo):
+
+| Tarea | Muestras | p50 | p95 | máx |
+| --- | --- | --- | --- | --- |
+| documentación | 534 | 17,5 | 22,8 | 47,9 |
+| cierre | 392 | 32,5 | 42,6 | 78,2 |
+| distribución | 40 | 34,7 | 38,9 | 39,6 |
+| lectura | 14 | 6,3 | 8,3 | 8,3 |
+| laboratorio | 6 | 36,3 | 70,5 | 70,5 |
+| ciclo del monitor | 331 | 19,3 | 57,0 | 90,3 |
+
+Ningún p95 supera 120 s — la caducidad del testigo (180 s) cubre el peor caso
+con margen. Laboratorio tiene muestra chica (6): su rango queda provisorio
+hasta medir 30 leads.
 
 ## Pendientes fuera de este cambio
 

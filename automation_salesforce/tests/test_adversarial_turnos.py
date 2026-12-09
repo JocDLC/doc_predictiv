@@ -163,7 +163,6 @@ class TestigoReferenciaContratoTests(ContratoTestigo, unittest.TestCase):
         return sim.TestigoReferencia(reloj, ttl_seconds=ttl)
 
 
-@sim.pendiente(fase=3, tarea="3.1")
 class TestigoProduccionContratoTests(ContratoTestigo, unittest.TestCase):
     """El testigo real (SQLite) debe cumplir el mismo contrato."""
 

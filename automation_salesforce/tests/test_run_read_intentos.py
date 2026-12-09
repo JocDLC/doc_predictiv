@@ -1,12 +1,19 @@
+import io
 import itertools
 import json
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 import run_read_intentos_queue
 from run_read_intentos_queue import read_one_lead, wait_field_ready
+
+try:
+    import sinteticos as sim
+except ImportError:  # corrida por id: python -m unittest tests.test_run_read_intentos
+    from tests import sinteticos as sim
 
 LEAD = {"lead_id": "00Q000000000001AAA"}
 CONFIG = {
@@ -153,6 +160,82 @@ class WaitFieldReadyTests(unittest.TestCase):
             patch("run_read_intentos_queue.time.monotonic", side_effect=itertools.count(0, 10)),
         ):
             self.assertFalse(wait_field_ready(driver, ("campo",), 3))
+
+
+class MainReviveAdversarialTests(unittest.TestCase):
+    """Réplica de N08 (lectura): un revive fallido no reusa la sesión liberada.
+
+    Marcada ``@pendiente(fase=1, tarea="1.6")``: hoy es un fallo esperado y
+    pasa cuando el runner use ``revive_driver_or_none`` — los leads restantes
+    quedan ``pendiente`` y la corrida sale distinto de cero (ver
+    ``openspec/changes/resiliencia-navegador-turnos/PRUEBAS_ADVERSARIALES.md``).
+    """
+
+    def _run_main(self, root: Path, leads=None, process=None, drivers=None, mocks=None):
+        queue_directory = root / "queues"
+        queue_directory.mkdir(parents=True, exist_ok=True)
+        queue_path = queue_directory / "cola_lectura_activa.json"
+        results_path = queue_directory / "cola_lectura_activa.resultado.json"
+        config = {
+            **CONFIG,
+            "browser": "edge",
+            "log_directory": str(root / "logs"),
+            "screenshot_directory": str(root / "capturas"),
+            "profile_directory": str(root / "perfil"),
+            "queue_directory": "queues",
+        }
+        queue_payload = {
+            "leads": leads if leads is not None else [LEAD],
+            "run_id": "test-run",
+            "country": "argentina",
+        }
+        create = Mock(side_effect=drivers) if drivers else Mock(return_value=FakeDriver())
+        mocks = {
+            "load_config": Mock(return_value=config),
+            "queue_directory_from_config": Mock(return_value=queue_directory),
+            "load_lectura_queue_file": Mock(return_value=queue_payload),
+            "detect_browser": Mock(return_value=("edge", root / "edge.exe")),
+            "local_path": Mock(return_value=root / "perfil"),
+            "create_driver": create,
+            "release_driver": Mock(),
+            "is_authenticated": Mock(return_value=True),
+            "read_one_lead": process if process is not None else Mock(return_value={"status": "pendiente"}),
+            "create_logger": Mock(),
+            "capture_failure": Mock(return_value=Path("cap.png")),
+            **(mocks or {}),
+        }
+        output = io.StringIO()
+        try:
+            with (
+                patch.object(run_read_intentos_queue, "ROOT", root),
+                patch.multiple(run_read_intentos_queue, **mocks),
+                redirect_stdout(output),
+            ):
+                exit_code = run_read_intentos_queue.main(["--auto", str(queue_path)])
+        except SystemExit as error:
+            exit_code = error.code if isinstance(error.code, int) else 1
+        except Exception:
+            exit_code = -1  # abortó sin código limpio: también distinto de cero
+        return exit_code, output.getvalue(), results_path, mocks
+
+    def test_revive_fallido_no_reusa_la_sesion_liberada(self):
+        """Si el reattach falla (puerto trabado), los leads que siguen no deben
+        usar la sesión liberada ni quedar 'error': la corrida aborta."""
+        from urllib3.exceptions import ReadTimeoutError
+
+        leads = [{**LEAD, "lead_id": lead_id} for lead_id in sim.leads_sinteticos(3)]
+        entrada = {"lead_id": LEAD["lead_id"], "status": "pendiente", "run_id": "test-run"}
+        procesar = Mock(side_effect=[ReadTimeoutError(None, "/", "Read timed out."), entrada, entrada])
+        sesiones = [FakeDriver(), RuntimeError("No se pudo conectar al navegador persistente")]
+        with TemporaryDirectory() as tmp:
+            codigo, _salida, resultados_path, _mocks = self._run_main(
+                Path(tmp), leads=leads, process=procesar, drivers=sesiones
+            )
+            filas = json.loads(resultados_path.read_text(encoding="utf-8")) if resultados_path.exists() else []
+        self.assertEqual(procesar.call_count, 1, "ningún lead posterior usa la sesión liberada")
+        self.assertNotEqual(codigo, 0)
+        restantes = {lead["lead_id"] for lead in leads[1:]}
+        self.assertFalse([fila for fila in filas if fila["lead_id"] in restantes and fila["status"] == "error"])
 
 
 if __name__ == "__main__":

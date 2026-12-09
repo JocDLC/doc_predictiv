@@ -62,12 +62,10 @@ def _correr_distribucion(caso, raiz: Path, leads, procesar, testigo, sesiones=No
 class AislamientoAdversarialTests(base._EstadoDelServidor):
     """Fases 0 y 1: la suite no contamina datos reales y nada bloquea."""
 
-    @pendiente(fase=1, tarea="0.5")
     def test_i01_el_historial_se_puede_redirigir_fuera_de_los_datos_reales(self):
         with TemporaryDirectory() as tmp, patch.dict(os.environ, {"DOCUMENTADOR_HISTORY_DIR": tmp}):
             self.assertEqual(ui_server._monitor_history_dir(base._config()), Path(tmp))
 
-    @pendiente(fase=1, tarea="1.4")
     def test_i02_el_reintento_de_la_apertura_no_bloquea_al_descartar_la_sesion(self):
         ui_server.monitor_driver = Mock()
         soltar = threading.Event()
@@ -91,7 +89,6 @@ class AislamientoAdversarialTests(base._EstadoDelServidor):
             hilo.join(6)
         self.assertFalse(bloqueado, "la apertura esperó a release_driver con el lock de ciclo tomado")
 
-    @pendiente(fase=2, tarea="2.5")
     def test_i03_no_se_sondea_con_un_adjunte_si_el_monitor_ciclo_bien_hace_poco(self):
         with (
             patch.object(ui_server, "last_ok_cycle_monotonic", time.monotonic(), create=True),
@@ -103,7 +100,6 @@ class AislamientoAdversarialTests(base._EstadoDelServidor):
         self.assertIsNone(error)
         sonda.assert_not_called()
 
-    @pendiente(fase=2, tarea="2.5")
     def test_i04_si_el_monitor_no_ciclo_hace_poco_la_sonda_se_conserva(self):
         hace_mucho = time.monotonic() - 3600
         with (
@@ -120,7 +116,6 @@ class AislamientoAdversarialTests(base._EstadoDelServidor):
 class TestigoEnElProductoAdversarialTests(base._EstadoDelServidor):
     """Fase 3: el código real cede el navegador entre leads y nunca a mitad."""
 
-    @pendiente(fase=3, tarea="3.4")
     def test_i05_el_bot_adquiere_antes_de_cada_lead_y_libera_al_terminarlo(self):
         testigo = sim.TestigoEspia()
         leads = _leads(4)
@@ -135,7 +130,6 @@ class TestigoEnElProductoAdversarialTests(base._EstadoDelServidor):
         self.assertEqual([e[1] for e in testigo.bitacora if e[0] == "lead"], [lead["lead_id"] for lead in leads])
         self.assertEqual(sim.problemas_de_cesion(testigo.bitacora, "bot"), [])
 
-    @pendiente(fase=3, tarea="3.4")
     def test_i06_un_lead_que_falla_igual_libera_el_testigo(self):
         testigo = sim.TestigoEspia()
         leads = _leads(3)
@@ -151,7 +145,6 @@ class TestigoEnElProductoAdversarialTests(base._EstadoDelServidor):
         self.assertEqual(sim.problemas_de_cesion(testigo.bitacora, "bot"), [])
         self.assertIsNone(testigo.current_holder())
 
-    @pendiente(fase=3, tarea="3.4")
     def test_i07_tras_un_reinicio_del_navegador_el_bot_recrea_la_sesion_antes_del_lead(self):
         testigo = sim.TestigoEspia()
         leads = _leads(2)
@@ -169,7 +162,6 @@ class TestigoEnElProductoAdversarialTests(base._EstadoDelServidor):
         self.assertEqual(mocks["create_driver"].call_count, 2)
         self.assertIs(usadas[1], segunda, "el segundo lead debe usar la sesión nueva")
 
-    @pendiente(fase=3, tarea="3.3")
     def test_i08_la_apertura_de_qualif_cede_el_navegador_entre_leads(self):
         testigo = sim.TestigoEspia()
         ids = sim.leads_sinteticos(3)
@@ -201,7 +193,6 @@ class TestigoEnElProductoAdversarialTests(base._EstadoDelServidor):
         self.assertEqual([e[1] for e in testigo.bitacora if e[0] == "lead"], ids)
         self.assertEqual(sim.problemas_de_cesion(testigo.bitacora, "apertura"), [])
 
-    @pendiente(fase=3, tarea="3.6")
     def test_i09_el_reinicio_toma_el_testigo_en_exclusivo_y_sube_el_epoch(self):
         testigo = sim.TestigoEspia()
         with (
@@ -230,7 +221,6 @@ class TestigoEnElProductoAdversarialTests(base._EstadoDelServidor):
         self.assertLess(pasos.index("adquirir"), pasos.index("lanzar"), "relanzó sin tener el testigo")
         self.assertGreater(len(pasos) - 1 - pasos[::-1].index("liberar"), pasos.index("lanzar"))
 
-    @pendiente(fase=3, tarea="3.8")
     def test_i10_monitor_y_bot_reales_se_turnan_sin_pisarse_y_sin_sobrecosto(self):
         import browser_lease
 

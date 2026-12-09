@@ -27,6 +27,8 @@ from selenium.common.exceptions import WebDriverException
 
 from agent_browser import command_available as agent_browser_available
 from browser_factory import (
+    BrowserAttachError,
+    evaluar_calentamiento,
     close_stuck_debugger_targets,
     create_driver,
     debugger_http_ready,
@@ -70,8 +72,11 @@ from lead_monitor import (
     take_lead,
 )
 from local_audit import mask_lead_id
+from browser_lease import acquire_forever, acquire_wait, open_lease
 from monitor_store import (
     MAX_RESULTS,
+    PAUSE_CALENTANDO,
+    PAUSE_ESPERA_TURNO,
     PAUSE_FUERA_DE_HORARIO,
     PAUSE_RUN_ACTIVO,
     PAUSE_SESSION_LOST,
@@ -291,8 +296,27 @@ browser_started_monotonic = time.monotonic()
 # Auto-recuperación del navegador trabado: tantos ciclos seguidos sin
 # conectar disparan el reinicio automático. El cooldown evita un bucle si
 # el wedge sobrevive al reinicio recién hecho (manual, programado o auto).
-AUTO_RESTART_AFTER_FAILURES = 3
+AUTO_RESTART_AFTER_FAILURES = 2
 AUTO_RESTART_COOLDOWN_SECONDS = 300
+# Marca del último ciclo correcto del monitor: un ciclo sano reciente hace
+# innecesaria la sonda de adjunte al lanzar un bot (I03/I04, D8).
+last_ok_cycle_monotonic = 0.0
+# True tras un reinicio que no abrió el puerto; se limpia en el próximo
+# reinicio exitoso. Se expone en /api/monitor (N14).
+browser_restart_failed = False
+# Tras un fallo de conexión el próximo ciclo se adelanta a 30 s: así el
+# presupuesto fallo → reintento → reinicio → calentamiento cabe en <5 min.
+RETRY_AFTER_BROWSER_FAILURE_SECONDS = 30
+# Turnos por lead (design.md D8): un solo proceso manda el navegador a la
+# vez, serializado por el testigo SQLite. Apagado conserva el comportamiento
+# anterior (pausa run_activo, bots en paralelo).
+TURNOS_ACTIVOS = True
+# Tope de espera del testigo por monitor/apertura: si un bot lo retiene más
+# que esto, el ciclo se registra como espera_turno y se reintenta luego.
+ESPERA_TURNO_SEGUNDOS = 120
+# Tope de la sonda ``current_url`` sobre la sesión viva del monitor: el
+# WebDriver wedgeado la cuelga hasta el timeout de lectura (120 s).
+SESSION_PROBE_TIMEOUT_SECONDS = 10
 consecutive_browser_failures = 0
 monitor_stop = threading.Event()
 # Suscriptores SSE: cada uno es una queue.Queue; broadcast_event los alimenta.
@@ -536,8 +560,12 @@ def _maybe_restart_browser(config: dict) -> None:
 
 
 def _note_browser_failure(failed: bool, config: dict) -> None:
-    """Cuenta ciclos seguidos con el puerto de depuración trabado y, al
-    llegar al umbral, reinicia el navegador dedicado automáticamente.
+    """Cuenta ciclos seguidos sin conectar al navegador y, al llegar al
+    umbral, reinicia el navegador dedicado automáticamente.
+
+    Tres resultados (D2): conectó → 0; no conectó (``BrowserAttachError`` o
+    wedge de transporte) → +1; indeterminado (error antes de intentar
+    conectar) → la función no se llama y el contador no cambia.
 
     Corre dentro del lock de ciclo: el reinicio no pisa otro ciclo ni una
     cola activa (``PAUSE_RUN_ACTIVO`` ni siquiera intenta el attach, así
@@ -637,6 +665,13 @@ def apertura_preview(config: dict, bandeja_code: object, desde_raw: object, hast
     desde, hasta = parse_apertura_range(desde_raw, hasta_raw)
     if not cycle_lock.acquire(blocking=False):
         raise AperturaOcupada("hay un ciclo u operación del monitor en curso; reintenta al finalizar")
+    # Con turnos el preview toma el testigo como "apertura" (una sola lectura
+    # del reporte; al liberar el monitor o los bots retoman su turno).
+    testigo = open_lease(cfg) if TURNOS_ACTIVOS else None
+    cortar_latido = acquire_wait(testigo, "apertura", "apertura", ESPERA_TURNO_SEGUNDOS)
+    if testigo is not None and cortar_latido is None:
+        cycle_lock.release()
+        raise AperturaOcupada("el navegador está ocupado por otro proceso; reintenta al finalizar")
     try:
         timeout_seconds = int(cfg.get("timeouts", {}).get("page_load_seconds", 30))
         for intento in range(2):
@@ -661,12 +696,18 @@ def apertura_preview(config: dict, bandeja_code: object, desde_raw: object, hast
             except Exception as error:  # noqa: BLE001 — una lectura rota nunca es "0 pendientes"
                 if intento == 0:
                     # Sesión WebDriver trabada (probe responde pero un comando
-                    # cuelga): se descarta y el reintento crea una nueva —
-                    # la misma autocuración del ciclo del monitor.
-                    _drop_monitor_driver()
+                    # cuelga): se descarta sin bloquear el lock de ciclo y el
+                    # reintento crea una nueva — la misma autocuración del
+                    # ciclo del monitor.
+                    _drop_monitor_driver_async()
                     continue
                 raise AperturaLecturaFallida(f"no se pudo leer el reporte: {error}") from error
     finally:
+        if cortar_latido is not None:
+            cortar_latido()
+        if testigo is not None:
+            testigo.release("apertura")
+            testigo.close()
         cycle_lock.release()
     candidatos, excluidos = [], []
     for lead in leads:
@@ -740,7 +781,17 @@ def apertura_confirm(config: dict, preview_id: object, lead_ids: object) -> dict
         resultados = []
         try:
             driver = _attach_monitor_driver(cfg, state)
+            # Con turnos, la recogida cede el navegador entre leads (clase
+            # apertura, misma prioridad que un bot pero detrás del monitor).
+            testigo = open_lease(cfg) if TURNOS_ACTIVOS else None
             for lead_id in validos:
+                cortar_latido = acquire_wait(testigo, "apertura", "apertura", ESPERA_TURNO_SEGUNDOS)
+                if testigo is not None and cortar_latido is None:
+                    resultados.append({"lead_id": lead_id, "estado": ESTADO_ERROR, "propietario": ""})
+                    apertura_store.update_lead(
+                        store_dir, lote["lote_id"], lead_id, ESTADO_ERROR, propietario=""
+                    )
+                    continue
                 try:
                     status, owner, _finalize, _diag = take_lead(
                         driver,
@@ -755,10 +806,17 @@ def apertura_confirm(config: dict, preview_id: object, lead_ids: object) -> dict
                 except Exception as error:  # noqa: BLE001 — el lote sigue con el próximo lead
                     status, owner = STATUS_ERROR, ""
                     _diag = f"{type(error).__name__}: {error}"
+                finally:
+                    if cortar_latido is not None:
+                        cortar_latido()
+                    if testigo is not None:
+                        testigo.release("apertura")
                 estado = _APERTURA_ESTADO.get(status, ESTADO_ERROR)
                 apertura_store.update_lead(store_dir, lote["lote_id"], lead_id, estado, propietario=owner)
                 resultados.append({"lead_id": lead_id, "estado": estado, "propietario": owner})
         finally:
+            if testigo is not None:
+                testigo.close()
             monitor_cycle_active = False
     finally:
         cycle_lock.release()
@@ -939,11 +997,24 @@ def _monitor_driver(config: dict, browser: str, executable: Path, debugger_addre
     """
     global monitor_driver
     if monitor_driver is not None:
-        try:
-            _ = monitor_driver.current_url
+        # Sonda barata con tope: una sesión wedgeada puede responder
+        # ``current_url`` al toque o colgarlo 120 s — se sondea en un daemon
+        # y si no contesta en 10 s se descarta igual.
+        viva: list[bool] = []
+
+        def _sondear() -> None:
+            try:
+                _ = monitor_driver.current_url
+                viva.append(True)
+            except Exception:
+                viva.append(False)
+
+        sonda = threading.Thread(target=_sondear, daemon=True)
+        sonda.start()
+        sonda.join(SESSION_PROBE_TIMEOUT_SECONDS)
+        if viva == [True]:
             return monitor_driver
-        except Exception:  # noqa: BLE001 — sesión muerta: se descarta y recrea
-            _drop_monitor_driver()
+        _drop_monitor_driver_async()
     monitor_driver = create_driver(browser, executable, local_path(config["profile_directory"]), debugger_address)
     return monitor_driver
 
@@ -1026,6 +1097,11 @@ def _any_turno_activo(state: dict) -> bool:
 
 
 def _monitor_history_dir(config: dict) -> Path:
+    # Los tests la redirigen con DOCUMENTADOR_HISTORY_DIR para no escribir
+    # eventos sintéticos en el historial real de la PC (ver prueba I01).
+    override = os.environ.get("DOCUMENTADOR_HISTORY_DIR")
+    if override:
+        return Path(override)
     return ROOT / config.get("ui_output_directory", "ui_output") / "monitor_history"
 
 
@@ -1135,12 +1211,17 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         return []
     turno_activo = _any_turno_activo(state)
     pause_reason = None
-    if live_operations():
+    if live_operations() and not TURNOS_ACTIVOS:
         pause_reason = PAUSE_RUN_ACTIVO
     elif not force and not turno_activo:
         pause_reason = PAUSE_FUERA_DE_HORARIO
     elif not any(b["enabled"] for b in state["bandejas"]):
         pause_reason = PAUSE_SIN_BANDEJAS
+    elif estado_calentamiento(config) == "calentando":
+        # El navegador recién reiniciado aún restaura pestañas: adjuntar
+        # ahora es lo que wedgea el puerto. El ciclo se pausa igual que
+        # fuera_de_horario y solo se retoma cuando el estado pase a listo.
+        pause_reason = PAUSE_CALENTANDO
     if pause_reason:
         touch_cycle(state, pause_reason)
         monitor_write_state(config, state)
@@ -1149,6 +1230,19 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         # pausa no emite cycle_start/end, es el único aviso que recibe la vista.
         broadcast_event({"type": "monitor_state", "paused_reason": pause_reason})
         return []
+    # Con turnos activos el ciclo no se pausa por un bot: espera el testigo
+    # del navegador (prioridad monitor) y corre apenas el bot libera su lead.
+    testigo = None
+    cortar_latido = None
+    if TURNOS_ACTIVOS:
+        testigo = open_lease(config)
+        cortar_latido = acquire_wait(testigo, "monitor", "monitor", ESPERA_TURNO_SEGUNDOS)
+        if cortar_latido is None:
+            touch_cycle(state, PAUSE_ESPERA_TURNO)
+            monitor_write_state(config, state)
+            _record_cycle_history(config, state, [], None, en_franja=False, pausa=PAUSE_ESPERA_TURNO)
+            broadcast_event({"type": "monitor_state", "paused_reason": PAUSE_ESPERA_TURNO})
+            return []
     if force and not turno_activo:
         # Revisión manual sin turno vigente: nunca toca leads — corre en
         # modo prueba y los lista como `detectado` (reprocesables cuando
@@ -1186,10 +1280,12 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
             state["monitor_url"] = final_url
         touch_cycle(state)
         _note_browser_failure(False, config)
+        global last_ok_cycle_monotonic
+        last_ok_cycle_monotonic = time.monotonic()
     except Exception as error:  # noqa: BLE001 — un ciclo fallido espera al siguiente
         reason = (
             "navegador_trabado"
-            if "navegador" in str(error) or "depuraci" in str(error) or is_driver_wedge(error)
+            if isinstance(error, BrowserAttachError) or is_driver_wedge(error)
             else f"error:{type(error).__name__}"
         )
         if reason == "navegador_trabado":
@@ -1198,12 +1294,24 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         print(f"[monitor] ciclo falló ({reason}): {error}", flush=True)
         events = [{"type": "cycle_error", "error": type(error).__name__, "reason": reason}]
         cycle_error_msg = str(error)[:200]
-        _note_browser_failure(reason == "navegador_trabado", config)
+        if reason == "navegador_trabado":
+            _note_browser_failure(True, config)
+        elif driver is not None:
+            # La sesión se formó: el error es posterior a conectar
+            # (Salesforce, regla de negocio) y sí evidencia navegador sano.
+            _note_browser_failure(False, config)
+        # Fallo antes de intentar conectar (detect_browser, etc.):
+        # indeterminado — la cuenta de fallos no cambia.
     finally:
         monitor_cycle_active = False
         broadcast_event({"type": "monitor", "status": "cycle_end"})
         # Sin release_driver: la sesión del monitor sobrevive entre ciclos.
         # Si falló en este ciclo, el próximo la sondea y la recrea.
+        if cortar_latido is not None:
+            cortar_latido()
+        if testigo is not None:
+            testigo.release("monitor")
+            testigo.close()  # sin close el archivo queda tomado en Windows
     _record_cycle_history(
         config,
         state,
@@ -1267,10 +1375,22 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
 
 
 def monitor_loop(config: dict, stop: threading.Event) -> None:
-    """Un tick por intervalo hasta que el servidor se detenga."""
+    """Un tick por intervalo hasta que el servidor se detenga.
+
+    Cada tick va en try/except: una excepción imprevista (estado corrupto,
+    reinicio fallido) queda en el log y el hilo sobrevive para el próximo
+    tick — antes una sola excepción mataba el monitor entero. Tras un fallo
+    de conexión el reintento se adelanta a ``RETRY_AFTER_BROWSER_FAILURE_SECONDS``.
+    """
     interval = float(config.get("monitor_interval_seconds") or MONITOR_INTERVAL_SECONDS)
-    while not stop.wait(interval):
-        monitor_tick(config)
+    while True:
+        espera = RETRY_AFTER_BROWSER_FAILURE_SECONDS if consecutive_browser_failures else interval
+        if stop.wait(espera):
+            return
+        try:
+            monitor_tick(config)
+        except Exception as error:  # noqa: BLE001 — el tick fallido queda en log y espera el próximo
+            print(f"[monitor] tick falló: {error}", flush=True)
 
 
 def enqueue_operation(route: str) -> int:
@@ -1340,9 +1460,9 @@ def _drain_pending_locked() -> None:
                 )
             continue
         if route == "monitor_check":
-            # La revisión manual solo tiene sentido con el navegador libre:
-            # con corrida viva el ciclo se autopausaría (run_activo).
-            if monitor_cycle_active or live_operations():
+            # Con turnos la revisión no espera a que termine el bot: el
+            # testigo la deja entrar apenas el bot libere el lead en curso.
+            if monitor_cycle_active or (live_operations() and not TURNOS_ACTIVOS):
                 remaining.append(item)
                 continue
             if start_manual_check(cfg):
@@ -1351,7 +1471,9 @@ def _drain_pending_locked() -> None:
                 remaining.append(item)  # lock ocupado: reintenta el próximo tick
             continue
         if route == "restart_browser":
-            if live_operations() or monitor_cycle_active:
+            # Con turnos el reinicio mismo toma el testigo en exclusivo:
+            # despacharlo ya no pisa al bot porque espera el fin del lead.
+            if monitor_cycle_active or (live_operations() and not TURNOS_ACTIVOS):
                 remaining.append(item)
                 continue
             broadcast_event({"type": "operation", "status": "iniciado", "operation": operation})
@@ -1360,7 +1482,15 @@ def _drain_pending_locked() -> None:
         # Corrida encolada: su slot de operación debe estar libre y el
         # navegador respondiendo. Sin navegador sano la tarea queda encolada
         # (un solo aviso; al recuperarse despacha sola en el próximo tick).
-        if operation in live_operations():
+        # Con turnos hay un solo bot a la vez (MAX_BOTS_ACTIVOS=1).
+        live = live_operations()
+        if operation in live or (TURNOS_ACTIVOS and live):
+            remaining.append(item)
+            continue
+        # Navegador en calentamiento tras un reinicio: arrancar un bot contra
+        # él es justo lo que wedgea el puerto (incidente del 5/12). La tarea
+        # sigue encolada y despacha sola cuando el estado pase a 'listo'.
+        if estado_calentamiento(cfg) == "calentando":
             remaining.append(item)
             continue
         debugger_address = cfg.get("debugger_address", "127.0.0.1:9222")
@@ -1426,8 +1556,19 @@ def _ensure_browser_ready(cfg: dict, route: str) -> str | None:
                 selenium_probe = lambda cfg_, addr_: True  # noqa: E731
         except (OSError, ValueError, json.JSONDecodeError):
             pass
-    if debugger_http_ready(debugger_address) and selenium_probe(cfg, debugger_address):
+    # Un ciclo correcto del monitor en los últimos 180 s ya probó que el
+    # navegador acepta sesiones: la sonda de adjunte (que cuesta un
+    # NEW_SESSION y un chromedriver) se puede omitir.
+    ciclo_reciente = time.monotonic() - last_ok_cycle_monotonic < 180
+    if debugger_http_ready(debugger_address) and (ciclo_reciente or selenium_probe(cfg, debugger_address)):
         return None
+    # Nunca reiniciar con operaciones vivas: tumbaría el navegador que el
+    # bot en curso está usando. La corrida se encola y se informa el motivo.
+    if live_operations():
+        return (
+            "El navegador del bot no responde pero hay una operación en curso; "
+            "no se reinicia mientras corre. Reintentá cuando termine."
+        )
     restart_browser(cfg)
     if debugger_http_ready(debugger_address) and selenium_probe(cfg, debugger_address):
         return None
@@ -1774,12 +1915,32 @@ def _attach_session_once(config: dict, debugger_address: str) -> str:
             local_path(config["profile_directory"]),
             debugger_address,
         )
-    except RuntimeError as error:
-        return "wedged" if "trabado" in str(error) else "transient"
-    except Exception:  # noqa: BLE001 — cualquier fallo de adjunte cuenta como transitorio
-        return "transient"
+    except BrowserAttachError as error:
+        return "wedged" if error.wedged else "transient"
+    except Exception as error:  # noqa: BLE001 — cualquier fallo de adjunte cuenta como transitorio
+        return "wedged" if is_driver_wedge(error) else "transient"
     release_driver(driver)
     return "ok"
+
+
+def estado_calentamiento(config: dict) -> str:
+    """Estado del navegador tras un reinicio (o arranque del servidor):
+    ``calentando``, ``listo`` o ``calentamiento_fallido``.
+
+    Sondas puras por HTTP (``/json``) — nada de WebDriver, para no adjuntar
+    una sesión mientras el navegador restaura sus pestañas: ese adjunte
+    prematuro es justo el wedge que el calentamiento evita.
+    """
+    segundos = time.monotonic() - browser_started_monotonic
+    debugger_address = config.get("debugger_address", "127.0.0.1:9222")
+    pestanas = False
+    salesforce = False
+    if debugger_http_ready(debugger_address):
+        targets = debugger_tab_targets(debugger_address)
+        pestanas = bool(targets)
+        host = urlparse(config.get("salesforce_url", "")).hostname or ""
+        salesforce = any(host and host in (t.get("url") or "") for t in targets)
+    return evaluar_calentamiento(segundos, pestanas, salesforce)
 
 
 def debugger_session_attachable(config: dict, debugger_address: str) -> bool:
@@ -1804,13 +1965,35 @@ def restart_browser(config: dict) -> None:
     puerto de depuración y lo vuelve a abrir. Las pestañas de la app y de
     Salesforce se abren solo si faltan: si el navegador restauró su sesión,
     no se duplican."""
+    # Con turnos: el testigo se toma en exclusivo (un bot en curso termina su
+    # lead primero) y el epoch sube para que los bots recreen su sesión.
+    # Sin tope en la espera: reiniciar sin el turno mataría el navegador a
+    # mitad de un lead — peor que esperar (el TTL lo libera si el dueño muere).
+    testigo = open_lease(config) if TURNOS_ACTIVOS else None
+    cortar_latido = acquire_forever(testigo, "reinicio", "monitor")
+    try:
+        _restart_browser_body(config)
+    finally:
+        if testigo is not None:
+            # El navegador cambió (aunque el puerto no haya abierto): las
+            # sesiones viejas son inválidas y los bots deben recrearlas.
+            testigo.bump_epoch()
+            if cortar_latido is not None:
+                cortar_latido()
+            testigo.release("reinicio")
+            testigo.close()
+
+
+def _restart_browser_body(config: dict) -> None:
     global monitor_window_handle, browser_started_monotonic
     browser_started_monotonic = time.monotonic()
     debugger_address = config.get("debugger_address", "127.0.0.1:9222")
     port = debugger_address.rpartition(":")[2]
     # La sesión persistente y el handle de ventana apuntan al navegador que
     # se va a matar: se descartan antes para que el próximo ciclo recree.
-    _drop_monitor_driver()
+    # El descarte es asíncrono — un quit() sobre la sesión del navegador
+    # moribundo puede colgar y aquí bloquearía el reinicio entero.
+    _drop_monitor_driver_async()
     monitor_window_handle = None
     _, executable = detect_browser(config["browser"])
     profile_directory = local_path(config["profile_directory"])
@@ -1840,14 +2023,30 @@ def restart_browser(config: dict) -> None:
     subprocess.run(["taskkill", "/IM", "msedgedriver.exe", "/F"], capture_output=True)
     launch_persistent_browser(executable, profile_directory, debugger_address)
     if not wait_for_debugger(debugger_address):
-        # Sin este log el reinicio "exitoso" que no levanta el puerto era
+        # Sin este aviso el reinicio "exitoso" que no levanta el puerto era
         # invisible: el loop repetía navegador_trabado sin explicar por qué.
+        global browser_restart_failed
+        browser_restart_failed = True
         print(
             f"[monitor] reinicio: el navegador no abrió el puerto de depuración "
             f"({debugger_address}). Revisar que Edge del perfil dedicado abra a mano.",
             flush=True,
         )
+        monitor_history.append_event(
+            _monitor_history_dir(config),
+            "error",
+            clase="reinicio_fallido",
+            mensaje=f"el navegador no abrió el puerto de depuración ({debugger_address})",
+        )
+        broadcast_event(
+            {
+                "type": "monitor",
+                "status": "reinicio_fallido",
+                "motivo": "el navegador no abrió el puerto de depuración",
+            }
+        )
         return
+    browser_restart_failed = False
     # /json/version responde antes de que la restauración de sesión pueble
     # las pestañas: sin esta espera se abrirían la app y Salesforce duplicadas.
     wait_for_restored_tabs(debugger_address)
@@ -1982,6 +2181,7 @@ def make_handler(token: str, config: dict | None = None):
                 "last_cycle_at": state["last_cycle_at"],
                 "cycle_running": monitor_cycle_active,
                 "bot_running": bool(live_operations()),
+                "reinicio_fallido": browser_restart_failed,
                 "bandejas": state["bandejas"],
                 "schedule": state["schedule"],
                 "equipo": state.get("equipo", []),
@@ -2654,7 +2854,7 @@ def make_handler(token: str, config: dict | None = None):
                 # horaria. Con ciclo o corrida en curso se encola (arranca
                 # apenas termine) en vez de rechazar con 409.
                 cfg = config or load_config()
-                if monitor_cycle_active or live_operations() or not start_manual_check(cfg):
+                if monitor_cycle_active or (live_operations() and not TURNOS_ACTIVOS) or not start_manual_check(cfg):
                     with run_lock:
                         position = enqueue_operation("monitor_check")
                     self._send(
@@ -2677,7 +2877,7 @@ def make_handler(token: str, config: dict | None = None):
                 return
             if route == "/api/restart-browser":
                 live = live_operations()
-                if live or monitor_cycle_active:
+                if (live and not TURNOS_ACTIVOS) or monitor_cycle_active:
                     # El reinicio tumba el navegador compartido: se encola y
                     # corre solo apenas termine la última corrida/ciclo.
                     with run_lock:
@@ -2731,9 +2931,11 @@ def make_handler(token: str, config: dict | None = None):
                 return
             operation = ROUTE_OPERATION[route]
             with run_lock:
-                if operation in live_operations():
-                    # Misma operación ocupada: se encola y arranca sola apenas
-                    # termine la corrida actual (avisado por evento y en /status).
+                live = live_operations()
+                if operation in live or (TURNOS_ACTIVOS and live):
+                    # Ocupada (misma operación o cualquiera con turnos activos):
+                    # se encola y arranca sola apenas termine la corrida actual
+                    # (avisado por evento y en /status).
                     position = enqueue_operation(route)
                     self._send(
                         202,
@@ -2745,9 +2947,9 @@ def make_handler(token: str, config: dict | None = None):
                         },
                     )
                     return
-                # Operaciones distintas corren en paralelo: cada runner usa su
-                # propia pestaña del navegador dedicado y los ciclos del monitor
-                # usan su ventana fija — no se pisan.
+                # Sin turnos, operaciones distintas corren en paralelo: cada
+                # runner usa su propia pestaña del navegador dedicado y los
+                # ciclos del monitor usan su ventana fija — no se pisan.
                 cfg = config or load_config()
                 browser_error = _ensure_browser_ready(cfg, route)
                 if browser_error:

@@ -234,8 +234,13 @@ check('switch etiqueta Encendido', __elements['monitorToggleLabel'].textContent 
 check('tarjeta en verde', __elements['monitorStateCard']._classes.has('state-ok'));
 check('estado ok', monitorVisualState({ enabled: true, paused_reason: null }).level === 'ok');
 check('espera fuera de horario', monitorVisualState({ enabled: true, paused_reason: 'fuera_de_horario' }).level === 'wait');
-check('espera run activo', monitorVisualState({ enabled: true, paused_reason: 'run_activo' }).level === 'wait');
-check('espera bot corriendo', monitorVisualState({ enabled: true, bot_running: true }).level === 'wait');
+check('espera turno del navegador', monitorVisualState({ enabled: true, paused_reason: 'espera_turno' }).level === 'wait');
+check('espera calentamiento', monitorVisualState({ enabled: true, paused_reason: 'calentando' }).level === 'wait');
+// Con turnos un bot corriendo ya no pausa al monitor: sigue activo y el
+// detalle avisa que el navegador corre una tarea por vez.
+const botState = monitorVisualState({ enabled: true, bot_running: true });
+check('bot corriendo no pausa al monitor', botState.level === 'ok');
+check('detalle un bot a la vez', botState.details.some(d => d.includes('un bot a la vez')));
 check('alerta sesión caída', monitorVisualState({ enabled: true, paused_reason: 'session_lost' }).level === 'alert');
 check('alerta navegador trabado', monitorVisualState({ enabled: true, paused_reason: 'navegador_trabado' }).level === 'alert');
 check('alerta sin bandejas', monitorVisualState({ enabled: true, paused_reason: 'sin_bandejas' }).level === 'alert');

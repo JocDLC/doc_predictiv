@@ -7,9 +7,11 @@ Salesforce y no ejecuta runners productivos.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from collections.abc import Sequence
 from pathlib import Path
@@ -230,7 +232,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
-    run_named_command(args.command, args.test_id)
+    # Los comandos que corren tests redirigen el historial del monitor a un
+    # temporal: la suite escribía ~1100 eventos sintéticos en el historial
+    # real de la PC (tarea 0.5 de resiliencia-navegador-turnos).
+    with tempfile.TemporaryDirectory(prefix="documentador-history-") as history_dir:
+        os.environ.setdefault("DOCUMENTADOR_HISTORY_DIR", history_dir)
+        run_named_command(args.command, args.test_id)
     return 0
 
 

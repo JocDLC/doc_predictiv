@@ -14,6 +14,7 @@ servidor lo lanza desatendido).
 
 from __future__ import annotations
 
+import os
 import sys
 import time
 from pathlib import Path
@@ -21,7 +22,15 @@ from pathlib import Path
 from selenium.common.exceptions import TimeoutException, WebDriverException
 from urllib3.exceptions import HTTPError
 
-from browser_factory import create_driver, detect_browser, is_driver_wedge, release_driver
+from browser_lease import acquire_forever, open_lease
+from browser_factory import (
+    create_driver,
+    detect_browser,
+    is_driver_wedge,
+    is_window_lost,
+    release_driver,
+    revive_driver_or_none,
+)
 from closure_store import (
     closure_result_entry,
     load_close_queue_file,
@@ -698,22 +707,41 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         batch_started_at = time.monotonic()
+        # Testigo del navegador: un lead por turno; si el epoch cambió
+        # (reinicio coordinado) la sesión se recrea antes del próximo lead.
+        try:
+            testigo = open_lease(config)
+        except Exception:  # noqa: BLE001 — la coordinación nunca corta el trabajo
+            testigo = None
+        titular = f"cierre-{os.getpid()}"
+        epoch_visto = testigo.epoch() if testigo is not None else 0
         # Presupuesto de sesiones de repuesto: un navegador que muere más de
         # N veces en la misma corrida está roto de verdad (ver distribución).
         revive_budget = 3
+        run_aborted = False
 
         def revive_driver():
-            release_driver(driver)
-            return create_driver(
-                browser,
-                executable,
-                profile_directory,
-                config.get("debugger_address", "127.0.0.1:9222"),
+            nuevo = revive_driver_or_none(
+                driver,
+                release=release_driver,
+                create=lambda: create_driver(
+                    browser,
+                    executable,
+                    profile_directory,
+                    config.get("debugger_address", "127.0.0.1:9222"),
+                ),
             )
+            if nuevo is None:
+                raise RuntimeError("no se pudo reattachar la sesión WebDriver")
+            return nuevo
 
         for index, lead in enumerate(leads, start=1):
             print(f"\n=== Cierre {index}/{len(leads)} ===")
+            cortar_latido = acquire_forever(testigo, titular, "bot")
             try:
+                if testigo is not None and testigo.epoch() != epoch_visto:
+                    epoch_visto = testigo.epoch()
+                    driver = revive_driver()
                 entry = close_one_lead(
                     driver,
                     lead,
@@ -725,16 +753,11 @@ def main(argv: list[str] | None = None) -> int:
                     country=country,
                 )
             except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
-                if is_driver_wedge(error) and revive_budget > 0:
-                    # Sesión muerta: se descarta, se adjunta una nueva y se
-                    # reintenta el lead una sola vez (el wedge ya no cascada).
-                    revive_budget -= 1
-                    logger.error(
-                        "Sesión WebDriver trabada; reattach y reintento: lead=%s",
-                        mask_lead_id(lead["lead_id"]),
-                    )
+                if is_window_lost(error):
+                    # Pestaña cerrada con sesión viva: se repone una ventana
+                    # sin consumir presupuesto y se reintenta el lead.
                     try:
-                        driver = revive_driver()
+                        driver.switch_to.new_window("tab")
                         entry = close_one_lead(
                             driver,
                             lead,
@@ -745,7 +768,60 @@ def main(argv: list[str] | None = None) -> int:
                             run_id,
                             country=country,
                         )
-                    except (ValueError, TimeoutException, WebDriverException, HTTPError, RuntimeError) as error:
+                    except (ValueError, TimeoutException, WebDriverException, HTTPError) as retry_error:
+                        entry = fail_lead(
+                            driver,
+                            screenshot_directory,
+                            logger,
+                            results_path,
+                            lead["lead_id"],
+                            lead["reason"],
+                            run_id,
+                            retry_error,
+                            country=country,
+                        )
+                elif is_driver_wedge(error) and revive_budget > 0:
+                    # Sesión muerta: se descarta, se adjunta una nueva y se
+                    # reintenta el lead una sola vez (el wedge ya no cascada).
+                    revive_budget -= 1
+                    logger.error(
+                        "Sesión WebDriver trabada; reattach y reintento: lead=%s",
+                        mask_lead_id(lead["lead_id"]),
+                    )
+                    try:
+                        driver = revive_driver()
+                    except Exception as fatal:  # noqa: BLE001 — reattach falló: driver quedó liberado
+                        # Sin sesión nueva todo lead posterior wedgea igual:
+                        # se corta la corrida y el resto queda pendiente.
+                        logger.error("Reattach fallido; se corta la corrida: %s", fatal)
+                        entry = fail_lead(
+                            None,
+                            screenshot_directory,
+                            logger,
+                            results_path,
+                            lead["lead_id"],
+                            lead["reason"],
+                            run_id,
+                            error,
+                            country=country,
+                        )
+                        stats[entry["status"]] = stats.get(entry["status"], 0) + 1
+                        batch_results.append(entry)
+                        print(f"Resultado: {entry['status']}")
+                        run_aborted = True
+                        break
+                    try:
+                        entry = close_one_lead(
+                            driver,
+                            lead,
+                            config,
+                            results_path,
+                            screenshot_directory,
+                            logger,
+                            run_id,
+                            country=country,
+                        )
+                    except (ValueError, TimeoutException, WebDriverException, HTTPError) as error:
                         entry = fail_lead(
                             driver,
                             screenshot_directory,
@@ -769,6 +845,12 @@ def main(argv: list[str] | None = None) -> int:
                         error,
                         country=country,
                     )
+            finally:
+                # Turno cedido siempre al terminar el lead (nunca a mitad).
+                if cortar_latido is not None:
+                    cortar_latido()
+                if testigo is not None:
+                    testigo.release(titular)
             stats[entry["status"]] = stats.get(entry["status"], 0) + 1
             batch_results.append(entry)
             print(f"Resultado: {entry['status']}")
@@ -783,7 +865,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {status}: {count}")
     print(f"Tiempo total: {cycle_elapsed}s")
     print(f"Resultados: {results_path}")
-    return 0
+    return 1 if run_aborted else 0
 
 
 if __name__ == "__main__":

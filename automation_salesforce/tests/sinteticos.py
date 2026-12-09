@@ -140,6 +140,15 @@ class TestigoReferencia:
         self._epoch += 1
         return self._epoch
 
+    def heartbeat_forever(self, holder: str, interval=None):
+        """Mismo contrato que ``BrowserLease``: latido en hilo aparte.
+
+        Con reloj virtual no hay tiempo real que proteger: la parada es no-op."""
+        return lambda: None
+
+    def close(self) -> None:
+        """Sin recursos que liberar (modelo en memoria)."""
+
 
 class TestigoRoto(TestigoReferencia):
     """Testigo defectuoso que concede siempre: prueba que las pruebas detectan."""

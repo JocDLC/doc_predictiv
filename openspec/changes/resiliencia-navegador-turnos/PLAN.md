@@ -1,0 +1,284 @@
+# Plan de ejecución: resiliencia del navegador y turnos por lead
+
+Estado: **plan aprobado en enfoque por el usuario el 2026-12-05; implementación NO iniciada**.
+Reemplaza a `PROMPT_analisis_mapa_errores.md` (raíz del repo).
+Fuente del traspaso: este documento, `proposal.md`, `design.md`, `tasks.md`, `specs/` y
+`PRUEBAS_ADVERSARIALES.md` (guía de las pruebas ya escritas: cómo correrlas, matriz y estado).
+
+## Instrucción para el agente ejecutor
+
+Implementar el cambio OpenSpec `resiliencia-navegador-turnos` en
+`C:\Users\ax24611\Downloads\_dev\Docuentar_predictivo`.
+
+1. Leer `AGENTS.md`, `MEMORY.md` y este plan completo antes de tocar código.
+2. Invocar el skill `openspec-apply-change` con el cambio `resiliencia-navegador-turnos`.
+3. Trabajar **una tarea de `tasks.md` a la vez, en orden**. Marcar solo lo terminado y verificado.
+4. Cada tarea de código va por rojo → verde → refactor. Las pruebas adversariales ya están escritas
+   y marcadas `@pendiente(fase, tarea)`: al implementar la tarea, su prueba pasa y hay que quitar la marca.
+5. Al terminar cada fase, detenerse en su puerta (sección "Puertas") y reportar al usuario.
+
+La vía es SDD: hay contratos nuevos (testigo, alertas), cambia la convivencia
+monitor–bots y se tocan más de tres archivos productivos.
+
+## Decisiones del usuario (no reabrir sin consultarle)
+
+| Tema | Decisión |
+| --- | --- |
+| Navegadores | **Uno solo, un solo perfil de Edge.** Dos navegadores o dos perfiles confunden a los analistas. |
+| Orden | Primero resolver los problemas actuales (opción B). El paralelismo real de dos bots (opción C) queda pendiente y solo se evalúa si B funciona. |
+| Prioridad | **El monitor primero.** Los leads de bandeja deben tomarse en los primeros 10 minutos de ingreso. |
+| Síntoma reportado | El documentador "se encola o no funciona" cuando el monitor está trabajando. |
+| Dos tareas juntas | Ejemplos del usuario: tomar los QUALIF mientras corre la distribución; documentar o distribuir mientras corre el monitor de bandeja. El tope es toma de leads + un bot. |
+| Pruebas | Adversariales, con datos sintéticos, sin cambios en Salesforce, midiendo desempeño y rangos normales de cada tarea. |
+| WhatsApp | Entra en este plan como fase. |
+| Despliegue | Pruebas y ejecución en cada PC. Servidor central: pendiente, no diseñar ahora. |
+
+## Qué NO hacer
+
+- No agregar un segundo navegador, un segundo perfil ni un segundo servidor.
+- No ejecutar corridas reales contra Salesforce (`/run*`, runners con `--auto`) sin autorización del usuario para esa tanda.
+- No reiniciar ni cerrar el Edge del usuario para probar. Los tests usan fakes.
+- No enviar WhatsApp. No reutilizar leads con reserva histórica.
+- No borrar ni debilitar tests existentes. No hacer reset, commit ni push sin autorización.
+- No incluir datos de clientes en tests, logs, Git ni ZIP.
+- No ejecutar `automation_salesforce/lab_debug_eval.py` (contiene código activo contra Salesforce).
+- No cambiar el `WHERE` del `UPDATE` de `send_reservations`: la clave primaria es `(org_source, lead_id, channel)`.
+- No hacer que el documentador reintente el lead afectado tras un wedge: puede duplicar el comentario.
+
+## Qué se verificó antes de entregar este plan
+
+| Verificación (2026-12-05, commit `ea10ffa`) | Resultado |
+| --- | --- |
+| `python harness.py test` desde `automation_salesforce` | 969 tests OK, exit 0, 204,6 s |
+| `python harness.py lint` | OK, exit 0 |
+| `openspec validate resiliencia-navegador-turnos --strict` | válido |
+| `medir_linea_base.py` (1–5 dic) | ver "Línea base"; resultado en `linea-base.json` |
+| Mapa `.archify/architecture-mapa-errores-20261202/candidate.json` | 6 errores, 5 recuperaciones, 1 brecha; cotejados contra el código |
+| Informe de revisión de `f2ff183` de otro agente | 7 hallazgos cotejados línea por línea; ver "Hallazgos incorporados" |
+| Pruebas adversariales (antes de T14 e I01–I14) | 25 en verde y 30 fallos esperados; con `ADVERSARIAL_FASE=9` las 17 pendientes de producto fallan por el defecto que atacan |
+| `medir_desempeno.py` | las 6 tareas en rango (son los mismos datos con que se fijaron los rangos) |
+
+No se ejecutó nada contra Salesforce ni contra el navegador. No se modificó código productivo.
+
+### Hallazgo: historial contaminado por los tests
+
+`ui_server._monitor_history_dir` usa `ROOT`, y los tests de
+`tests/test_ui_server.py` (clase `MonitorTickTests` y otras) no lo redirigen:
+cada corrida de la suite agrega eventos al historial **real**
+(`ui_output/monitor_history`). Al 2026-12-05 había 1100 eventos sintéticos
+mezclados (errores "El puerto de depuración parece trabado", "no browser",
+ciclos con duración 0, leads `error`/`detectado`). Efectos:
+
+- Una primera versión de esta línea base salió inflada (33 % de ciclos
+  fallidos). La cifra correcta es 8,8 %.
+- La pestaña Monitor del dashboard de esta PC muestra esos eventos.
+- Las PCs de los analistas no corren tests: su historial no está afectado.
+
+`medir_linea_base.py` los excluye por `origen.usuario` vacío. La tarea 0.5
+corta la fuga; la limpieza del historial existente requiere autorización del
+usuario (es borrar líneas de un archivo de datos).
+
+### Causa medida de las tomas tardías
+
+| Toma | Latencia | Ciclos durante la espera |
+| --- | --- | --- |
+| 2026-12-02 13:42 UTC | 17,3 min | 8 pausados por `run_activo`, 1 correcto |
+| 2026-12-03 13:37 UTC | 35,5 min | 4 fallidos por navegador, 2 correctos |
+| 2026-12-05 14:28 UTC | 26,6 min | 4 fallidos, 2 pausados por `run_activo`, 1 correcto |
+
+Las dos causas del plan (navegador y pausa por bot) explican las tres.
+
+## Línea base (repetir con el mismo script después de cada fase)
+
+```powershell
+python openspec/changes/resiliencia-navegador-turnos/medir_linea_base.py --desde AAAAMMDD --hasta AAAAMMDD --salida despues-faseN.json
+```
+
+| Medida (1–5 dic 2026) | Valor | Meta tras el cambio |
+| --- | --- | --- |
+| Ciclos en franja fallidos | 32 de 363 (8,8 %) | menos de 5 % |
+| Fallos por conexión al navegador | 29 de 35 errores | reducir a la mitad |
+| Rachas de 3 o más ciclos fallidos | 8 (máxima 5 ciclos) | 0 |
+| Ciclos pausados por `run_activo` | 74 (~2,5 h) | 0 |
+| Tomas sobre 10 minutos | 3 de 59 (17, 27 y 36 min) | 0 |
+| Latencia de toma p90 | 6,7 min | no empeora |
+| Eventos sintéticos de tests en el historial real | 1100 | 0 nuevos (tarea 0.5) |
+| WhatsApp `no_confirmado` (diario del laboratorio) | 86 de 346 | lo define el cambio de WhatsApp |
+
+Las metas son criterios de aceptación, no promesas: si una no se alcanza, se
+reporta la cifra real y se decide con el usuario.
+
+## Estado de cada error del mapa
+
+| Componente del mapa | Estado hoy | Lo cubre |
+| --- | --- | --- |
+| `err-puerto` Puerto CDP trabado | Abierto; causó 1 de las 3 tomas tardías y parte de otra | Fases 1 y 2 |
+| `err-sesion` Sesión WebDriver zombi | Mitigado con fugas | Fase 1 |
+| `err-ventana` Ventana muerta | Resuelto; se afina | Tarea 1.7 |
+| `err-login` Sesión Salesforce vencida | Manejado con pausa, sin aviso | Fase 4 |
+| `err-reglas` Reglas de negocio | Por diseño | Sin cambios |
+| `err-escritura` Escritura / verificación | Abierto en WhatsApp | Fase 5 |
+| `gap-error-mudo` | Resuelto en `f2ff183` | Tarea 0.5 usa sus datos |
+| Nuevo: sin barrera de calentamiento | Abierto | Tareas 2.2–2.3 |
+| Nuevo: reinicio con bot vivo | Abierto (visto en código, sin caso en logs) | Tareas 0.4 y 2.1 |
+| Nuevo: reinicio fallido solo en log | Abierto | Tarea 2.4 |
+| Nuevo: monitor ciego con bot corriendo | Abierto | Fase 3 |
+| Nuevo: sin alerta proactiva | Abierto | Fase 4 |
+
+## Hallazgos incorporados del informe de revisión de `f2ff183`
+
+| # | Hallazgo del informe | Veredicto | Tarea |
+| --- | --- | --- | --- |
+| 1 | Clasificación del wedge por texto es frágil | Válido. El fix propuesto (solo `is_driver_wedge`) dejaría sin detectar el fallo dominante; se usa excepción tipada | 1.1, 1.2 |
+| 2 | Runner conserva la sesión liberada si el revive falla | Válido en los cuatro runners | 1.6 |
+| 3 | `document_wa_sent.mark_confirmed` no es atómico | Válido. La parte del `UPDATE` "demasiado amplio" es incorrecta | 5.1 |
+| 4 | `apertura_preview` descarta en forma sincrónica | Válido; también ocurre en `_monitor_driver` y `restart_browser` | 1.4 |
+| 5 | `monitor_cycle_active` puede no limpiarse | Impacto real distinto: `monitor_loop` sin `try/except` puede matar el hilo | 1.5 |
+| 6 | El contador se resetea con errores no-wedge | Válido con matiz: un error posterior a conectar sí debe resetear | 1.3 |
+| 7 | `no such window` tratado como sesión muerta | Válido, prioridad baja | 1.7 |
+| menor | Falta CHANGELOG de `f2ff183` | Incorrecto: está en `CHANGELOG.md` | — |
+| menor | Unificar reintento en documentación | Descartado por riesgo de duplicar comentarios | — |
+
+## Orden de ejecución
+
+```
+Fase 0  Verificar            sin código productivo
+Fase 1  Estabilidad          detección + autocuración        ── puerta G1
+Fase 2  Reinicio seguro      calentamiento + menos adjuntes  ── puerta G2 (3 días de medición)
+Fase 3  Turnos por lead      testigo + un bot a la vez       ── puerta G3 (piloto + 3 días)
+Fase 4  Alertas              puede ir en paralelo con fase 3
+Fase 5  WhatsApp             después de G2
+Fase 6  Cierre
+```
+
+Las fases 1 y 2 no cambian lo que ve el analista y se pueden desplegar solas.
+La fase 3 queda detrás de `TURNOS_ACTIVOS`: en `False` el sistema se comporta
+como hoy.
+
+## Archivos por fase
+
+| Fase | Archivos productivos | Tests |
+| --- | --- | --- |
+| 1 | `browser_factory.py`, `ui_server.py`, `run_document_queue.py`, `run_close_queue.py`, `run_distribucion_queue.py`, `run_read_intentos_queue.py` | `tests/test_browser_factory.py`, `tests/test_ui_server.py`, `tests/test_run_*.py` |
+| 2 | `ui_server.py`, `browser_factory.py`, `monitor_history.py` | `tests/test_ui_server.py`, `tests/test_browser_factory.py`, `tests/test_monitor_history.py` |
+| 3 | `browser_lease.py` (nuevo), `ui_server.py`, `lead_monitor.py`, los cinco `run_*_queue.py`, `monitor_store.py`, `documentador_predictivo.html` | `tests/test_browser_lease.py` (nuevo), `tests/test_ui_server.py`, `tests/test_run_*.py`, `tests/test_ui_monitor.py` |
+| 4 | `monitor_store.py`, `monitor_history.py`, `ui_server.py`, `documentador_predictivo.html` | `tests/test_monitor_store.py`, `tests/test_monitor_history.py`, `tests/test_ui_monitor.py` |
+| 5 | `laboratory_store.py`, `document_wa_sent.py` | `tests/test_laboratory_store.py` |
+
+Todas las rutas son relativas a `automation_salesforce/`, salvo
+`documentador_predictivo.html` (raíz).
+
+Puntos de entrada en el código (verificados):
+
+- `browser_factory.py`: `create_driver` (332), `is_driver_wedge` (412), `_DEAD_SESSION_MARKERS` (397), `close_stuck_debugger_targets` (183).
+- `ui_server.py`: `_note_browser_failure` (538), `apertura_preview` (630), `_monitor_driver` (932), `_drop_monitor_driver_async` (959), `_monitor_cycle` (1128), `monitor_loop` (1269), `_drain_pending_locked` (1299), `_ensure_browser_ready` (1406), `_start_run` (1440), `_attach_session_once` (1761), `restart_browser` (1802), manejo de `POST /run*` (~2730).
+- Runners: bucle por lead en `run_document_queue.py` (386), `run_close_queue.py` (714), `run_distribucion_queue.py` (438), `run_read_intentos_queue.py` (253), `run_laboratory_queue.py` (501).
+
+Los números de línea corresponden al commit `ea10ffa`; confirmar con una
+búsqueda antes de editar.
+
+## Comandos
+
+Desde `automation_salesforce`:
+
+```powershell
+python harness.py tdd-red  <test_id>    # el test nuevo debe fallar
+python harness.py tdd-green <test_id>   # el test nuevo debe pasar
+python harness.py test                  # suite completa
+python harness.py lint
+```
+
+Desde la raíz:
+
+```powershell
+openspec validate resiliencia-navegador-turnos --strict
+openspec validate --changes
+graphify update .
+node C:\Users\ax24611\Downloads\_dev\Grantt\scripts\update-tracker.mjs list
+```
+
+Comprobar `$LASTEXITCODE` después de cada comando. No ocultar fallos con
+pipelines. `openspec` y `node` están en el PATH; Node de respaldo en
+`C:\Users\ax24611\Downloads\_dev\tools\node-v24.21.0-win-x64\node.exe`.
+
+Para probar un cambio en la app que usan los analistas hay que sincronizar el
+`dist`: `python packaging/build_zip.py --sync-dist`. El servidor recarga código
+con `POST /api/reload` (no usar taskkill).
+
+## Puertas
+
+En todas las puertas: las pruebas adversariales corren con `ADVERSARIAL_FASE`
+igual al número de fase, en verde y sin marcas `@pendiente` de esa fase.
+
+**G1 — fin de fase 1.** Suite completa y lint en verde; validación estricta
+OK; cada escenario del spec `navegador-resiliencia` de las tareas 1.x tiene un
+test con nombre citado en `CHANGELOG.md`. Reportar al usuario y pedir permiso
+para sincronizar el `dist`.
+
+**G2 — fin de fase 2.** Lo de G1, más: test que reproduce el incidente del
+5/12 en verde; resultado del spike 2.6 escrito en este documento con decisión;
+tres días hábiles de medición con `medir_linea_base.py` comparados contra la
+línea base. Si los ciclos fallidos no bajaron, **detenerse**: no pasar a la
+fase 3 y analizar con el usuario.
+
+**G3 — fin de fase 3.** Lo de G2, más: prueba integrada 3.8 en verde; duración
+por lead p95 de cada runner registrada acá; piloto real supervisado por el
+usuario con un bot de documentación en franja; tres días de medición con cero
+ciclos `run_activo` y sin tomas sobre 10 minutos atribuibles a espera de turno.
+
+**Aceptación final.** Metas de la línea base cumplidas o su desvío explicado;
+alertas verificadas por el usuario en la UI; mapa de errores regenerado;
+`MEMORY.md` y `CHANGELOG.md` al día.
+
+## Resultados de la ejecución (lo completa el agente ejecutor)
+
+| Fase | Fecha | Tests | Medición | Observaciones |
+| --- | --- | --- | --- | --- |
+| 0 | | | | |
+| 1 | | | | |
+| 2 | | | | |
+| 3 | | | | |
+| 4 | | | | |
+| 5 | | | | |
+
+### Síntoma del usuario reproducido (tarea 0.3)
+
+_Pendiente._
+
+### Clasificación de tomas en `error` (tarea 0.5)
+
+_Pendiente._
+
+### Resultado del spike de adjunte colgado (tarea 2.6)
+
+_Pendiente._
+
+### Duración por lead de cada runner (tarea 3.2)
+
+_Pendiente._
+
+## Pendientes fuera de este cambio
+
+1. **Opción C — paralelismo real de dos bots en el mismo Edge.** Evaluar solo
+   si G3 se cumple. Es subir `MAX_BOTS_ACTIVOS` a 2 con medición de trabados;
+   se aprueba si la tasa de ciclos fallidos no sube.
+2. **Servidor central.** Simplifica actualizaciones y permite varios
+   navegadores sin que el analista los vea. Requiere resolver: usuario de
+   Salesforce con que se toman los leads, sesión de escritorio siempre abierta
+   (la grilla no renderiza como servicio de Windows), autenticación de la app
+   (hoy solo escucha en `localhost`) y aprobación de TI. El testigo de la fase
+   3 usa una clave `resource`, así un servidor con más navegadores agrega
+   recursos sin rediseñar.
+3. **API REST de Salesforce.** Solución estructural, bloqueada por permisos.
+4. **Reintento idempotente del lead en documentación** tras un wedge.
+
+## Entrega esperada del agente ejecutor
+
+Por fase: tareas completadas, tests agregados con su nombre, salida de la suite
+y del linter, medición comparada con la línea base, y qué hipótesis se
+confirmaron o no. Distinguir siempre lo verificado con tests de lo verificado
+en uso real. Reportar los desvíos del plan con su motivo.
+
+Tracker: proyecto `wolkvox`. La tarea aún no existe: crearla con `add wolkvox
+"Resiliencia navegador y turnos" --start D --end D` usando las fechas que
+indique el usuario; después `start`/`stop`/`log` sin `--push`.

@@ -1,0 +1,20 @@
+{
+  "_origen": "Medido el 2026-12-05 sobre resultados reales locales (queues/*.resultado.json y ui_output/monitor_history). Segundos por lead o por ciclo. Sin datos personales.",
+  "_tolerancia": "Una medición nueva está en rango si su p50 no supera p50*1.25 y su p95 no supera p95*1.25.",
+  "_ralentizacion": "Tope derivado, no ajustado: 1 + p95 del ciclo del monitor / intervalo = 1 + 57/120 = 1.475, redondeado a 1.5. Valor esperado en corridas largas: 1 + ciclo medio (~29 s) / 120 = ~1.25.",
+  "tareas": {
+    "documentacion": {"muestras": 534, "p50": 17.5, "p95": 22.8, "max": 47.9},
+    "cierre": {"muestras": 392, "p50": 32.5, "p95": 42.6, "max": 78.2},
+    "distribucion": {"muestras": 40, "p50": 34.7, "p95": 38.9, "max": 39.6},
+    "lectura": {"muestras": 14, "p50": 6.3, "p95": 8.3, "max": 8.3},
+    "laboratorio": {"_nota": "muestra chica: rango provisorio hasta tener 30 leads medidos", "muestras": 6, "p50": 36.3, "p95": 70.5, "max": 70.5},
+    "monitor_ciclo": {"muestras": 331, "p50": 19.3, "p95": 57.0, "max": 90.3}
+  },
+  "presupuestos": {
+    "plazo_toma_segundos": 600,
+    "intervalo_monitor_segundos": 120,
+    "caducidad_testigo_segundos": 180,
+    "ralentizacion_maxima_bot": 1.5,
+    "recuperacion_maxima_segundos": 300
+  }
+}

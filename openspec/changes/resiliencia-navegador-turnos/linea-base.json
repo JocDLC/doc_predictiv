@@ -1,0 +1,65 @@
+{
+  "periodo": {
+    "desde": "20261201",
+    "hasta": "20261205"
+  },
+  "eventos_sinteticos_excluidos": 1100,
+  "ciclos_en_franja": 363,
+  "ciclos_ok": 331,
+  "ciclos_fallidos": 32,
+  "porcentaje_fallidos": 8.8,
+  "pausas": {
+    "fuera_de_horario": 687,
+    "run_activo": 74
+  },
+  "errores_top": [
+    [
+      "No se pudo conectar al navegador persistente en 127.0.0.1:92",
+      24
+    ],
+    [
+      "El navegador dedicado no está escuchando en 127.0.0.1:9222. ",
+      5
+    ],
+    [
+      "TimeoutException",
+      2
+    ],
+    [
+      "HTTPConnectionPool(host='localhost', port=57951): Max retrie",
+      1
+    ],
+    [
+      "HTTPConnectionPool(host='localhost', port=53514): Max retrie",
+      1
+    ],
+    [
+      "HTTPConnectionPool(host='localhost', port=49744): Max retrie",
+      1
+    ],
+    [
+      "InvalidSessionIdException",
+      1
+    ]
+  ],
+  "rachas_fallidas": {
+    "cantidad": 9,
+    "maxima": 5,
+    "de_3_o_mas": 8,
+    "de_10_o_mas": 0
+  },
+  "duracion_ciclo_s": {
+    "p50": 19.25,
+    "p95": 57.0
+  },
+  "leads_por_estado": {
+    "tomado": 59,
+    "no_verificado": 1
+  },
+  "latencia_toma_min": {
+    "muestras": 59,
+    "p50": 3.1,
+    "p90": 6.7,
+    "sobre_10_min": 3
+  }
+}

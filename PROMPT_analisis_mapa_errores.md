@@ -1,5 +1,10 @@
 # Prompt — Plan de resiliencia a partir del mapa de errores
 
+> **REEMPLAZADO el 2026-12-05.** El análisis ya se hizo. El plan vigente y
+> ejecutable está en `openspec/changes/resiliencia-navegador-turnos/PLAN.md`.
+> Este archivo queda como registro: el "fix pendiente" de `MaxRetryError` que
+> menciona ya está implementado en el commit `f2ff183`.
+
 > Generado el 2026-12-05 tras el incidente "monitor atascado + laboratorio con
 > envíos de WhatsApp fallidos". Ejecutar con el modelo elegido siguiendo la
 > metodología de `AGENTS.md` (Fase 0 contexto → Fase 0.5 clasificación →

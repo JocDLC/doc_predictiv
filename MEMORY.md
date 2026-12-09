@@ -33,6 +33,29 @@
 
 ## Estado actual
 
+- **PLAN VIGENTE (2026-12-05) — resiliencia del navegador y turnos por lead**:
+  cambio OpenSpec `resiliencia-navegador-turnos` (leer su `PLAN.md`).
+  Decisiones del usuario: un solo navegador y un solo perfil de Edge (dos
+  confunden a los analistas); el monitor tiene prioridad porque los leads
+  de bandeja se toman en los primeros 10 minutos de ingreso; corre un bot
+  a la vez y el monitor sigue activo mientras tanto. Línea base 1–5 dic
+  (solo eventos reales): 8,8 % de ciclos en franja fallidos, 74 ciclos
+  pausados por `run_activo`, 3 de 59 tomas sobre 10 minutos. Implementación
+  no iniciada.
+- **Failure pattern (2026-12-05) — los tests contaminan el historial real**:
+  `tests/test_ui_server.py` escribe en `ui_output/monitor_history` porque
+  `_monitor_history_dir` usa `ROOT` sin redirigir. Cualquier métrica del
+  historial debe excluir eventos con `origen.usuario` vacío hasta que la
+  tarea 0.5 de `resiliencia-navegador-turnos` lo corrija.
+- **PENDIENTE — paralelismo real de dos bots (opción C)**: evaluar solo si
+  los turnos por lead funcionan (puerta G3 del plan). Se aprueba si la tasa
+  de ciclos fallidos no sube.
+- **PENDIENTE — servidor central**: idea del usuario para simplificar
+  actualizaciones y distribución. A favor: un solo despliegue y varios
+  navegadores invisibles para el analista. A resolver antes: usuario de
+  Salesforce con que se toman los leads, sesión de escritorio siempre
+  abierta (la grilla no renderiza como servicio), autenticación de la app
+  (hoy solo `localhost`) y aprobación de TI.
 - **Regla vigente — toma sin comentarios**: Pick Up + Save de Contact Client
   no agrega `Asignado` ni modifica `Otra información`, tanto si el lead queda
   con el usuario del bot como si se reasigna al equipo o se distribuye por

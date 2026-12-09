@@ -66,6 +66,58 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
   `no such window` de los marcadores de wedge; los runners reponen la
   pestaña sin consumir el presupuesto de reattach (`N09`).
 
+### Agregado — Reinicio seguro y turnos del navegador (fases 2–3 de `resiliencia-navegador-turnos`)
+
+- **Ninguna tarea arranca con un bot corriendo**: `TURNOS_ACTIVOS` (en
+  `ui_server.py`, hoy activado por defecto solo en tests) coordina el
+  navegador con el testigo `BrowserLease` (`browser_lease.py`) — SQLite con
+  `BEGIN IMMEDIATE`, prioridad al monitor, FIFO entre bots, latido con
+  caducidad de 180 s y modo solitario si el archivo no es accesible. Un
+  `epoch` invalida sesiones tras un reinicio exclusivo (`T01`–`T14`).
+- **Cada runner toma el testigo por lead, no por corrida**: así el monitor
+  revisa bandejas entre lead y lead sin esperar a que termine el lote, y
+  ningún lead queda a medias si el testigo caduca (`I05`–`I07` en
+  distribución; mismo patrón en cierre, lectura, documentación y
+  laboratorio). La pausa `run_activo` desaparece: el ciclo adquiere el
+  testigo y muestra `espera_turno` solo si no lo logra en 120 s (`N15`).
+- **`MAX_BOTS_ACTIVOS = 1`**: pedir una operación distinta con otra viva
+  devuelve `encolado` en vez de dos bots en paralelo wedgeando el puerto
+  (`N16`). `apertura_preview`/`apertura_confirm` toman el testigo por lead
+  (`I08`); `restart_browser` lo adquiere en exclusivo y sube el `epoch`
+  (`I09`).
+- **Reinicio solo cuando el navegador está libre**: `_ensure_browser_ready`
+  no reinicia con un bot vivo; tras reiniciar, `evaluar_calentamiento`
+  sondea `/json` hasta `listo` y el ciclo marca `calentando` (N10–N13). Un
+  reinicio fallido queda en el historial y en `/api/monitor` como
+  `reinicio_fallido` (N14). Si el último ciclo correcto fue hace <180 s la
+  sonda de adjunte se omite (I03–I04).
+- **UI actualizada**: la tarjeta del monitor muestra `espera_turno` y
+  `calentando`; la cola avisa "corre un bot a la vez" y un bot corriendo ya
+  no pone al monitor "En espera" (tests en `test_ui_monitor.py`).
+
+### Agregado — Alertas proactivas del monitor (fase 4 de `resiliencia-navegador-turnos`)
+
+- **Franja de alertas persistente** en la vista del monitor: cada alerta
+  muestra su frase de acción y queda visible hasta resolverse; se alimenta
+  de `/api/monitor` y del broadcast `monitor_state` (4.5).
+- **Cuatro alertas de causa conocida**: `monitor_sin_vigilancia` (>5 min sin
+  ciclo correcto, en franja y encendido — N17), `sesion_salesforce_vencida`,
+  `reinicio_fallido` y `calentamiento_fallido`. Se activan una sola vez (el
+  toast de Windows no se repite en cada ciclo — I11), se resuelven con
+  duración registrada (I12) y sobreviven a guardar/leer el estado (I13).
+- **Historial sin PII**: activaciones y resoluciones se registran como
+  evento `alerta` vía `monitor_history.registrar_alerta` — solo código,
+  instante y duración (I14).
+
+### Corregido — Confirmación de WhatsApp del laboratorio en una transacción (fase 5)
+
+- **`mark_confirmed` ya no puede quedar a medias**: el nuevo método atómico
+  `LaboratoryStore.confirm_send` hace el `UPDATE` de `operations` a terminal
+  y la reserva `confirmado` en la misma transacción, con el mismo WHERE de
+  reservas de `advance`. Si la reserva falla, el diario no queda confirmado
+  sin reserva (N18). Además el `UPDATE` respeta el filtro por
+  `org_source`/`lead_id`/`channel`, sin tocar reservas de otros leads.
+
 ### Corregido — Cierres masivos: polling no pisa los detalles abiertos
 
 - **El `<details>` "Texto actual en Salesforce" ya no se cierra solo durante

@@ -58,6 +58,53 @@ PAUSE_CALENTANDO = "calentando"
 # El testigo del navegador no se obtuvo dentro del tope (un bot lo retiene).
 PAUSE_ESPERA_TURNO = "espera_turno"
 
+# Alertas de causa conocida: cada código tiene su frase de acción para el
+# analista. Activarse/resolverse es idempotente (ver activar_alerta).
+ALERTA_SIN_VIGILANCIA = "monitor_sin_vigilancia"
+ALERTA_SESION_VENCIDA = "sesion_salesforce_vencida"
+ALERTA_REINICIO_FALLIDO = "reinicio_fallido"
+ALERTA_CALENTAMIENTO_FALLIDO = "calentamiento_fallido"
+
+ALERTA_MENSAJES = {
+    ALERTA_SIN_VIGILANCIA: "El monitor lleva más de 5 minutos sin revisar la bandeja en horario activo — revisá que el navegador del bot responda.",
+    ALERTA_SESION_VENCIDA: "La sesión de Salesforce venció — iniciá sesión en la pestaña de Salesforce del navegador del bot.",
+    ALERTA_REINICIO_FALLIDO: "El navegador del bot no reinició — cerralo y volvé a abrirlo con INICIAR.bat.",
+    ALERTA_CALENTAMIENTO_FALLIDO: "El navegador del bot no terminó de cargar tras el reinicio — cerralo y abrilo de nuevo con INICIAR.bat.",
+}
+
+# Más de 5 minutos sin un ciclo correcto, en franja y encendido.
+SIN_VIGILANCIA_SEGUNDOS = 300
+
+
+def sin_vigilancia(segundos_sin_ciclo: float, *, en_franja: bool, encendido: bool) -> bool:
+    return bool(en_franja and encendido and segundos_sin_ciclo >= SIN_VIGILANCIA_SEGUNDOS)
+
+
+def alertas_activas(state: dict) -> list[dict]:
+    return [dict(alerta) for alerta in state.get("alertas", [])]
+
+
+def activar_alerta(state: dict, codigo: str, mensaje: str, ahora: float) -> bool:
+    """Activa una alerta una sola vez: True solo cuando es nueva (el aviso de
+    Windows se emite en ese caso, nunca repetido). ``desde`` conserva el
+    instante original para medir la duración al resolver."""
+    alertas = state.setdefault("alertas", [])
+    if any(alerta["codigo"] == codigo for alerta in alertas):
+        return False
+    alertas.append({"codigo": codigo, "mensaje": mensaje, "desde": float(ahora)})
+    return True
+
+
+def resolver_alerta(state: dict, codigo: str, ahora: float) -> dict | None:
+    """Resuelve la alerta y devuelve su duración; None si no estaba activa."""
+    alertas = state.setdefault("alertas", [])
+    for index, alerta in enumerate(alertas):
+        if alerta["codigo"] == codigo:
+            alertas.pop(index)
+            return {"codigo": codigo, "duracion_s": float(ahora) - float(alerta["desde"])}
+    return None
+
+
 HHMM_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -376,6 +423,7 @@ def default_state() -> dict:
         "last_cycle_at": None,
         "paused_reason": None,
         "monitor_url": None,
+        "alertas": [],
         "results": [],
     }
 
@@ -410,6 +458,12 @@ def load_state(state_path: Path) -> dict:
         state["monitor_url"] = payload["monitor_url"]
     if isinstance(payload.get("bot_owner"), str):
         state["bot_owner"] = payload["bot_owner"]
+    if isinstance(payload.get("alertas"), list):
+        state["alertas"] = [
+            {"codigo": str(a["codigo"]), "mensaje": str(a.get("mensaje") or ""), "desde": float(a["desde"])}
+            for a in payload["alertas"]
+            if isinstance(a, dict) and a.get("codigo") and isinstance(a.get("desde"), (int, float))
+        ]
     if isinstance(payload.get("results"), list):
         state["results"] = [
             item

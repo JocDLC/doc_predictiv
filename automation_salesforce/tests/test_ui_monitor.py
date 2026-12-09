@@ -361,6 +361,23 @@ check('conexión perdida visible', !__elements['connLost']._classes.has('hidden'
 es.onopen();
 check('se recupera al reconectar', __elements['connLost']._classes.has('hidden'));
 
+// 9a2) Franja de alertas: llega por /api/monitor y por SSE monitor_state,
+//      lista cada alerta activa con su frase de acción y desaparece al
+//      quedar vacía (resolución).
+es.onmessage({ data: JSON.stringify({ type: 'monitor_state', alertas: [
+  { codigo: 'monitor_sin_vigilancia', mensaje: 'El monitor lleva más de 5 minutos sin revisar — revisá el navegador.' },
+  { codigo: 'sesion_salesforce_vencida', mensaje: 'La sesión de Salesforce venció — iniciá sesión.' },
+] }) });
+check('franja de alertas visible',
+  !document.getElementById('monitorAlerts')._classes.has('hidden'));
+check('dos alertas activas listadas',
+  document.getElementById('monitorAlertsList').children.length === 2);
+check('alerta muestra su frase de acción',
+  document.getElementById('monitorAlertsList').children[0].textContent.includes('revisá el navegador'));
+es.onmessage({ data: JSON.stringify({ type: 'monitor_state', alertas: [] }) });
+check('franja se oculta al resolver',
+  document.getElementById('monitorAlerts')._classes.has('hidden'));
+
 // 9b) Un refresco entrante no pisa una edición de bandejas en curso.
 const urlInput = bandejasEl.children[0].children[3];
 urlInput.value = 'https://sf.example/mi-reporte-sin-guardar';

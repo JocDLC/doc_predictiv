@@ -342,7 +342,6 @@ class TurnosEnElServidorAdversarialTests(_EstadoDelServidor):
 class AlertasYWhatsAppAdversarialTests(unittest.TestCase):
     """Fases 4 y 5: regla de alerta y atomicidad del diario de WhatsApp."""
 
-    @pendiente(fase=4, tarea="4.2")
     def test_n17_alerta_sin_vigilancia_solo_en_franja_encendido_y_pasados_5_minutos(self):
         import monitor_store
 
@@ -352,7 +351,6 @@ class AlertasYWhatsAppAdversarialTests(unittest.TestCase):
         self.assertFalse(regla(3600, en_franja=False, encendido=True))
         self.assertFalse(regla(3600, en_franja=True, encendido=False))
 
-    @pendiente(fase=5, tarea="5.1")
     def test_n18_confirmacion_de_whatsapp_no_queda_a_medias(self):
         import document_wa_sent
         from laboratory_store import LaboratoryStore

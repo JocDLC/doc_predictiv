@@ -238,6 +238,10 @@
   .monitor-state-card.dry-run { border-left-color: #7c3aed; background: #f4f0fd; }
   .monitor-dryrun-banner { background: #f4f0fd; border: 1px solid #d8ccf7; color: #5b21b6;
     border-radius: 10px; padding: 10px 16px; font-size: 13px; font-weight: 600; margin: 10px 0; }
+  .monitor-alert-strip { background: #fdecea; border: 1px solid #f5b3ad; border-left: 4px solid #b91c1c;
+    border-radius: 10px; padding: 10px 16px; font-size: 13px; color: #7f1d1d; margin: 10px 0; }
+  .monitor-alert-strip ul { margin: 0; padding-left: 16px; }
+  .monitor-alert-strip li { margin: 2px 0; }
   .monitor-option.option-on { background: #ede7fd; color: #5b21b6; font-weight: 600;
     border-radius: 8px; padding: 3px 8px; margin-left: -8px; }
   #monitorOptsComportamiento.dry-run-on { border-color: #a78bfa; background: #faf8ff; }
@@ -749,6 +753,7 @@
         <button type="button" class="switch" id="monitorToggle" role="switch" aria-checked="false"><span class="switch-track"><span class="switch-thumb"></span></span><span class="switch-label" id="monitorToggleLabel">Apagado</span></button>
       </div>
       <div class="monitor-dryrun-banner hidden" id="monitorDryRunBanner">⚠️ <strong>Modo prueba</strong> — se listan los leads pero no se toma ninguno</div>
+      <div class="monitor-alert-strip hidden" id="monitorAlerts"><ul id="monitorAlertsList"></ul></div>
       <div class="monitor-banner monitor-info hidden" id="monitorLoginAlert" title="Tocá para cerrar el aviso">
         &#9888; El monitor usa el navegador del bot: ten&eacute;s que estar <strong>logueado en Salesforce</strong> ah&iacute;. Si la sesi&oacute;n expir&oacute;, el monitor se pausa y avisa.
       </div>
@@ -3857,6 +3862,20 @@ function renderMonitor() {
   $("monitorDryRun").checked = dryRun;
   $("monitorStateCard").classList.toggle("dry-run", dryRun);
 
+  // Franja de alertas persistentes (monitor_sin_vigilancia, sesión vencida,
+  // reinicio/calentamiento fallido): permanece hasta que el servidor las
+  // resuelve — llega por /api/monitor y por el broadcast monitor_state.
+  const alertStrip = $("monitorAlerts");
+  const alertList = $("monitorAlertsList");
+  alertList.innerHTML = "";
+  const activas = monitorState.alertas || [];
+  activas.forEach(a => {
+    const li = document.createElement("li");
+    li.dataset.codigo = a.codigo;
+    li.textContent = a.mensaje || a.codigo;
+    alertList.appendChild(li);
+  });
+  alertStrip.classList.toggle("hidden", activas.length === 0);
   $("monitorDryRunBanner").classList.toggle("hidden", !dryRun);
   $("monitorDryRunLabel").classList.toggle("option-on", dryRun);
   $("monitorOptsComportamiento").classList.toggle("dry-run-on", dryRun);
@@ -5082,6 +5101,7 @@ async function connectBotEvents() {
         if (event.notificar !== undefined) monitorState.notificar = event.notificar;
         if (event.paused_reason !== undefined) monitorState.paused_reason = event.paused_reason;
         if (event.last_cycle_at !== undefined) monitorState.last_cycle_at = event.last_cycle_at;
+        if (event.alertas !== undefined) monitorState.alertas = event.alertas;
         if (event.equipo !== undefined && !equipoDirty) {
           monitorState.equipo = event.equipo;
           monitorDraftEquipo = (event.equipo || []).map(m => ({ ...m, franjas: (m.franjas || []).map(f => ({ ...f })) }));

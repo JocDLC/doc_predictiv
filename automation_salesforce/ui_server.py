@@ -74,6 +74,11 @@ from lead_monitor import (
 from local_audit import mask_lead_id
 from browser_lease import acquire_forever, acquire_wait, open_lease
 from monitor_store import (
+    ALERTA_CALENTAMIENTO_FALLIDO,
+    ALERTA_MENSAJES,
+    ALERTA_REINICIO_FALLIDO,
+    ALERTA_SESION_VENCIDA,
+    ALERTA_SIN_VIGILANCIA,
     MAX_RESULTS,
     PAUSE_CALENTANDO,
     PAUSE_ESPERA_TURNO,
@@ -90,6 +95,10 @@ from monitor_store import (
     clear_results,
     load_state,
     save_state,
+    activar_alerta,
+    alertas_activas,
+    resolver_alerta,
+    sin_vigilancia,
     schedule_recently_ended,
     touch_cycle,
     validate_bandejas,
@@ -1121,6 +1130,64 @@ def _record_power(config: dict, state: dict, motivo: str) -> None:
     )
 
 
+def _evaluar_alertas(config: dict, state: dict) -> None:
+    """Vigía de alertas de causa conocida: evalúa las reglas sobre el estado
+    actual y deja una sola activa por código. El aviso de Windows solo suena
+    al activarse; cada transición queda en el historial como evento
+    ``alerta`` y la UI se entera por el broadcast de ``monitor_state``."""
+    ahora = time.time()
+    hdir = _monitor_history_dir(config)
+    origen = _history_origen(config, state)
+    cambios = False
+
+    def activar(codigo: str) -> None:
+        nonlocal cambios
+        if activar_alerta(state, codigo, ALERTA_MENSAJES[codigo], ahora):
+            cambios = True
+            monitor_history.registrar_alerta(hdir, codigo, "activa", origen=origen)
+            if state.get("notificar", True):
+                windows_toast("Monitor de Bandeja", ALERTA_MENSAJES[codigo])
+
+    def resolver(codigo: str) -> None:
+        nonlocal cambios
+        resuelta = resolver_alerta(state, codigo, ahora)
+        if resuelta is not None:
+            cambios = True
+            monitor_history.registrar_alerta(
+                hdir, codigo, "resuelta", origen=origen, duracion_s=resuelta["duracion_s"]
+            )
+
+    encendido = bool(state.get("enabled"))
+    en_franja = bool(_any_turno_activo(state))
+    sin_ciclo = time.monotonic() - last_ok_cycle_monotonic
+    if sin_vigilancia(sin_ciclo, en_franja=en_franja, encendido=encendido):
+        activar(ALERTA_SIN_VIGILANCIA)
+    else:
+        resolver(ALERTA_SIN_VIGILANCIA)
+
+    if encendido and state.get("paused_reason") == PAUSE_SESSION_LOST:
+        activar(ALERTA_SESION_VENCIDA)
+    else:
+        resolver(ALERTA_SESION_VENCIDA)
+
+    if browser_restart_failed:
+        activar(ALERTA_REINICIO_FALLIDO)
+    else:
+        resolver(ALERTA_REINICIO_FALLIDO)
+
+    warming = estado_calentamiento(config)
+    if warming == "calentamiento_fallido":
+        activar(ALERTA_CALENTAMIENTO_FALLIDO)
+    elif warming == "listo":
+        resolver(ALERTA_CALENTAMIENTO_FALLIDO)
+
+    if cambios:
+        monitor_write_state(config, state)
+        broadcast_event(
+            {"type": "monitor_state", "alertas": alertas_activas(state)}
+        )
+
+
 def _record_cycle_history(
     config: dict,
     state: dict,
@@ -1383,6 +1450,11 @@ def monitor_loop(config: dict, stop: threading.Event) -> None:
     de conexión el reintento se adelanta a ``RETRY_AFTER_BROWSER_FAILURE_SECONDS``.
     """
     interval = float(config.get("monitor_interval_seconds") or MONITOR_INTERVAL_SECONDS)
+    # Gracia de arranque: sin un ciclo correcto previo la alarma
+    # sin_vigilancia solo puede dispararse pasados 5 min de monitoreo real.
+    global last_ok_cycle_monotonic
+    if not last_ok_cycle_monotonic:
+        last_ok_cycle_monotonic = time.monotonic()
     while True:
         espera = RETRY_AFTER_BROWSER_FAILURE_SECONDS if consecutive_browser_failures else interval
         if stop.wait(espera):
@@ -1391,6 +1463,10 @@ def monitor_loop(config: dict, stop: threading.Event) -> None:
             monitor_tick(config)
         except Exception as error:  # noqa: BLE001 — el tick fallido queda en log y espera el próximo
             print(f"[monitor] tick falló: {error}", flush=True)
+        try:
+            _evaluar_alertas(config, monitor_read_state(config))
+        except Exception as error:  # noqa: BLE001 — la vigía nunca tumba al monitor
+            print(f"[monitor] vigía de alertas falló: {error}", flush=True)
 
 
 def enqueue_operation(route: str) -> int:
@@ -2182,6 +2258,7 @@ def make_handler(token: str, config: dict | None = None):
                 "cycle_running": monitor_cycle_active,
                 "bot_running": bool(live_operations()),
                 "reinicio_fallido": browser_restart_failed,
+                "alertas": alertas_activas(state),
                 "bandejas": state["bandejas"],
                 "schedule": state["schedule"],
                 "equipo": state.get("equipo", []),

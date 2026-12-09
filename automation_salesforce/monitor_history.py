@@ -75,6 +75,22 @@ def append_event(history_dir: Path, tipo: str, *, origen: dict | None = None, **
         return None
 
 
+def registrar_alerta(
+    history_dir: Path,
+    codigo: str,
+    estado: str,
+    *,
+    origen: dict | None = None,
+    duracion_s: float | None = None,
+) -> dict | None:
+    """Evento `alerta` del historial: activación o resolución, sin datos
+    personales del lead — solo código, estado y duración opcional."""
+    fields = {"codigo": str(codigo), "estado": str(estado)}
+    if duracion_s is not None:
+        fields["duracion_s"] = float(duracion_s)
+    return append_event(history_dir, "alerta", origen=origen, **fields)
+
+
 def _day_key(name: str) -> str:
     return name[len("monitor_") : -len(".jsonl")]
 

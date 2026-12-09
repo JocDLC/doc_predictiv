@@ -369,6 +369,29 @@ class LaboratoryStore:
             )
             conn.commit()
 
+    def confirm_send(self, campaign_id: str, lead_id: str, send_status: str, review_reason: str) -> None:
+        """Confirmación manual de envío en UNA transacción: la operación
+        queda terminal y la reserva existe con el mismo estado — si la
+        reserva falla, el diario no queda confirmado a medias."""
+        op_id = operation_id(campaign_id, lead_id)
+        with closing(self._connect()) as conn:
+            conn.execute(
+                "UPDATE operations SET stage = ?, doc_status = ?, send_status = ?,"
+                " review_reason = ?, updated_at = ? WHERE operation_id = ?",
+                (STAGE_TERMINAL, "confirmada", send_status, review_reason, _now(), op_id),
+            )
+            conn.execute(
+                "INSERT OR IGNORE INTO send_reservations"
+                " (org_source, lead_id, channel, state, campaign_id, operation_id, reserved_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (self.org_source, lead_id, self.channel, send_status, campaign_id, op_id, _now()),
+            )
+            conn.execute(
+                "UPDATE send_reservations SET state = ? WHERE org_source = ? AND lead_id = ? AND channel = ?",
+                (send_status, self.org_source, lead_id, self.channel),
+            )
+            conn.commit()
+
     def update_reservation_state(self, lead_id: str, state: str) -> None:
         with closing(self._connect()) as conn:
             conn.execute(

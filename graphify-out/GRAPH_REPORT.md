@@ -1,17 +1,17 @@
 # Graph Report - Docuentar_predictivo  (2026-12-09)
 
 ## Corpus Check
-- 431 files · ~392,874 words
+- 431 files · ~394,889 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 11 file(s) not represented in the graph (top: .log 5, .bat 3, (none) 2)
 
 ## Summary
-- 6394 nodes · 11155 edges · 536 communities (313 shown, 223 thin omitted)
-- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 942 edges (avg confidence: 0.86)
+- 6402 nodes · 11163 edges · 554 communities (317 shown, 237 thin omitted)
+- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 920 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0b54c414`
+- Built from commit: `a14a6b27`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -29,8 +29,8 @@
 - .driver
 - .now
 - validate_lectura_queue
-- FakeBrowser
-- Path
+- ar_fields
+- [Sin publicar]
 - comment_reader.py
 - AgentLabBrowser
 - AperturaApiTests
@@ -61,7 +61,7 @@
 - LabFixtureLiveTests
 - validate_contracts
 - ADDED Requirements
-- FakeCell
+- .now
 - ui_server.py
 - steps
 - json
@@ -99,7 +99,7 @@
 - Requirement: Visual moderna clara
 - Requirement: REQ-002: Verificación mecánica de RED (`tdd-red`)
 - normalize_country
-- _monitor_cycle
+- Observabilidad del Monitor de bandeja
 - ADDED Requirements
 - ADDED Requirements
 - load_equipo_reparto
@@ -220,7 +220,7 @@
 - Requirements
 - finalize_pick_up
 - normalize_country
-- BrowserFactoryTests
+- ui_server.py
 - ReportScanError
 - validate_equipo
 - parse_eval_output
@@ -228,7 +228,8 @@
 - Requirements
 - test_background_eval.py
 - HistorialApiTests
-- __main__.py
+- eligibility_block
+- smoke.py
 - _save_panel_in_other_handles
 - BrowserLease
 - FakeEmptyReportDriver
@@ -238,42 +239,42 @@
 - send_whatsapp
 - repartir
 - .test_colombia_mexico_missing_descripcion_fails_the_write
-- repartir
+- run_bandeja_cycle
 - ReassignOwnerTests
-- eligibility_block
+- validate_laboratory_queue
 - find_elements
 - StaleMarshalDriver
 - ADDED Requirements
-- ui_server.py
+- make_handler
 - Requirement: Historial persistente de eventos del monitor
 - SimulateOneLeadTests
 - monitor_tick
 - resolve_command
-- ensure_monitor_window
+- BrowserAttachError
 - AgentBrowserTransport
 - ADDED Requirements
 - finalize_pick_up
-- _navegador
-- finalize_pick_up
+- append_event
+- FakeDriver
 - OpenQualificationEditTests
 - validate_schedule
 - CaptureFailureTests
 - historial-corridas
 - RelojVirtual
 - audit_lead
-- lectura_result_entry
+- verify_lead
 - historial-corridas — diseño
 - aviso-fin-distribucion/proposal.md
 - Requirement: Alerta de finalización de la distribución
-- broadcast_event
+- monitor_history.py
 - UiDistribucionTests
 - Plan de ejecución: resiliencia del navegador y turnos por lead
 - Tasks
 - Requirement: Informe de corridas con tiempos del bot
 - ReadOneLeadTests
-- run_queue
+- FakeBrowser
 - ADDED Requirements
-- validate_bandejas
+- test_lead_monitor.py
 - ADDED Requirements
 - main
 - record_result
@@ -284,13 +285,13 @@
 - dashboard-productividad-impacto/proposal.md
 - UiDistribucionRunTests
 - dashboard-productividad-impacto/tasks.md
-- extract_lead_id
+- FakeAttributeElement
 - write_unassigned_leads_report
 - _labels_literal
 - aviso-fin-distribucion/design.md
 - _ensure_take_mark
 - dashboard-productividad-impacto/design.md
-- [Sin publicar]
+- _exec_panel_script
 - prompt_for_manual_authentication
 - Propuesta: cierres-masivos
 - window
@@ -313,48 +314,64 @@
 - Tasks: tiempo-total-informes
 - [1.1.0] — 2026-10-03
 - WithinScheduleTests
-- lead_monitor.py
+- return_lead_to_queue
 - Prompt — Plan de resiliencia a partir del mapa de errores
 - Context
-- ActorMonitor
+- iter_events
 - ADDED Requirements
 - validate_distribucion_queue
 - distribute_one_lead
 - ADDED Requirements
 - ContratoTestigo
-- _format_lookup_diag
+- validate_schedule
 - normalized_key
 - [1.4.2] — 2026-10-27
 - UiCierresViewTests
 - run_bandeja_cycle
-- .test_fail_lead_records_the_motive_in_the_result
+- FieldTextDomTests
 - _config
 - _correr
-- start_manual_check
+- AggregateTests
 - BusinessContractCliTests
 - ADDED Requirements
-- _FixtureHandler
-- comment_reader.py
+- test_lab_fixture_live.py
+- Agregado
+- summarize_cycle_results
+- lead_monitor.py
 - cierre-motivo-descripcion — propuesta
 - resiliencia-navegador-turnos/proposal.md
 - [1.5.0] — 2026-11-04
 - UiDistribucionExportarTests
-- resiliencia-navegador-turnos/design.md
+- Decisions
 - TestigoProduccionContratoTests
-- .test_main_prints_total_elapsed_time
-- pendiente
+- Cambiado
+- ValueError
+- D12. Pruebas adversariales y contrato de código que fijan
+- AlertasAdversarialTests
+- debug_insitu_mark.py
 - [1.4.0] — 2026-10-21
 - Corregido
+- EditorDomTests
+- historial-corridas — tasks
 - mezclar_apertura
+- Decisions
+- monitor-observabilidad/tasks.md
+- [1.2.0] — 2026-10-06
 - RunDocumentQueueTests
+- [1.0.4] — 2026-10-02
+- .test_lost_answer_after_yes_is_conversion_no_verificada
 - UiServerApiTests
+- [1.0.1] — 2026-10-02
+- [1.0.3] — 2026-10-02
+- [1.0.6] — 2026-10-02
+- [1.0.7] — 2026-10-02
+- [1.3.0] — 2026-10-09
 - NodeConfirmationProbes
 - run_close_queue.py
-- .sleep
 - LaboratoryStore
 - ResultTrackingTests
 - PicklistDomTests
-- laboratory_contracts.py
+- run_queue
 - .begin_operation
 - MonitorTickTests
 - CloseOneLeadTests
@@ -390,88 +407,88 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `main()` - 54 edges
-2. `MonitorTickTests` - 52 edges
-3. `make_handler()` - 51 edges
+2. `make_handler()` - 52 edges
+3. `MonitorTickTests` - 52 edges
 4. `close_one_lead()` - 50 edges
 5. `UiServerMonitorTests` - 48 edges
-6. `LaboratoryStore` - 48 edges
-7. `FakeBrowser` - 46 edges
-8. `UiServerApiTests` - 46 edges
-9. `ReportReaderTests` - 45 edges
+6. `FakeBrowser` - 46 edges
+7. `UiServerApiTests` - 46 edges
+8. `ReportReaderTests` - 45 edges
+9. `CloseOneLeadTests` - 43 edges
 10. `run_bandeja_cycle()` - 43 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Detalle técnico` --references--> `create_driver()`  [INFERRED]
-  CHANGELOG.md → automation_salesforce/browser_factory.py
-- `Código productivo (`test_adversarial_navegador.py`)` --references--> `BrowserAttachError`  [INFERRED]
-  openspec/changes/resiliencia-navegador-turnos/PRUEBAS_ADVERSARIALES.md → automation_salesforce/browser_factory.py
-- `Corregido — Wedge de sesión WebDriver cascada en las colas` --references--> `is_driver_wedge()`  [INFERRED]
-  CHANGELOG.md → automation_salesforce/browser_factory.py
-- `Corregido` --references--> `release_driver()`  [INFERRED]
-  CHANGELOG.md → automation_salesforce/browser_factory.py
-- `Distribución de leads no hábiles (distribuir-leads-desde-archivo, 2026-10-24)` --references--> `save_contact_panel_if_present()`  [INFERRED]
-  MEMORY.md → automation_salesforce/lead_monitor.py
+- `What Changes` --references--> `mark_confirmed()`  [INFERRED]
+  openspec/changes/resiliencia-navegador-turnos/proposal.md → automation_salesforce/document_wa_sent.py
+- `D6. Ventana perdida no es sesión muerta` --references--> `ensure_monitor_window()`  [INFERRED]
+  openspec/changes/resiliencia-navegador-turnos/design.md → automation_salesforce/ui_server.py
+- `Impact` --references--> `_monitor_cycle()`  [INFERRED]
+  openspec/changes/monitor-observabilidad/proposal.md → automation_salesforce/ui_server.py
+- `1. Store` --references--> `_monitor_cycle()`  [INFERRED]
+  openspec/changes/monitor-observabilidad/tasks.md → automation_salesforce/ui_server.py
+- `3. Servidor UI` --references--> `freeze_active_lectura_queue()`  [INFERRED]
+  openspec/changes/archive/2026-12-02-cierres-masivos/tasks.md → automation_salesforce/ui_server.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (536 total, 223 thin omitted)
+## Communities (554 total, 237 thin omitted)
 
 ### Community 0 - "Requirement: Endpoint consolidado del historial de corridas"
 Cohesion: 0.09
 Nodes (21): historial-corridas Specification, Purpose, Requirement: Endpoint consolidado del historial de corridas, Requirement: Exportación CSV del historial, Requirement: Informe de corridas con tiempos del bot, Requirement: Menú de informes en el header, Requirements, Scenario: agrupación por corrida con duración (+13 more)
 
-### Community 1 - "DistributeOneLeadTests"
-Cohesion: 0.10
-Nodes (3): PickOwnerOptionTests, DistributeOneLeadTests, Cambiado
-
 ### Community 2 - "pathlib"
 Cohesion: 0.05
-Nodes (18): _kill_orphaned_driver_processes(), load_lectura_queue_file(), record_result(), FakeSwitchTo, FakeSwitchTo, node_executable(), node_executable(), UiClosureSelectionTests (+10 more)
+Nodes (14): lectura_result_entry(), load_lectura_queue_file(), record_result(), results_path_for(), save_state(), LecturaResultsTests, FakeSwitchTo, FakeSwitchTo (+6 more)
 
 ### Community 3 - "lm_base.py"
 Cohesion: 0.06
 Nodes (35): _clean_owner_text(), _compact(), _confirm_owner_dialog(), _dismiss_owner_dialog(), _encargada_activa(), _encargada_para_lead(), _equipo_para_lead(), _lead_covered() (+27 more)
 
 ### Community 4 - "FakeRow"
-Cohesion: 0.09
-Nodes (8): read_bandeja_leads(), is_visible_element(), read_full_report(), ReadBandejaLeadsTests, FakeHorizontalDriver, FakeRow, FakeVerticalJitterDriver, Corregido
+Cohesion: 0.07
+Nodes (12): read_bandeja_leads(), is_visible_element(), read_full_report(), read_visible_unassigned_leads(), row_diagnostics(), ReadBandejaLeadsTests, FakeCell, FakeFrameDriver (+4 more)
 
 ### Community 5 - ".set"
 Cohesion: 0.17
 Nodes (5): documented_call_ids(), partition_attempts(), attempt(), DocumentedCallIdsTests, PartitionAttemptsTests
 
+### Community 6 - "UiServerMonitorTests"
+Cohesion: 0.05
+Nodes (10): run_cycle(), default_state(), validate_bandejas(), RunCycleTests, fake_cycle(), UiServerMonitorTests, _any_turno_activo(), _turno_propio_activo() (+2 more)
+
 ### Community 7 - "test_report_reader.py"
-Cohesion: 0.12
-Nodes (14): aligned_values(), column_offset(), extract_created_at(), extract_row_details(), find_header_index(), find_owner_header_index(), _fragments_from_views(), is_unassigned_owner() (+6 more)
+Cohesion: 0.10
+Nodes (16): aligned_values(), column_offset(), deduplicate_visible_leads(), extract_created_at(), extract_row_details(), find_header_index(), find_owner_header_index(), _fragments_from_views() (+8 more)
 
 ### Community 8 - "verificar_pc.py"
 Cohesion: 0.17
 Nodes (18): PipSeleniumTests, check_edge(), check_edge_policies(), check_edge_remote_debugging(), check_local_dirs(), check_pip_and_selenium(), check_port(), check_powershell_policy() (+10 more)
 
 ### Community 9 - "Historial de versiones"
-Cohesion: 0.06
-Nodes (32): [1.0.10] — 2026-10-03, [1.0.1] — 2026-10-02, [1.0.2] — 2026-10-02, [1.0.3] — 2026-10-02, [1.0.4] — 2026-10-02, [1.0.5] — 2026-10-02, [1.0.6] — 2026-10-02, [1.0.7] — 2026-10-02 (+24 more)
+Cohesion: 0.12
+Nodes (15): [1.0.10] — 2026-10-03, [1.0.2] — 2026-10-02, [1.0.5] — 2026-10-02, [1.0.8] — 2026-10-02, [1.0.9] — 2026-10-03, [1.2.1] — 2026-10-07, [1.4.1] — 2026-10-22, Agregado (+7 more)
 
 ### Community 10 - ".driver"
 Cohesion: 0.06
-Nodes (9): SeleniumLabBrowser, ConfirmWhatsappByRelatedTests, fresh_row(), RelatedRowConfirmsTests, SendWhatsappFallbackTests, fake_exec(), confirm_whatsapp_by_related(), related_row_confirms() (+1 more)
+Nodes (10): SeleniumLabBrowser, form_field_ok(), ConfirmWhatsappByRelatedTests, fresh_row(), RelatedRowConfirmsTests, SendWhatsappFallbackTests, fake_exec(), confirm_whatsapp_by_related() (+2 more)
 
 ### Community 11 - ".now"
-Cohesion: 0.07
-Nodes (14): _encargada_termino_recien(), _encargada_termino_recien(), log(), main(), supervise(), terminate_child(), wait_child(), write_crash_log() (+6 more)
+Cohesion: 0.13
+Nodes (4): FakeClock, FakeProc, FakeStop, GuardianTests
 
 ### Community 12 - "validate_lectura_queue"
 Cohesion: 0.07
 Nodes (23): _validate_lectura_lead(), validate_lectura_queue(), LoadLecturaQueueFileTests, queue_payload(), ValidateLecturaQueueTests, 1. Runner nuevo `run_read_intentos_queue.py` en vez de reutilizar el de documentación, 2. Cola propia `cola_lectura_activa.json` con el patrón vigente, 3. Ejecución del cierre sin cambios de contrato (+15 more)
 
-### Community 13 - "FakeBrowser"
-Cohesion: 0.09
-Nodes (7): send_for_lead(), verify_lead(), ar_fields(), FakeBrowser, SendForLeadTests, tmp_store(), VerifyLeadTests
+### Community 13 - "ar_fields"
+Cohesion: 0.26
+Nodes (4): send_for_lead(), ar_fields(), SendForLeadTests, tmp_store()
 
-### Community 14 - "Path"
-Cohesion: 0.10
-Nodes (12): UiServerTests, acquire_instance_lock(), dedicated_profile_pids(), freeze_active_close_queue(), freeze_active_distribucion_queue(), freeze_active_lectura_queue(), freeze_active_queue(), freeze_queue() (+4 more)
+### Community 14 - "[Sin publicar]"
+Cohesion: 0.12
+Nodes (14): _drop_monitor_driver(), freeze_resultados_por_run(), Agregado — Informe de impacto + observabilidad del Monitor, Agregado — Marca de entorno en el pie, Agregado — Vista "Cierres masivos" con verificación de intentos, Cambiado, Corregido — Bandera de país invisible en "Cierres masivos", Corregido — Cierres masivos: polling no pisa los detalles abiertos (+6 more)
 
 ### Community 15 - "comment_reader.py"
 Cohesion: 0.05
@@ -482,16 +499,16 @@ Cohesion: 0.06
 Nodes (14): create_lote(), disponibles(), load_lote(), _lote_path(), lotes(), marcar_consumidos(), reconciliar_en_curso(), update_lead() (+6 more)
 
 ### Community 18 - "report_reader.py"
-Cohesion: 0.08
-Nodes (26): clean_header_text(), _context_reports_empty(), deduplicate_visible_leads(), _document_header_labels(), find_report_table(), table_with_owner_header(), FragmentMergeResult, _materialize_fragment_group() (+18 more)
+Cohesion: 0.09
+Nodes (27): _capture_rows_payload(), capture_visible_row_fragments(), clean_header_text(), _document_header_labels(), element_routes_to_other_object(), _element_row_view(), extract_lead_id(), extract_row_key() (+19 more)
 
 ### Community 19 - "run_bandeja_cycle"
 Cohesion: 0.13
 Nodes (8): classify_lead(), _franja_cubre(), parse_apertura_range(), bandeja(), ClassifyLeadTests, details(), ParseRangeTests, slot()
 
 ### Community 20 - "Memoria del proyecto"
-Cohesion: 0.05
-Nodes (32): launch_persistent_browser(), _any_turno_activo(), _bandeja_codes_disponibles(), _bandeja_tag(), _franjas_con_bandeja_no_disponible(), _lead_toast_lines(), _toast_contacto(), _turno_propio_activo() (+24 more)
+Cohesion: 0.06
+Nodes (29): _bandeja_codes_disponibles(), _bandeja_tag(), _franjas_con_bandeja_no_disponible(), _lead_toast_lines(), _merge_cycle_state(), _toast_contacto(), windows_toast(), Auto-recuperación del navegador + notificaciones (2026-10-20) (+21 more)
 
 ### Community 21 - "LabBrowser"
 Cohesion: 0.07
@@ -502,8 +519,8 @@ Cohesion: 0.07
 Nodes (28): ADDED Requirements, Requirement: CI deterministica y multiplataforma, Requirement: Comando canonico de verificacion completa, Requirement: Evidencia de ejecucion auditable, Requirement: Fuente unica y verificable de versiones, Requirement: Sincronizacion mecanica de configuraciones multi-IDE, Requirement: Terminacion real de cambios OpenSpec, Requirement: Umbrales de calidad mecanicos (+20 more)
 
 ### Community 23 - "read_report_horizontal"
-Cohesion: 0.11
-Nodes (9): _capture_rows_payload(), capture_visible_row_fragments(), scan(), read_report_horizontal(), scan(), report_header_labels(), _run_scan_with_retries(), FakePayloadDriver (+1 more)
+Cohesion: 0.12
+Nodes (7): scan(), read_report_horizontal(), scan(), _run_scan_with_retries(), FakePayloadDriver, FakeTable, MaterializedCaptureTests
 
 ### Community 24 - "Historial de versiones"
 Cohesion: 0.08
@@ -524,10 +541,6 @@ Nodes (24): ADDED Requirements, Requirement: REQ-601: Modo automático por lotes
 ### Community 29 - "test_ui_server.py"
 Cohesion: 0.08
 Nodes (23): 1. Cambios OpenSpec, 2. Flujo del cambio en curso, 3. Contratos clave, 4. Archivos del módulo, 5. Configuración vigente (`config.json`, local e ignorado), 6. Restricciones que se mantienen, 7. Qué falta, 8. Comandos (+15 more)
-
-### Community 30 - "QueueLoaderTests"
-Cohesion: 0.21
-Nodes (3): load_queue(), load_queue_file(), QueueLoaderTests
 
 ### Community 31 - "ADDED Requirements"
 Cohesion: 0.09
@@ -566,8 +579,8 @@ Cohesion: 0.10
 Nodes (19): ADDED Requirements, Delta spec — reparto equitativo de leads, Requirement: Equipo del día persistente, Requirement: Exportación Excel del reparto, Requirement: Lista de reasignación WhatsApp, Requirement: Reparto equitativo con mínimo de reasignaciones, Requirement: Vista previa con acción por lead, Scenario: Descarga de distribución (+11 more)
 
 ### Community 40 - "CommentWriterTests"
-Cohesion: 0.08
-Nodes (17): _click_edit_control_atomic(), compose_attempts(), compose_other_information(), describe_editor_candidates(), find_edit_control(), find_editor_control(), find_element_in_any_frame(), format_attempt() (+9 more)
+Cohesion: 0.09
+Nodes (7): compose_attempts(), format_attempt(), load_draft_body(), validate_draft_body(), CommentWriterTests, FakeDriver, FakeEditor
 
 ### Community 41 - "ADDED Requirements"
 Cohesion: 0.11
@@ -585,9 +598,9 @@ Nodes (18): ADDED Requirements, Requirement: Allowlist y límite de impacto, Req
 Cohesion: 0.11
 Nodes (18): ADDED Requirements, Medición de productividad, Requirement: Duración segura por Lead automático, Requirement: Inspección visual del tiempo individual, Requirement: Medición por etapas del flujo automático, Requirement: Métricas agregadas locales, Requirement: Presentación honesta de productividad, Scenario: Error medido (+10 more)
 
-### Community 45 - "FakeCell"
-Cohesion: 0.15
-Nodes (5): read_visible_unassigned_leads(), FakeCell, FakeFrameDriver, FakeHorizontalTable, FakeTable
+### Community 45 - ".now"
+Cohesion: 0.13
+Nodes (9): _encargada_termino_recien(), _encargada_termino_recien(), log(), main(), probe_status(), supervise(), terminate_child(), wait_child() (+1 more)
 
 ### Community 46 - "ui_server.py"
 Cohesion: 0.11
@@ -639,7 +652,7 @@ Nodes (15): ADDED Requirements, Requirement: Clasificación y gestión de hallaz
 
 ### Community 58 - "run_document_queue.py"
 Cohesion: 0.06
-Nodes (38): make_agent_browser(), detect_browser(), is_window_lost(), revive_driver_or_none(), acquire_forever(), lease_path(), open_lease(), build_record_url() (+30 more)
+Nodes (47): detect_browser(), is_window_lost(), release_driver(), revive_driver_or_none(), acquire_forever(), lease_path(), open_lease(), build_record_url() (+39 more)
 
 ### Community 59 - "ADDED Requirements"
 Cohesion: 0.13
@@ -737,9 +750,9 @@ Nodes (11): 1. Corregir identidad e historial antes del detector, 2. Capturar an
 Cohesion: 0.17
 Nodes (11): Fase 0 — Preflight, Fase 1 — Exportación de la cola desde el HTML, Fase 2 — Carga y validación de la cola (Python), Fase 3 — Composición del texto, Fase 4 — Escritura por JavaScript y verificación, Fase 5 — Runner de cola, Fase 6 — Documentación, Fase 7 — Verificación supervisada (con el operador) (+3 more)
 
-### Community 83 - "_monitor_cycle"
-Cohesion: 0.05
-Nodes (37): BrowserAttachError, acquire_wait(), open_report(), report_session_lost(), _apertura_bandeja(), apertura_preview(), AperturaLecturaFallida, AperturaOcupada (+29 more)
+### Community 83 - "Observabilidad del Monitor de bandeja"
+Cohesion: 0.40
+Nodes (4): Impact, Observabilidad del Monitor de bandeja, What Changes, Why
 
 ### Community 84 - "ADDED Requirements"
 Cohesion: 0.18
@@ -770,8 +783,8 @@ Cohesion: 0.18
 Nodes (10): Cambios en el HTML, Componentes, Composición del texto, Contrato de la cola (JSON UTF-8), Diseño técnico: documentar desde el HTML con supervisión, Errores y recuperación, Escritura en el editor, Flujo (+2 more)
 
 ### Community 91 - "lm_staged.py"
-Cohesion: 0.08
-Nodes (26): _clean_owner_text(), _compact(), _encargada_activa(), _encargada_para_lead(), _equipo_para_lead(), _lead_covered(), _lead_documented(), _lead_entry_moment() (+18 more)
+Cohesion: 0.06
+Nodes (40): main(), _clean_owner_text(), _compact(), _confirm_owner_dialog(), _dismiss_owner_dialog(), _drop_injected_take_mark(), _encargada_para_lead(), _ensure_take_mark() (+32 more)
 
 ### Community 92 - "ADDED Requirements"
 Cohesion: 0.20
@@ -818,8 +831,8 @@ Cohesion: 0.20
 Nodes (9): Arquitectura, Decisiones, Diseño: tomar-leads-selectivo, Limpieza del historial local, Riesgos, scan ≠ take, UI, Un solo candado para todo lo que toca el navegador (+1 more)
 
 ### Community 103 - "FakeDriver"
-Cohesion: 0.13
-Nodes (4): FakeDriver, MainReviveAdversarialTests, ReloadRecordTests, WaitClosureStateTests
+Cohesion: 0.08
+Nodes (8): wait_closure_state(), CloseSummaryTests, FailLeadMotivoTests, FakeDriver, MainReviveAdversarialTests, PersistAndVerifyTests, ReloadRecordTests, WaitClosureStateTests
 
 ### Community 104 - "ADDED Requirements"
 Cohesion: 0.22
@@ -1175,22 +1188,22 @@ Nodes (27): ADDED Requirements, dashboard-productividad Specification, Purpose, 
 
 ### Community 209 - "finalize_pick_up"
 Cohesion: 0.05
-Nodes (11): _ensure_take_mark(), finalize_pick_up(), _lead_documented(), _other_information_has_mark(), run_cycle(), _save_contact_panel_after_reload(), _field_reads(), FinalizePickUpTests (+3 more)
+Nodes (11): _ensure_take_mark(), finalize_pick_up(), _lead_documented(), _save_contact_panel_after_reload(), _field_reads(), FinalizePickUpTests, _sticky(), [1.5.1] — 2026-11-10 (+3 more)
 
 ### Community 210 - "normalize_country"
 Cohesion: 0.09
-Nodes (10): count_attempts(), last_attempt_line(), read_one_lead(), fail(), AttemptParsingTests, field_display(), field_key(), field_labels() (+2 more)
+Nodes (12): count_attempts(), last_attempt_line(), read_one_lead(), fail(), AttemptParsingTests, field_display(), field_key(), field_labels() (+4 more)
 
-### Community 211 - "BrowserFactoryTests"
-Cohesion: 0.05
-Nodes (21): create_driver(), _create_driver_with_timeout(), debugger_tab_urls(), is_driver_wedge(), open_missing_tabs(), open_tab_via_debugger(), open_url_in_browser(), release_driver() (+13 more)
+### Community 211 - "ui_server.py"
+Cohesion: 0.02
+Nodes (76): close_stuck_debugger_targets(), create_driver(), _create_driver_with_timeout(), debugger_is_listening(), debugger_tab_targets(), debugger_tab_urls(), evaluar_calentamiento(), is_driver_wedge() (+68 more)
 
 ### Community 213 - "ReportScanError"
-Cohesion: 0.25
-Nodes (3): ReportEmptyError, ReportScanError, Edge fantasma con --remote-debugging-port=0 (2026-10-21)
+Cohesion: 0.15
+Nodes (7): _context_reports_empty(), table_with_owner_header(), normalize_label(), _raise_if_report_empty(), ReportEmptyError, ReportScanError, Edge fantasma con --remote-debugging-port=0 (2026-10-21)
 
 ### Community 216 - "harness.py"
-Cohesion: 0.08
+Cohesion: 0.07
 Nodes (28): coverage_python_files(), main(), parse_args(), production_python_files(), python_module(), resolve_executable(), run(), run_business_contract_graph() (+20 more)
 
 ### Community 217 - "Requirements"
@@ -1201,53 +1214,53 @@ Nodes (20): cierres-masivos Specification, Purpose, Requirement: Ejecución del 
 Cohesion: 0.22
 Nodes (5): _eval_reply(), EvalInPageTargetsTests, factory(), FakeWebSocket, _targets()
 
-### Community 219 - "HistorialApiTests"
-Cohesion: 0.05
-Nodes (18): aggregate(), append_event(), _day_key(), _franja_uptime_seconds(), iter_events(), make_origen(), _parse_at(), _percentile() (+10 more)
+### Community 220 - "eligibility_block"
+Cohesion: 0.13
+Nodes (15): normalize_key(), normalize_whitespace(), wants_whatsapp(), eligibility_block(), Capabilities, Impact, Modified Capabilities, New Capabilities (+7 more)
 
 ### Community 222 - "_save_panel_in_other_handles"
-Cohesion: 0.22
-Nodes (7): _save_panel_in_other_handles(), Capabilities, Impact, Modified Capabilities, New Capabilities, What Changes, Why
+Cohesion: 0.20
+Nodes (8): _save_panel_in_other_handles(), Panel "Contact Client" no detectado (2026-10-14, reforzado 2026-10-15), Capabilities, Impact, Modified Capabilities, New Capabilities, What Changes, Why
 
 ### Community 223 - "BrowserLease"
-Cohesion: 0.05
-Nodes (17): BrowserLease, _pasos(), _latir(), _pasos(), Archivos, Contrato del testigo (`test_adversarial_turnos.py`), Código productivo (`test_adversarial_navegador.py`), Cómo correr las pruebas adversariales (+9 more)
+Cohesion: 0.09
+Nodes (4): BrowserLease, _pasos(), _latir(), _pasos()
 
 ### Community 224 - "FakeEmptyReportDriver"
-Cohesion: 0.11
-Nodes (3): FakeEmptyReportDriver, FakeFrame, FakeSwitchTo
+Cohesion: 0.08
+Nodes (4): FakeEmptyReportDriver, FakeFrame, FakeHorizontalTable, FakeSwitchTo
 
 ### Community 225 - "monitor_store.py"
-Cohesion: 0.11
-Nodes (12): _check_bandeja_overlaps(), default_unassigned_owner(), _franjas_se_solapan(), _is_lightning_report_url(), _parse_hhmm(), _result_index(), should_process(), touch_cycle() (+4 more)
+Cohesion: 0.17
+Nodes (8): default_unassigned_owner(), _is_lightning_report_url(), load_state(), _parse_hhmm(), schedule_recently_ended(), validate_bandeja(), within_schedule(), _ingreso_owners()
 
 ### Community 226 - "restart_browser"
-Cohesion: 0.08
-Nodes (29): close_stuck_debugger_targets(), debugger_http_ready(), debugger_is_listening(), evaluar_calentamiento(), wait_for_debugger(), debugger_session_attachable(), _drain_pending_locked(), _ensure_browser_ready() (+21 more)
+Cohesion: 0.06
+Nodes (32): debugger_http_ready(), clear_results(), apertura_confirm(), _apertura_store_dir(), debugger_session_attachable(), _drain_pending_locked(), enqueue_operation(), _ensure_browser_ready() (+24 more)
 
 ### Community 227 - "_monitor_aislado"
-Cohesion: 0.13
-Nodes (14): problemas_de_cesion(), TestigoEspia, _carpeta(), _correr_distribucion(), _entrada(), _leads(), TestigoEnElProductoAdversarialTests, procesar() (+6 more)
+Cohesion: 0.12
+Nodes (13): leads_sinteticos(), problemas_de_cesion(), _carpeta(), _correr_distribucion(), _entrada(), _leads(), TestigoEnElProductoAdversarialTests, procesar() (+5 more)
 
 ### Community 228 - "send_whatsapp"
-Cohesion: 0.09
-Nodes (4): send_whatsapp(), _whatsapp_attempt_line(), _sticky(), WhatsappSendTests
+Cohesion: 0.14
+Nodes (3): send_whatsapp(), _whatsapp_attempt_line(), WhatsappSendTests
 
 ### Community 229 - "repartir"
-Cohesion: 0.27
-Nodes (4): repartir(), fila(), ids(), RepartirTests
+Cohesion: 0.11
+Nodes (13): _asignacion(), build_export_xlsx(), _export_headers_rows(), _indices_espaciados(), is_whatsapp(), _normalize(), _personas_unicas(), repartir() (+5 more)
 
-### Community 232 - "repartir"
-Cohesion: 0.10
-Nodes (11): _asignacion(), _export_headers_rows(), _indices_espaciados(), is_whatsapp(), load_equipo_reparto(), _normalize(), _personas_unicas(), _same_person() (+3 more)
+### Community 232 - "run_bandeja_cycle"
+Cohesion: 0.12
+Nodes (11): _encargada_activa(), _equipo_para_lead(), _lead_covered(), _lead_entry_moment(), open_report(), read_bandeja_leads(), report_session_lost(), run_bandeja_cycle() (+3 more)
 
 ### Community 233 - "ReassignOwnerTests"
-Cohesion: 0.07
-Nodes (3): reassign_owner(), fake_exec(), ReassignOwnerTests
+Cohesion: 0.06
+Nodes (4): reassign_owner(), fake_exec(), ReassignOwnerTests, _typed_text()
 
-### Community 234 - "eligibility_block"
-Cohesion: 0.07
-Nodes (25): build_queue(), canonical_lead_id(), validate_laboratory_queue(), eligibility_block(), AuditAndComparisonTests, ContractTests, Context, Decisions (+17 more)
+### Community 234 - "validate_laboratory_queue"
+Cohesion: 0.18
+Nodes (5): build_queue(), canonical_lead_id(), validate_laboratory_queue(), AuditAndComparisonTests, ContractTests
 
 ### Community 235 - "find_elements"
 Cohesion: 0.14
@@ -1257,25 +1270,21 @@ Nodes (8): find_elements(), find_report_rows(), header_labels(), max_row_cell_co
 Cohesion: 0.11
 Nodes (18): ADDED Requirements, Requirement: Ejecución del cierre por lote, Requirement: Seguridad de la lectura y del cierre, Requirement: Selección manual de motivo de cierre, Requirement: Verificación en vivo del conteo de intentos, Requirement: Vista "Cierres masivos" con carga de base de Leads, Scenario: Archivo inválido, Scenario: Asignación masiva de motivo (+10 more)
 
-### Community 238 - "ui_server.py"
-Cohesion: 0.06
-Nodes (43): progress_path_for(), check_solape_propio_equipo(), clear_results(), load_state(), validate_equipo(), validate_schedule(), apertura_confirm(), _apertura_store_dir() (+35 more)
+### Community 238 - "make_handler"
+Cohesion: 0.10
+Nodes (22): is_progress_stale(), store_path_for(), _check_bandeja_overlaps(), check_solape_propio_equipo(), validate_equipo(), equipo_reparto_path(), make_handler(), _authorized() (+14 more)
 
 ### Community 239 - "Requirement: Historial persistente de eventos del monitor"
 Cohesion: 0.14
 Nodes (13): ADDED Requirements, monitor-observabilidad Specification, Purpose, Requirement: API de agregados del monitor, Requirement: Historial persistente de eventos del monitor, Requirement: Sección Monitor en el dashboard, Scenario: encendido y apagado registran power, Scenario: fallo de disco no rompe el ciclo (+5 more)
 
-### Community 240 - "SimulateOneLeadTests"
-Cohesion: 0.09
-Nodes (3): FakeDriver, MainCycleMetricsTests, SimulateOneLeadTests
-
 ### Community 246 - "resolve_command"
 Cohesion: 0.31
 Nodes (4): AgentBrowserUnavailable, command_available(), resolve_command(), CommandResolutionTests
 
-### Community 247 - "ensure_monitor_window"
-Cohesion: 0.15
-Nodes (8): debugger_tab_targets(), _adopt_restored_monitor_window(), _attach_monitor_driver(), _close_tab_without_focus(), ensure_monitor_window(), _monitor_window_width(), Foco de Windows / notebook de una pantalla (2026-10-26), D6. Ventana perdida no es sesión muerta
+### Community 247 - "BrowserAttachError"
+Cohesion: 0.11
+Nodes (14): BrowserAttachError, Archivos, Contrato del testigo (`test_adversarial_turnos.py`), Código productivo (`test_adversarial_navegador.py`), Cómo correr las pruebas adversariales, Desempeño y rangos normales, Estado de validación de las propias pruebas, Integración local (`test_adversarial_integracion.py`) (+6 more)
 
 ### Community 248 - "AgentBrowserTransport"
 Cohesion: 0.12
@@ -1289,13 +1298,9 @@ Nodes (11): ADDED Requirements, dashboard-productividad Specification, Purpose, 
 Cohesion: 0.14
 Nodes (8): finalize_pick_up(), _save_contact_panel_after_reload(), save_contact_panel_if_present(), _save_contact_panel_initial(), _save_contact_panel_late(), _save_panel_in_other_handles(), send_whatsapp(), _whatsapp_attempt_line()
 
-### Community 253 - "_navegador"
-Cohesion: 0.20
-Nodes (4): DeteccionAdversarialTests, _fallo_de_adjunte(), _motivo_de_pausa(), _navegador()
-
-### Community 254 - "finalize_pick_up"
-Cohesion: 0.14
-Nodes (8): finalize_pick_up(), _save_contact_panel_after_reload(), save_contact_panel_if_present(), _save_contact_panel_initial(), _save_contact_panel_late(), _save_panel_in_other_handles(), send_whatsapp(), _whatsapp_attempt_line()
+### Community 253 - "append_event"
+Cohesion: 0.15
+Nodes (6): append_event(), make_origen(), registrar_alerta(), _utc_now(), AppendIterTests, Agregado — Alertas proactivas del monitor (fase 4 de `resiliencia-navegador-turnos`)
 
 ### Community 257 - "CaptureFailureTests"
 Cohesion: 0.32
@@ -1306,16 +1311,16 @@ Cohesion: 0.25
 Nodes (7): Capabilities, historial-corridas, Impact, Modified Capabilities, New Capabilities, What Changes, Why
 
 ### Community 259 - "RelojVirtual"
-Cohesion: 0.15
-Nodes (6): ActorBot, _bot_listo(), duraciones(), RelojVirtual, ResultadoSimulacion, simular()
+Cohesion: 0.11
+Nodes (7): ActorBot, ActorMonitor, _bot_listo(), duraciones(), RelojVirtual, ResultadoSimulacion, simular()
 
 ### Community 260 - "audit_lead"
-Cohesion: 0.24
-Nodes (6): audit_lead(), browser_for(), compute(), stage_timer(), mark(), AuditLeadTests
+Cohesion: 0.27
+Nodes (5): audit_lead(), compute(), stage_timer(), mark(), AuditLeadTests
 
-### Community 261 - "lectura_result_entry"
-Cohesion: 0.22
-Nodes (3): lectura_result_entry(), results_path_for(), LecturaResultsTests
+### Community 261 - "verify_lead"
+Cohesion: 0.20
+Nodes (6): verify_lead(), VerifyLeadTests, 1. Contrato y elegibilidad, 2. UI, 4. Verificación, Tasks
 
 ### Community 262 - "historial-corridas — diseño"
 Cohesion: 0.33
@@ -1329,9 +1334,9 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, New Capabilities, What C
 Cohesion: 0.29
 Nodes (6): ADDED Requirements, Requirement: Alerta de finalización de la distribución, Scenario: Corrida exitosa resume el último run, Scenario: Corrida interrumpida alerta el código, Scenario: Recarga durante la corrida conserva el aviso, Scenario: Una sola alerta por corrida
 
-### Community 265 - "broadcast_event"
-Cohesion: 0.22
-Nodes (5): broadcast_event(), enqueue_operation(), run_status_watcher(), start_operation_run(), Corridas en paralelo + cola de ejecución (2026-11-24)
+### Community 265 - "monitor_history.py"
+Cohesion: 0.26
+Nodes (5): aggregate(), _franja_uptime_seconds(), _parse_at(), _percentile(), _power_spans()
 
 ### Community 267 - "Plan de ejecución: resiliencia del navegador y turnos por lead"
 Cohesion: 0.13
@@ -1349,17 +1354,17 @@ Nodes (10): historial-corridas Specification Delta, MODIFIED Requirements, Requi
 Cohesion: 0.12
 Nodes (4): FakeDriver, MainReviveAdversarialTests, ReadOneLeadTests, WaitFieldReadyTests
 
-### Community 271 - "run_queue"
-Cohesion: 0.16
-Nodes (6): read_results(), record_result(), emit(), HangingBrowser, LeadWatchdogTests, RunQueueTests
+### Community 271 - "FakeBrowser"
+Cohesion: 0.09
+Nodes (3): FakeBrowser, HangingBrowser, LeadWatchdogTests
 
 ### Community 272 - "ADDED Requirements"
-Cohesion: 0.10
-Nodes (19): ADDED Requirements, Requirement: Barrera de calentamiento, Requirement: Descarte de sesión sin bloqueo, Requirement: El hilo del monitor sobrevive a cualquier excepción, Requirement: Recuperación acotada en tiempo, Requirement: Reinicio seguro del navegador, Requirement: Revive seguro en runners, Scenario: calentamiento que no termina (+11 more)
+Cohesion: 0.09
+Nodes (22): ADDED Requirements, Requirement: Barrera de calentamiento, Requirement: Descarte de sesión sin bloqueo, Requirement: El hilo del monitor sobrevive a cualquier excepción, Requirement: Fallo de adjunte tipado, Requirement: Recuperación acotada en tiempo, Requirement: Reinicio seguro del navegador, Requirement: Revive seguro en runners (+14 more)
 
-### Community 273 - "validate_bandejas"
-Cohesion: 0.10
-Nodes (7): default_state(), save_state(), validate_bandejas(), bandeja(), RunCycleTests, fake_cycle(), TakeLeadTests
+### Community 273 - "test_lead_monitor.py"
+Cohesion: 0.15
+Nodes (9): owner_is_unassigned(), read_record_owner(), status_is_expected(), take_lead(), wait_owner_changed(), _wants_whatsapp_send(), bandeja(), PredicatesTests (+1 more)
 
 ### Community 274 - "ADDED Requirements"
 Cohesion: 0.11
@@ -1374,12 +1379,12 @@ Cohesion: 0.28
 Nodes (4): record_result(), _cycle(), _cycle(), _cycle()
 
 ### Community 277 - "TestigoReferencia"
-Cohesion: 0.09
-Nodes (3): TestigoReferencia, TestigoRoto, TestigoReferenciaContratoTests
+Cohesion: 0.11
+Nodes (3): TestigoEspia, TestigoReferencia, TestigoRoto
 
 ### Community 279 - "validate_close_queue"
-Cohesion: 0.20
-Nodes (4): validate_close_queue(), LoadCloseQueueFileTests, queue_payload(), ValidateCloseQueueTests
+Cohesion: 0.19
+Nodes (5): load_close_queue_file(), validate_close_queue(), LoadCloseQueueFileTests, queue_payload(), ValidateCloseQueueTests
 
 ### Community 281 - "dashboard-productividad-impacto/proposal.md"
 Cohesion: 0.29
@@ -1389,13 +1394,9 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, New Capabilities, What C
 Cohesion: 0.33
 Nodes (5): 1. Vista y navegación, 2. Indicadores, filtros y gráficos, 3. Informes por sección y detalle, 4. Resumen para Dirección y créditos, 5. Tests y cierre
 
-### Community 284 - "extract_lead_id"
-Cohesion: 0.14
-Nodes (7): element_routes_to_other_object(), _element_row_view(), extract_lead_id(), extract_row_key(), record_attribute_elements(), FakeAttributeElement, FakeLink
-
 ### Community 285 - "write_unassigned_leads_report"
-Cohesion: 0.11
-Nodes (14): available_columns(), lead_payload(), render_leads_ui(), source_value(), write_leads_ui(), available_report_path(), report_payload(), write_unassigned_leads_report() (+6 more)
+Cohesion: 0.09
+Nodes (17): available_columns(), lead_payload(), render_leads_ui(), source_value(), write_leads_ui(), available_report_path(), report_payload(), write_unassigned_leads_report() (+9 more)
 
 ### Community 286 - "_labels_literal"
 Cohesion: 0.29
@@ -1406,20 +1407,20 @@ Cohesion: 0.40
 Nodes (4): Context, Decisions, Goals / Non-Goals, Risks / Trade-offs
 
 ### Community 290 - "_ensure_take_mark"
-Cohesion: 0.09
-Nodes (16): load_config(), main(), probe_editor_cycle(), _drop_injected_take_mark(), _ensure_take_mark(), _lead_documented(), _other_information_has_mark(), _read_other_information() (+8 more)
+Cohesion: 0.17
+Nodes (8): _drop_injected_take_mark(), _ensure_take_mark(), _lead_documented(), _other_information_has_mark(), _read_other_information(), _read_other_information_value(), _strip_edit_button_label(), _strip_take_mark_lines()
 
 ### Community 291 - "dashboard-productividad-impacto/design.md"
 Cohesion: 0.40
 Nodes (4): Context, Decisions, Goals / Non-Goals, Risks / Trade-offs
 
-### Community 292 - "[Sin publicar]"
-Cohesion: 0.06
-Nodes (22): execute_in_any_frame_deep(), back_to_parent(), scan(), _exec_panel_script(), save_contact_panel_if_present(), _save_contact_panel_initial(), _save_contact_panel_late(), scripts() (+14 more)
+### Community 292 - "_exec_panel_script"
+Cohesion: 0.13
+Nodes (7): execute_in_any_frame_deep(), back_to_parent(), scan(), _exec_panel_script(), _panel_missing(), _save_contact_panel_late(), Corregido — Verificación de WhatsApp y panel Contact Client
 
 ### Community 293 - "prompt_for_manual_authentication"
-Cohesion: 0.10
-Nodes (9): main(), print_comment_summary(), main(), main(), print_report_summary(), prompt_for_manual_authentication(), CommentSummaryTests, ReportSummaryTests (+1 more)
+Cohesion: 0.13
+Nodes (6): main(), print_comment_summary(), main(), prompt_for_manual_authentication(), CommentSummaryTests, SalesforceSessionTests
 
 ### Community 294 - "Propuesta: cierres-masivos"
 Cohesion: 0.25
@@ -1428,10 +1429,6 @@ Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Propue
 ### Community 295 - "window"
 Cohesion: 0.18
 Nodes (12): window(), ADDED Requirements, Requirement: Búsqueda del panel sin activar ventanas, Scenario: Canal CDP caído degrada sin robo, Scenario: Ninguna pestaña tiene el panel, Scenario: Panel en otra pestaña se guarda sin activarla, Scenario: Pestañas ajenas no se tocan, 1. Helper CDP plano (+4 more)
-
-### Community 296 - "closure_result_entry"
-Cohesion: 0.10
-Nodes (12): fail(), record(), fail_lead(), record(), failure_entry(), _result_entry(), record(), closure_result_entry() (+4 more)
 
 ### Community 297 - "Requirements"
 Cohesion: 0.12
@@ -1446,8 +1443,8 @@ Cohesion: 0.40
 Nodes (4): 1. Modelo de datos, 2. UI del hero y ranking, 3. Resumen para Dirección, 4. Cierre
 
 ### Community 300 - "test_harness_tdd.py"
-Cohesion: 0.36
-Nodes (3): completed(), TddGreenTests, TddRedTests
+Cohesion: 0.21
+Nodes (5): parse_args(), completed(), ParseArgsTddTests, TddGreenTests, TddRedTests
 
 ### Community 305 - "eval_in_page_targets"
 Cohesion: 0.22
@@ -1458,8 +1455,8 @@ Cohesion: 0.50
 Nodes (4): [1.0.0] — 2026-10-01, Agregado, Compatibilidad, Corregido
 
 ### Community 314 - "test_adversarial_turnos.py"
-Cohesion: 0.25
-Nodes (4): latencias_de_toma(), percentil(), _llegadas(), PresupuestosDesempenoTests
+Cohesion: 0.19
+Nodes (5): latencias_de_toma(), percentil(), _llegadas(), PresupuestosDesempenoTests, _se_solapan()
 
 ### Community 316 - "Tasks: tiempo-total-informes"
 Cohesion: 0.33
@@ -1469,17 +1466,21 @@ Nodes (5): 1. Distribución: métricas de ciclo, 2. Consola: resúmenes con tiem
 Cohesion: 0.50
 Nodes (4): [1.1.0] — 2026-10-03, Agregado, Corregido, Seguridad
 
-### Community 319 - "lead_monitor.py"
-Cohesion: 0.07
-Nodes (30): normalize_label(), _clean_owner_text(), _compact(), _confirm_owner_dialog(), _dismiss_owner_dialog(), open_change_owner_dialog(), open_record(), owner_is_unassigned() (+22 more)
+### Community 319 - "return_lead_to_queue"
+Cohesion: 0.06
+Nodes (16): _confirm_owner_dialog(), _dismiss_owner_dialog(), open_change_owner_dialog(), _owner_matches(), _pick_owner_option(), pick_queue_in_owner_dialog(), _reassign_attempt(), return_lead_to_queue() (+8 more)
 
 ### Community 320 - "Prompt — Plan de resiliencia a partir del mapa de errores"
 Cohesion: 0.29
 Nodes (6): Entregables esperados, Errores del mapa (componentes `err-*` y `gap-*`), Incidente real de referencia (5/12/2026), Objetivo, Prompt — Plan de resiliencia a partir del mapa de errores, Qué debe evaluar el plan (alternativas, no una sola)
 
 ### Community 321 - "Context"
-Cohesion: 0.33
-Nodes (5): new_window(), Context, Decisions, Goals / Non-Goals, Risks / Trade-offs
+Cohesion: 0.22
+Nodes (6): new_window(), Corregido, Context, Decisions, Goals / Non-Goals, Risks / Trade-offs
+
+### Community 322 - "iter_events"
+Cohesion: 0.18
+Nodes (5): _day_key(), iter_events(), app_version(), _history_origen(), _record_cycle_history()
 
 ### Community 323 - "ADDED Requirements"
 Cohesion: 0.40
@@ -1490,16 +1491,20 @@ Cohesion: 0.22
 Nodes (3): load_distribucion_queue(), validate_distribucion_queue(), DistribucionQueueTests
 
 ### Community 325 - "distribute_one_lead"
-Cohesion: 0.21
-Nodes (7): distribute_one_lead(), _owner_in(), owner_page_diagnostic(), _read_record_owner(), _same_person(), simulate_one_lead(), _wait_owner_out_of_queue()
+Cohesion: 0.10
+Nodes (17): press_pick_up(), save_contact_panel_if_present(), record(), distribute_one_lead(), record(), _format_lookup_diag(), _owner_in(), owner_page_diagnostic() (+9 more)
 
 ### Community 326 - "ADDED Requirements"
 Cohesion: 0.13
 Nodes (14): ADDED Requirements, cierre-leads-motivo-campos — spec delta, Requirement: Clasificación de estados previos sin Descripción, Requirement: Escritura dual del motivo en Colombia/México, Requirement: Modo Argentina sin cambios, Requirement: Verificación persistida en ambos campos, Scenario: Ambos campos persisten, Scenario: Ambos campos vacíos (+6 more)
 
+### Community 328 - "validate_schedule"
+Cohesion: 0.25
+Nodes (5): _franjas_se_solapan(), _validate_equipo_franjas(), _validate_franjas(), validate_schedule(), Franja propia también por bandeja (2026-10-23, segunda parte)
+
 ### Community 329 - "normalized_key"
-Cohesion: 0.06
-Nodes (12): creation_moment_local(), normalized_key(), _bandeja_code(), _encargada_activa(), _encargada_para_lead(), _encargada_termino_recien(), _equipo_para_lead(), schedule_recently_ended() (+4 more)
+Cohesion: 0.09
+Nodes (7): creation_moment_local(), _bandeja_code(), _encargada_activa(), _encargada_para_lead(), _encargada_termino_recien(), _equipo_para_lead(), EquipoParaLeadTests
 
 ### Community 330 - "[1.4.2] — 2026-10-27"
 Cohesion: 0.67
@@ -1509,21 +1514,29 @@ Nodes (3): [1.4.2] — 2026-10-27, Cambiado, Corregido
 Cohesion: 0.07
 Nodes (3): run_bandeja_cycle(), lead(), RunBandejaCycleTests
 
+### Community 334 - "FieldTextDomTests"
+Cohesion: 0.28
+Nodes (4): FieldTextDomTests, node_executable(), UiDistribucionSessionTests, Corregido — El Distribuidor perdía todo al actualizar la página
+
 ### Community 336 - "_config"
-Cohesion: 0.10
-Nodes (7): AislamientoAdversarialTests, AutocuracionAdversarialTests, _config(), _EstadoDelServidor, _operacion_viva(), ReinicioSeguroAdversarialTests, TurnosEnElServidorAdversarialTests
+Cohesion: 0.08
+Nodes (12): AislamientoAdversarialTests, AutocuracionAdversarialTests, _config(), DeteccionAdversarialTests, _EstadoDelServidor, _fallo_de_adjunte(), _monitor_aislado(), _motivo_de_pausa() (+4 more)
 
 ### Community 337 - "_correr"
-Cohesion: 0.26
-Nodes (4): _correr(), _leads_para_hora_y_media(), _se_solapan(), SimulacionTurnosTests
+Cohesion: 0.29
+Nodes (3): _correr(), _leads_para_hora_y_media(), SimulacionTurnosTests
 
 ### Community 341 - "ADDED Requirements"
 Cohesion: 0.18
 Nodes (10): ADDED Requirements, Requirement: Alerta de bandeja sin vigilancia, Requirement: Alertas de causa conocida, Requirement: Alertas en el historial, Scenario: cinco minutos sin ciclo correcto, Scenario: evento de activación, Scenario: fuera de franja, Scenario: recuperación (+2 more)
 
-### Community 346 - "comment_reader.py"
-Cohesion: 0.06
-Nodes (26): field_result_if_found(), field_result_in_any_frame(), field_result_with_text(), find_comment(), find_field_text(), find_field_value(), find_other_information(), other_information_structure_summary() (+18 more)
+### Community 343 - "test_lab_fixture_live.py"
+Cohesion: 0.23
+Nodes (6): _edge_binary(), _FixtureHandler, _free_port(), _launch_edge_class(), setUpClass(), tearDownClass()
+
+### Community 346 - "lead_monitor.py"
+Cohesion: 0.04
+Nodes (55): make_agent_browser(), field_result_if_found(), field_result_in_any_frame(), field_result_with_text(), find_comment(), find_field_text(), find_field_value(), find_other_information() (+47 more)
 
 ### Community 347 - "cierre-motivo-descripcion — propuesta"
 Cohesion: 0.29
@@ -1537,13 +1550,21 @@ Nodes (6): Capabilities, Impact, Modified Capabilities, New Capabilities, What C
 Cohesion: 0.33
 Nodes (4): [1.5.0] — 2026-11-04, Agregado, Corregido, Corregido
 
-### Community 351 - "resiliencia-navegador-turnos/design.md"
-Cohesion: 0.33
-Nodes (5): Context, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs
+### Community 351 - "Decisions"
+Cohesion: 0.15
+Nodes (12): Context, D10. Alertas, D2. Semántica del contador de auto-reinicio, D5. Revive seguro en runners, D6. Ventana perdida no es sesión muerta, D8. Testigo del navegador (turnos por lead), D9. Menos adjuntes, Decisions (+4 more)
 
-### Community 356 - "pendiente"
-Cohesion: 0.18
-Nodes (5): fase_activa(), pendiente(), decorar(), AlertasAdversarialTests, AlertasYWhatsAppAdversarialTests
+### Community 354 - "ValueError"
+Cohesion: 0.48
+Nodes (4): _validate_close_lead(), load_queue_file(), _validate_attempt(), _validate_lead()
+
+### Community 355 - "D12. Pruebas adversariales y contrato de código que fijan"
+Cohesion: 0.33
+Nodes (4): fase_activa(), pendiente(), decorar(), D12. Pruebas adversariales y contrato de código que fijan
+
+### Community 357 - "debug_insitu_mark.py"
+Cohesion: 0.47
+Nodes (3): load_config(), main(), probe_editor_cycle()
 
 ### Community 358 - "[1.4.0] — 2026-10-21"
 Cohesion: 0.67
@@ -1553,49 +1574,61 @@ Nodes (3): [1.4.0] — 2026-10-21, Agregado, Corregido
 Cohesion: 0.25
 Nodes (4): [1.4.3] — 2026-10-30, Agregado, Cambiado, Corregido
 
-### Community 372 - "RunDocumentQueueTests"
-Cohesion: 0.06
-Nodes (8): ask_lead_action(), fail_lead(), fail(), print_lead_summary(), record_result(), result_entry(), wait_for_manual_decision(), RunDocumentQueueTests
+### Community 361 - "historial-corridas — tasks"
+Cohesion: 0.40
+Nodes (4): 1. Endpoint `/api/historial`, 2. Menú del header + informe de corridas, 3. Cierre, historial-corridas — tasks
+
+### Community 366 - "Decisions"
+Cohesion: 0.40
+Nodes (4): Context, Decisions, Goals / Non-Goals, Risks / Trade-offs
+
+### Community 367 - "monitor-observabilidad/tasks.md"
+Cohesion: 0.40
+Nodes (4): 1. Store, 2. API, 3. UI (pestaña Monitor en el dashboard), 4. Cierre
+
+### Community 369 - "[1.2.0] — 2026-10-06"
+Cohesion: 0.50
+Nodes (4): [1.2.0] — 2026-10-06, Agregado, Compatibilidad, Seguridad
+
+### Community 373 - "[1.0.4] — 2026-10-02"
+Cohesion: 0.67
+Nodes (3): [1.0.4] — 2026-10-02, Corregido, Detalle técnico
 
 ### Community 547 - "run_close_queue.py"
 Cohesion: 0.04
-Nodes (64): execute_in_any_frame(), is_duplicate_lead(), prepare_other_information(), save_edit_form(), type_editor_value(), _type_field_and_verify(), already_closed(), confirm_conversion() (+56 more)
-
-### Community 549 - ".sleep"
-Cohesion: 0.13
-Nodes (12): main(), _confirm_owner_dialog(), _dismiss_owner_dialog(), open_change_owner_dialog(), _owner_lookup_snapshot(), _owner_matches(), _pick_owner_option(), pick_queue_in_owner_dialog() (+4 more)
+Nodes (58): execute_in_any_frame(), type_editor_value(), already_closed(), confirm_conversion(), contract_text(), convert_lead(), discard_open_edit_form(), edit_form_matches() (+50 more)
 
 ### Community 560 - "LaboratoryStore"
-Cohesion: 0.09
-Nodes (12): ambiguous_operations(), main(), mark_confirmed(), pending_doc_operations(), result_entry(), run_queue(), write_progress(), history_fingerprint() (+4 more)
+Cohesion: 0.07
+Nodes (11): ambiguous_operations(), main(), mark_confirmed(), pending_doc_operations(), history_fingerprint(), LaboratoryStore, _now(), operation_id() (+3 more)
 
-### Community 563 - "PicklistDomTests"
-Cohesion: 0.10
-Nodes (5): EditorDomTests, FieldTextDomTests, PicklistDomTests, UiDistribucionSessionTests, Corregido — El Distribuidor perdía todo al actualizar la página
-
-### Community 579 - "laboratory_contracts.py"
-Cohesion: 0.15
-Nodes (9): argentina_now(), is_argentina(), is_progress_stale(), lead_timeout_seconds(), normalize_key(), normalize_whitespace(), wants_whatsapp(), whatsapp_attempt_line() (+1 more)
+### Community 579 - "run_queue"
+Cohesion: 0.11
+Nodes (14): argentina_now(), is_argentina(), lead_timeout_seconds(), progress_path_for(), whatsapp_attempt_line(), read_results(), record_result(), result_entry() (+6 more)
 
 ### Community 582 - ".begin_operation"
-Cohesion: 0.21
+Cohesion: 0.19
 Nodes (3): make_store(), ReservationTests, StoreTests
 
+### Community 635 - "MonitorTickTests"
+Cohesion: 0.08
+Nodes (4): _close_tab_without_focus(), ensure_monitor_window(), _monitor_window_width(), Foco de Windows / notebook de una pantalla (2026-10-26)
+
 ### Community 749 - "validator.py"
-Cohesion: 0.27
+Cohesion: 0.29
 Nodes (13): ContractValidationError, _evidence_path(), _has_path(), _require_fields(), _require_non_empty_list(), _require_non_empty_string(), _safe_repository_path(), _validate_artifacts() (+5 more)
 
 ### Community 751 - "generator.py"
-Cohesion: 0.13
-Nodes (15): _artifact_node(), build_candidate(), _contract_card(), _contract_sources(), generate_candidate(), _heading_line(), _macrofunction_node(), publish_archify_artifact() (+7 more)
+Cohesion: 0.16
+Nodes (13): _artifact_node(), build_candidate(), _contract_card(), _contract_sources(), generate_candidate(), _heading_line(), _macrofunction_node(), publish_archify_artifact() (+5 more)
 
 ### Community 752 - "diagnostico_adversarial.py"
-Cohesion: 0.17
-Nodes (6): _duration_stats(), percentile_nearest_rank(), summarize_laboratory_results(), write_metrics(), MetricsTests, PairedMetricsTests
+Cohesion: 0.20
+Nodes (5): _duration_stats(), percentile_nearest_rank(), summarize_laboratory_results(), MetricsTests, PairedMetricsTests
 
 ### Community 754 - "build_zip.py"
-Cohesion: 0.06
-Nodes (19): app_version(), build_zip(), main(), production_py_files(), python_portable_files(), sync_dist(), load_corrections(), _valid_correction() (+11 more)
+Cohesion: 0.07
+Nodes (17): app_version(), build_zip(), main(), production_py_files(), python_portable_files(), sync_dist(), load_corrections(), _valid_correction() (+9 more)
 
 ### Community 780 - "generar_docs.py"
 Cohesion: 0.19
@@ -1606,8 +1639,8 @@ Cohesion: 0.17
 Nodes (9): _cell_text(), _dedupe_headers(), _detect_delimiter(), parse_archivo(), _parse_csv(), _parse_xlsx(), _sheet_from_rows(), make_xlsx() (+1 more)
 
 ### Community 786 - "verify_decorated_html"
-Cohesion: 0.16
-Nodes (9): _validate_close_lead(), body(), decorate_html(), favicon_link(), publish_decorated_html(), verify_decorated_html(), _validate_attempt(), _validate_lead() (+1 more)
+Cohesion: 0.19
+Nodes (6): body(), decorate_html(), favicon_link(), publish_decorated_html(), verify_decorated_html(), PageIdentityTests
 
 ### Community 791 - "ADDED Requirements"
 Cohesion: 0.12
@@ -1638,8 +1671,8 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, tiempo-total-informes, What Changes, Why
 
 ### Community 814 - "Diseño: laboratorio-agent-browser-hang"
-Cohesion: 0.13
-Nodes (8): Corregido, Context, Decisions, Diagnóstico (resultado — 24/11), Diseño: laboratorio-agent-browser-hang, Goals / Non-Goals, Migration Plan, Risks / Trade-offs
+Cohesion: 0.22
+Nodes (7): Context, Decisions, Diagnóstico (resultado — 24/11), Diseño: laboratorio-agent-browser-hang, Goals / Non-Goals, Migration Plan, Risks / Trade-offs
 
 ### Community 815 - "Diseño: report-reader-tolerante-stale"
 Cohesion: 0.29
@@ -1670,22 +1703,22 @@ Cohesion: 0.40
 Nodes (4): 1. Extracción materializada, 2. Reintento acotado y error con contexto, 3. Cierre, Tasks: report-reader-tolerante-stale
 
 ## Knowledge Gaps
-- **223 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **237 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Historial de versiones` connect `Historial de versiones` to `[Sin publicar]`, `[1.4.0] — 2026-10-21`, `Corregido`, `[1.4.2] — 2026-10-27`, `.test_toast_lines_identifican_bandeja_en_cada_estado`, `[1.0.0] — 2026-10-01`, `Historial previo (versiones retroactivas `0.x`)`, `[1.5.0] — 2026-11-04`, `[1.1.0] — 2026-10-03`?**
-  _High betweenness centrality (0.024) - this node is a cross-community bridge._
+- **Why does `confirm_whatsapp_by_related()` connect `.driver` to `AgentLabBrowser`, `lead_monitor.py`, `send_whatsapp`?**
+  _High betweenness centrality (0.012) - this node is a cross-community bridge._
 - **Should `Requirement: Endpoint consolidado del historial de corridas` be split into smaller, more focused modules?**
   _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
-- **Why does `[Sin publicar]` connect `[Sin publicar]` to `UiMonitorViewTests`, `run_close_queue.py`, `Historial de versiones`, `Diseño: laboratorio-agent-browser-hang`, `PicklistDomTests`, `_monitor_cycle`?**
-  _High betweenness centrality (0.018) - this node is a cross-community bridge._
+- **Why does `UiServerApiTests` connect `UiServerApiTests` to `pathlib`, `BrowserAttachError`?**
+  _High betweenness centrality (0.012) - this node is a cross-community bridge._
 - **Should `DistributeOneLeadTests` be split into smaller, more focused modules?**
-  _Cohesion score 0.0967741935483871 - nodes in this community are weakly interconnected._
-- **Why does `prepare_other_information()` connect `run_close_queue.py` to `run_document_queue.py`, `CommentWriterTests`, `.driver`, `StaleMarshalDriver`, `finalize_pick_up`, `comment_reader.py`, `lead_monitor.py`?**
-  _High betweenness centrality (0.017) - this node is a cross-community bridge._
+  _Cohesion score 0.13768115942028986 - nodes in this community are weakly interconnected._
+- **Why does `FakeBrowser` connect `FakeBrowser` to `pathlib`, `run_queue`, `audit_lead`, `verify_lead`, `ar_fields`?**
+  _High betweenness centrality (0.010) - this node is a cross-community bridge._
 - **Should `pathlib` be split into smaller, more focused modules?**
-  _Cohesion score 0.04805491990846682 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.04693426042983565 - nodes in this community are weakly interconnected._
 - **Should `lm_base.py` be split into smaller, more focused modules?**
   _Cohesion score 0.059907834101382486 - nodes in this community are weakly interconnected._

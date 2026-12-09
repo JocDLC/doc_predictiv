@@ -29,9 +29,7 @@ from comment_writer import compose_other_information
 from laboratory_browser import normalize_persisted_text
 from laboratory_store import (
     SEND_CONFIRMADO,
-    STAGE_TERMINAL,
     LaboratoryStore,
-    operation_id,
     store_path_for,
 )
 from run_laboratory_queue import FIELD_RENDER_WAIT_SECONDS, make_browser
@@ -66,36 +64,9 @@ def ambiguous_operations(store: LaboratoryStore, campaign_id: str) -> list[dict]
 
 def mark_confirmed(store: LaboratoryStore, campaign_id: str, lead_id: str, review_reason: str) -> None:
     """Refleja en el diario un envío ya ocurrido: operación terminal
-    confirmada + reserva ``confirmado`` (INSERT OR IGNORE — los bloqueados
-    nunca llegaron a reservar clic)."""
-    store.advance(
-        campaign_id,
-        lead_id,
-        STAGE_TERMINAL,
-        doc_status="confirmada",
-        send_status=SEND_CONFIRMADO,
-        review_reason=review_reason,
-    )
-    with closing(store._connect()) as conn:
-        conn.execute(
-            "INSERT OR IGNORE INTO send_reservations"
-            " (org_source, lead_id, channel, state, campaign_id, operation_id, reserved_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                store.org_source,
-                lead_id,
-                store.channel,
-                SEND_CONFIRMADO,
-                campaign_id,
-                operation_id(campaign_id, lead_id),
-                time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
-            ),
-        )
-        conn.execute(
-            "UPDATE send_reservations SET state = ? WHERE org_source = ? AND lead_id = ? AND channel = ?",
-            (SEND_CONFIRMADO, store.org_source, lead_id, store.channel),
-        )
-        conn.commit()
+    confirmada + reserva ``confirmado`` en UNA transacción — si la reserva
+    falla, la operación no queda marcada a medias."""
+    store.confirm_send(campaign_id, lead_id, SEND_CONFIRMADO, review_reason)
 
 
 def document_pending(browser, op: dict, campaign_id: str, save_verify_seconds: int, dry_run: bool) -> str:

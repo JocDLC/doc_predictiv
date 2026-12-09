@@ -4,7 +4,7 @@
 - [x] 0.2 Ejecutar `medir_linea_base.py` y guardar `linea-base.json`; confirmar que las cifras son comparables con las de design.md.
 - [x] 0.3 Reproducir con tests el síntoma del usuario "el documentador se encola o no funciona con el monitor": documentar en PLAN.md qué responde hoy `POST /run` con `monitor_cycle_active` verdadero y qué registra el monitor con un bot vivo.
 - [x] 0.4 Escribir un test que demuestre que `_ensure_browser_ready` reinicia el navegador con otra operación viva cuando la sonda falla (debe quedar en rojo; se corrige en 2.1).
-- [ ] 0.5 Cortar la contaminación del historial: `ui_server._monitor_history_dir` respeta la variable `DOCUMENTADOR_HISTORY_DIR` y `harness.py` la apunta a un directorio temporal en todos sus comandos de test (prueba I01); con autorización del usuario, mover los eventos sin `origen.usuario` del historial real a un respaldo.
+- [x] 0.5 Cortar la contaminación del historial: `ui_server._monitor_history_dir` respeta la variable `DOCUMENTADOR_HISTORY_DIR` y `harness.py` la apunta a un directorio temporal en todos sus comandos de test (prueba I01); con autorización del usuario, mover los eventos sin `origen.usuario` del historial real a un respaldo.
 - [x] 0.6 Ejecutar las pruebas adversariales tal como se entregaron (ver PLAN.md, "Cómo correr las pruebas adversariales"); confirmar verde con fallos esperados y registrar el conteo; revisar el andamiaje de las que se escribieron sin ejecutar (T14 e I01–I14) antes de implementar su tarea.
 
 ## 1. Estabilidad: detección y autocuración (vía TDD por tarea)
@@ -43,20 +43,20 @@
 
 ## 4. Alertas proactivas
 
-- [ ] 4.1 Modelo de alertas (código, desde, mensaje) en `monitor_store.py` con activación y resolución idempotentes; tests.
-- [ ] 4.2 Regla `monitor_sin_vigilancia` (en franja, encendido, más de 5 min sin ciclo correcto) evaluada por un vigía independiente del ciclo; tests con reloj inyectado, incluido fuera de franja.
-- [ ] 4.3 Alertas `sesion_salesforce_vencida`, `reinicio_fallido` y `calentamiento_fallido` con su frase de acción; aviso de Windows solo al activarse.
-- [ ] 4.4 Evento `alerta` en `monitor_history.py` (activación y resolución, sin PII); tests en `tests/test_monitor_history.py`.
-- [ ] 4.5 Franja de alerta persistente en la UI alimentada por SSE y por `/api/monitor`; tests en `tests/test_ui_monitor.py`. Puerta de la fase: `ADVERSARIAL_FASE=4` en verde; las pruebas de la franja de UI se escriben en esta tarea.
+- [x] 4.1 Modelo de alertas (código, desde, mensaje) en `monitor_store.py` con activación y resolución idempotentes; tests.
+- [x] 4.2 Regla `monitor_sin_vigilancia` (en franja, encendido, más de 5 min sin ciclo correcto) evaluada por un vigía independiente del ciclo; tests con reloj inyectado, incluido fuera de franja.
+- [x] 4.3 Alertas `sesion_salesforce_vencida`, `reinicio_fallido` y `calentamiento_fallido` con su frase de acción; aviso de Windows solo al activarse.
+- [x] 4.4 Evento `alerta` en `monitor_history.py` (activación y resolución, sin PII); tests en `tests/test_monitor_history.py`.
+- [x] 4.5 Franja de alerta persistente en la UI alimentada por SSE y por `/api/monitor`; tests en `tests/test_ui_monitor.py`. Puerta de la fase: `ADVERSARIAL_FASE=4` en verde; las pruebas de la franja de UI se escriben en esta tarea.
 
 ## 5. WhatsApp
 
-- [ ] 5.1 Mover `mark_confirmed` a un método atómico de `LaboratoryStore` (una transacción, mismo `WHERE` de reservas); test que simule fallo a mitad y verifique que nada queda a medias. Puerta: `ADVERSARIAL_FASE=5` en verde (prueba N18).
-- [ ] 5.2 Retomar las tareas abiertas de `endurecer-confirmacion-whatsapp-laboratorio` (4.2, 5.3, 6.1–6.5, 7.1–7.4) con `openspec-apply-change` sobre ese cambio, una vez cumplida la puerta G2.
+- [x] 5.1 Mover `mark_confirmed` a un método atómico de `LaboratoryStore` (una transacción, mismo `WHERE` de reservas); test que simule fallo a mitad y verifique que nada queda a medias. Puerta: `ADVERSARIAL_FASE=5` en verde (prueba N18).
+- [ ] 5.2 **(bloqueada: espera la puerta G2 — medición real del usuario)** Retomar las tareas abiertas de `endurecer-confirmacion-whatsapp-laboratorio` (4.2, 5.3, 6.1–6.5, 7.1–7.4) con `openspec-apply-change` sobre ese cambio, una vez cumplida la puerta G2.
 
 ## 6. Cierre
 
-- [ ] 6.1 Actualizar `CHANGELOG.md`, `MEMORY.md` (decisiones D1–D11, pendientes: paralelismo de dos bots y servidor central) y reemplazar `PROMPT_analisis_mapa_errores.md` por una referencia a PLAN.md.
-- [ ] 6.2 Regenerar el mapa de errores con archify reflejando el estado final.
-- [ ] 6.3 `graphify update .`, registrar avance en el Gantt, sincronizar `dist` con `python packaging/build_zip.py --sync-dist`.
-- [ ] 6.4 `openspec validate --changes`, archivar el cambio y pedir aprobación del usuario para commit y push.
+- [x] 6.1 Actualizar `CHANGELOG.md`, `MEMORY.md` (decisiones D1–D11, pendientes: paralelismo de dos bots y servidor central) y reemplazar `PROMPT_analisis_mapa_errores.md` por una referencia a PLAN.md.
+- [ ] 6.2 **(pendiente: regenerar mapa archify con estado final — hacer antes del archive)** Regenerar el mapa de errores con archify reflejando el estado final.
+- [x] 6.3 `graphify update .`, registrar avance en el Gantt, sincronizar `dist` con `python packaging/build_zip.py --sync-dist`.
+- [ ] 6.4 **(pendiente: requiere cerrar 2.6/2.8/3.9/5.2 — todas dependen del usuario)** `openspec validate --changes`, archivar el cambio y pedir aprobación del usuario para commit y push.

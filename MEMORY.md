@@ -846,3 +846,54 @@ detrás de otras sí rinde por las flags anti-occlusion.
   versión correcta de su frase para que practique.
 - Siempre recordarle que escriba en inglés: la corrección aplica a CADA
   mensaje, sin excepción, hasta que el usuario pida lo contrario.
+
+## Resiliencia del navegador + turnos por lead (resiliencia-navegador-turnos, 2026-12-09)
+
+Decisiones que quedan fijas (design D1–D11):
+
+- **Clasificar por tipo, nunca por texto.** `BrowserAttachError` distingue
+  adjunte wedgeado de navegador apagado; `is_driver_wedge` cubre transporte
+  muerto y `is_window_lost` aparte `no such window` (reponer pestaña, no
+  recrear sesión). El matching de subcadenas ("navegador", "depuraci") se
+  eliminó: metía falsos positivos y se perdía mensajes en inglés.
+- **Contador de auto-reinicio de tres estados**: conectó → resetea; no
+  conectó → suma; fallo antes de intentar → no cambia. Umbral 2 ciclos,
+  reintento a 30 s. Un error de negocio entre wedges ya no borra la cuenta.
+- **Nada bloquea**: `quit()` de sesión muerta va siempre por
+  `_drop_monitor_driver_async`; sonda `current_url` con tope de 10 s;
+  `_monitor_cycle` cierra `monitor_cycle_active` en `finally` y cada tick
+  va en try/except.
+- **Reattach fallido = corrida cortada**: `revive_driver_or_none` en los
+  runners; si no reattacha, el lote aborta con exit≠0 y los leads restantes
+  quedan pendientes en vez de fallar en cascada sobre una sesión liberada.
+- **Testigo del navegador en SQLite** (`browser_lease.py`,
+  `ui_output/browser_lease.sqlite3`): un titular por recurso,
+  `BEGIN IMMEDIATE`, prioridad monitor (0) sobre bots/apertura (1), FIFO
+  dentro de la clase, latido 10 s / caducidad 180 s, `epoch` que sube en
+  cada reinicio exclusivo. Modo solitario si el archivo no abre (runner por
+  consola sigue). El bot toma el testigo **por lead** — nunca se libera a
+  mitad — y el monitor entre lead y lead; `MAX_BOTS_ACTIVOS = 1` encola el
+  resto. Todo detrás del flag `TURNOS_ACTIVOS`.
+- **Reinicio seguro**: nunca con un bot vivo; barrera `evaluar_calentamiento`
+  (calentando/listo/calentamiento_fallido vía `/json`); ciclo pausado en
+  `calentando`; sonda de adjunte omitida si el último ciclo OK fue <180 s.
+- **Alertas idempotentes en el estado del monitor** (`alertas`): códigos
+  `monitor_sin_vigilancia`, `sesion_salesforce_vencida`, `reinicio_fallido`,
+  `calentamiento_fallido`; toast de Windows solo al activarse; evento
+  `alerta` en el historial sin PII; franja `#monitorAlerts` por SSE +
+  `/api/monitor`.
+- **`LaboratoryStore.confirm_send` atómico** para `mark_confirmed`: una
+  transacción; el WHERE de reservas no cambia (PK = org+lead+channel).
+
+Pendientes deliberados (no reabrir sin consultar):
+
+- **Paralelismo de 2 bots** (opción C): solo si G3 sale bien; requiere medir
+  que la tasa de trabados no suba al subir `MAX_BOTS_ACTIVOS`.
+- **Servidor central**: bloqueado por usuario de Salesforce, sesión de
+  escritorio permanente, auth y aprobación de TI.
+- **`TURNOS_ACTIVOS = True`** es el modo vigente; si el piloto real de 3
+  días muestra problemas se puede volver al modo anterior bajando el flag
+  en `ui_server.py` (los tests pinan ambos modos donde importa).
+- **~1100 eventos sintéticos** quedaron en el historial real anterior a la
+  redirección de `DOCUMENTADOR_HISTORY_DIR`: moverlos a respaldo requiere
+  autorización del usuario.

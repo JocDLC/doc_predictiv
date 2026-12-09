@@ -286,7 +286,6 @@ def _carpeta(ruta: Path) -> Path:
 class AlertasAdversarialTests(unittest.TestCase):
     """Fase 4: las alertas se activan una vez, se resuelven y no repiten avisos."""
 
-    @pendiente(fase=4, tarea="4.1")
     def test_i11_activar_dos_veces_la_misma_alerta_avisa_una_sola_vez(self):
         import monitor_store
 
@@ -297,7 +296,6 @@ class AlertasAdversarialTests(unittest.TestCase):
         self.assertEqual([alerta["codigo"] for alerta in activas], ["monitor_sin_vigilancia"])
         self.assertEqual(activas[0]["desde"], 100.0, "la alerta conserva su inicio original")
 
-    @pendiente(fase=4, tarea="4.1")
     def test_i12_resolver_devuelve_la_duracion_y_resolver_de_nuevo_no_hace_nada(self):
         import monitor_store
 
@@ -308,7 +306,6 @@ class AlertasAdversarialTests(unittest.TestCase):
         self.assertEqual(monitor_store.alertas_activas(estado), [])
         self.assertIsNone(monitor_store.resolver_alerta(estado, "reinicio_fallido", 500.0))
 
-    @pendiente(fase=4, tarea="4.1")
     def test_i13_las_alertas_sobreviven_a_guardar_y_leer_el_estado(self):
         import monitor_store
 
@@ -322,7 +319,6 @@ class AlertasAdversarialTests(unittest.TestCase):
             [alerta["codigo"] for alerta in monitor_store.alertas_activas(leido)], ["sesion_salesforce_vencida"]
         )
 
-    @pendiente(fase=4, tarea="4.4")
     def test_i14_el_evento_de_alerta_no_lleva_datos_del_lead(self):
         import monitor_history
 

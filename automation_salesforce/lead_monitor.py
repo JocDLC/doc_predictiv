@@ -1240,8 +1240,10 @@ def save_contact_panel_if_present(driver, timeout_seconds: int) -> str:
     outcome ``panel_*``/``sin_panel``/``panel_error``.
     """
     outcome = _save_contact_panel_initial(driver, timeout_seconds)
-    if outcome == "sin_panel":
+    if _panel_missing(outcome):
         outcome = _save_contact_panel_late(driver)
+    if _panel_missing(outcome):
+        outcome, _reloaded = _save_contact_panel_after_reload(driver, timeout_seconds)
     return outcome
 
 

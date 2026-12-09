@@ -5,7 +5,7 @@ fila fresca en la lista "Lead Whatsapp Details" prueba el envío.
 """
 
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import whatsapp_related
@@ -43,6 +43,22 @@ class RelatedRowConfirmsTests(unittest.TestCase):
     def test_us_date_format_confirms(self):
         sent = datetime.now().strftime("%m/%d/%Y, %I:%M %p")
         self.assertTrue(related_row_confirms(["a4n000001", "Jose", sent, "Waiting Whatsapp Confirmation"]))
+
+    def test_negative_status_wins_over_send_status_in_same_row(self):
+        # Adversarial: la fila mezcla "Waiting" y "Failed" — la falla manda,
+        # no se confirma un envío con evidencia de error.
+        self.assertFalse(related_row_confirms(fresh_row() + ["Failed to send"]))
+
+    def test_yesterday_row_does_not_confirm(self):
+        # Adversarial: la fila es de un envío anterior (>30 min) — no puede
+        # confirmar el clic de ahora aunque el estado diga espera.
+        yesterday = (datetime.now() - timedelta(days=1)).strftime("%d/%m/%Y %H:%M")
+        self.assertFalse(
+            related_row_confirms(["a4n000001", "Jose", yesterday, "Waiting Whatsapp Confirmation"])
+        )
+
+    def test_empty_cells_do_not_crash_or_confirm(self):
+        self.assertFalse(related_row_confirms(["", " ", None]))
 
 
 class ConfirmWhatsappByRelatedTests(unittest.TestCase):
@@ -86,6 +102,27 @@ class ConfirmWhatsappByRelatedTests(unittest.TestCase):
 
         result = confirm_whatsapp_by_related(boom, timeout_seconds=5)
         self.assertEqual(result["state"], "error:RuntimeError")
+
+    def test_error_en_sondeo_de_filas_tambien_es_outcome(self):
+        # Adversarial: el clic de la pestaña salió pero leer filas explota —
+        # igualmente se reporta como outcome, nunca como excepción.
+        calls = []
+
+        def fake(body):
+            calls.append(body)
+            if "waRelRowsPayload" in body:
+                raise ValueError("frame detached")
+            return "clicked"
+
+        result = confirm_whatsapp_by_related(fake, timeout_seconds=5)
+        self.assertEqual(result["state"], "error:ValueError")
+
+    def test_payload_no_dict_sigue_sondeando_hasta_timeout(self):
+        # Adversarial: el eval devuelve basura (string/None) mientras la
+        # lista carga — no confirma ni rompe; agota el sondeo en sin_lista.
+        fake, _ = self.evals(["clicked", "basura", 42])
+        result = confirm_whatsapp_by_related(fake, timeout_seconds=0.02, poll_seconds=0)
+        self.assertEqual(result["state"], "sin_lista")
 
     def test_fila_tardia_se_espera(self):
         # La fila puede aparecer unos segundos después del clic: sondea.

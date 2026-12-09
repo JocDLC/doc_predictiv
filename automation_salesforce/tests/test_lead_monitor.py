@@ -336,6 +336,53 @@ class FinalizePickUpTests(unittest.TestCase):
         self.assertTrue(_panel_missing("sin_panel"))
         self.assertFalse(_panel_missing("panel_guardado"))
 
+    def test_via_ligera_tambien_recarga_cuando_el_panel_no_aparece(self):
+        """``save_contact_panel_if_present`` (distribución por lote) corre el
+        mismo último recurso que ``finalize_pick_up``: panel ausente o solo
+        su shell → reload de la ficha → ``panel_tras_reload`` si el Save sale."""
+        from lead_monitor import save_contact_panel_if_present
+
+        driver = unittest.mock.Mock()
+        with (
+            patch("lead_monitor._save_contact_panel_initial", side_effect=["sin_panel", "panel_guardado"]),
+            patch("lead_monitor._save_contact_panel_late", return_value="sin_panel"),
+            patch("lead_monitor.wait_for_lightning_ready"),
+            patch("lead_monitor.time.sleep"),
+        ):
+            self.assertEqual(save_contact_panel_if_present(driver, 5), "panel_tras_reload")
+        driver.refresh.assert_called_once()
+
+    def test_via_ligera_shell_sin_cuerpo_tambien_llega_al_reload(self):
+        """Un shell sin cuerpo en la ventana inicial no se rinde: chequeo
+        tardío y reload — antes este outcome devolvía ``panel_sin_cuerpo``
+        sin reintentar."""
+        from lead_monitor import save_contact_panel_if_present
+
+        driver = unittest.mock.Mock()
+        with (
+            patch("lead_monitor._save_contact_panel_initial", side_effect=["panel_sin_cuerpo", "panel_guardado"]),
+            patch("lead_monitor._save_contact_panel_late", return_value="panel_tardio_sin_cuerpo") as late,
+            patch("lead_monitor.wait_for_lightning_ready"),
+            patch("lead_monitor.time.sleep"),
+        ):
+            self.assertEqual(save_contact_panel_if_present(driver, 5), "panel_tras_reload")
+        late.assert_called_once()
+        driver.refresh.assert_called_once()
+
+    def test_via_ligera_panel_guardado_no_toca_reload(self):
+        """Si el Save salió en la ventana inicial no hay chequeo tardío ni
+        reload — la vía feliz no paga una recarga de página extra."""
+        from lead_monitor import save_contact_panel_if_present
+
+        driver = unittest.mock.Mock()
+        with (
+            patch("lead_monitor._save_contact_panel_initial", return_value="panel_guardado"),
+            patch("lead_monitor._save_contact_panel_late") as late,
+        ):
+            self.assertEqual(save_contact_panel_if_present(driver, 5), "panel_guardado")
+        late.assert_not_called()
+        driver.refresh.assert_not_called()
+
     def test_toma_simple_o_reasignada_no_escribe_comentarios(self):
         """Tomar un lead no documenta contacto ni edita texto previo."""
         from lead_monitor import finalize_pick_up

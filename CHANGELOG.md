@@ -17,6 +17,8 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+## [1.7.0] — 2026-12-12
+
 ### Cambiado — Fila de la cola de documentación en grilla de columnas fijas
 
 - **La línea principal deja de depender del largo del nombre**: pasa de

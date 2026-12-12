@@ -157,6 +157,38 @@
   .queue-close { flex-basis: 100%; margin-top: 4px; display: flex; align-items: center; gap: 12px;
     flex-wrap: wrap; font-size: 12px; color: var(--muted); }
   .queue-close .close-badge { margin-left: auto; }
+  /* Cola del bot: la línea principal es una grilla de columnas fijas — el
+     nombre trunca sin mover ID/intentos/tiempo/estado/acciones de su sitio,
+     y el badge de cierre cae en la columna del de documentación. */
+  .queue-row.q-grid { display: block; }
+  .qmain { display: grid; grid-template-columns: minmax(120px, 1fr) 150px 150px 130px 76px 124px;
+    align-items: center; column-gap: 12px; width: 100%; }
+  .qname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .qid { font-family: Consolas, monospace; font-size: 11.5px; color: var(--muted); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .qpend { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qtime { justify-self: start; }
+  .qstatus { justify-self: end; }
+  .qacts { display: flex; gap: 4px; justify-content: flex-end; }
+  .queue-close.qclose { display: grid; grid-template-columns: 1fr 76px 124px;
+    column-gap: 12px; align-items: center; }
+  .qclose .qc-opts { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .qclose .check { margin-left: 0; font-size: 12px; }
+  .qclose .check input { width: 15px; height: 15px; }
+  .qclose .close-badge { margin-left: 0; justify-self: end; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--accent); padding: 4px 8px; }
+  .btn.ghost:hover { background: var(--accent-soft); }
+  .btn.ghost.danger { color: #b91c1c; }
+  .btn.ghost.danger:hover { background: #fdecea; }
+  @media (max-width: 680px) {
+    .queue-row.q-grid .qmain { grid-template-columns: minmax(90px, 1fr) auto auto auto; }
+    .queue-row.q-grid .qid { grid-column: 1; grid-row: 2; }
+    .queue-row.q-grid .qpend { grid-column: 2 / -1; grid-row: 2; }
+    .queue-row.q-grid .qtime { grid-column: 2; grid-row: 1; }
+    .queue-row.q-grid .qstatus { grid-column: 3; grid-row: 1; }
+    .queue-row.q-grid .qacts { grid-column: 4; grid-row: 1; }
+    .queue-row.q-grid .qclose { grid-template-columns: 1fr 64px; }
+  }
   .queue-error-detail { flex-basis: 100%; font-size: 11px; color: #b91c1c; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
   .closure-bar { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
@@ -2976,15 +3008,19 @@ function renderQueueList() {
     const record = progress[lead.id] && typeof progress[lead.id] === "object" ? progress[lead.id] : {};
     const pendingCount = pendingAttempts(lead).length;
     const row = document.createElement("div");
-    row.className = "queue-row";
+    row.className = "queue-row q-grid";
     row.innerHTML =
-      `<span class="name">${lead.nombre || "(sin nombre)"}</span>` +
-      `<span class="meta">${lead.id} &middot; ${pendingCount} intento${pendingCount === 1 ? "" : "s"} pendiente${pendingCount === 1 ? "" : "s"}</span>` +
-      timeBadgeHtml(record) +
-      `<span class="spacer"></span>` +
-      `<button class="btn small queue-open">Abrir en Salesforce</button>` +
-      (isDone(lead) ? `<button class="btn small queue-remove">Quitar</button>` : ``) +
-      `<span class="badge st-${badgeClass}"${record.lastError ? ` title="${escapeHTML(record.lastError)}"` : ""}>${QUEUE_STATUS_LABELS[status] || status}</span>` +
+      `<div class="qmain">` +
+      `<span class="qname" title="${escapeHTML(lead.nombre || "(sin nombre)")}">${escapeHTML(lead.nombre || "(sin nombre)")}</span>` +
+      `<span class="qid">${lead.id}</span>` +
+      `<span class="qpend">${pendingCount} intento${pendingCount === 1 ? "" : "s"} pendiente${pendingCount === 1 ? "" : "s"}</span>` +
+      `<span class="qtime">${timeBadgeHtml(record)}</span>` +
+      `<span class="qstatus"><span class="badge st-${badgeClass}"${record.lastError ? ` title="${escapeHTML(record.lastError)}"` : ""}>${QUEUE_STATUS_LABELS[status] || status}</span></span>` +
+      `<span class="qacts">` +
+      `<button class="btn small ghost queue-open" title="Abrir el lead en Salesforce">Abrir ↗</button>` +
+      (isDone(lead) ? `<button class="btn small ghost danger queue-remove">Quitar</button>` : ``) +
+      `</span>` +
+      `</div>` +
       (record.lastError ? `<div class="queue-error-detail">${escapeHTML(record.lastError)}</div>` : "");
     row.querySelector(".queue-open").addEventListener("click", () => {
       window.open(sfBase.replace(/\/+$/, "") + "/" + lead.id, "_blank");
@@ -2998,13 +3034,15 @@ function renderQueueList() {
     });
     // Cierre: selección y motivo propios, separados del estado de documentación.
     const closeWrap = document.createElement("div");
-    closeWrap.className = "queue-close";
+    closeWrap.className = "queue-close qclose";
     const included = closureSelection[lead.id] !== undefined;
     closeWrap.innerHTML =
+      `<span class="qc-opts">` +
       `<label class="check"><input type="checkbox" class="close-check"${included ? " checked" : ""}> Incluir en cierre</label>` +
       `<label class="check"><input type="radio" name="closeReason_${lead.id}" value="ilocalizable"${closureSelection[lead.id] === "ilocalizable" ? " checked" : ""}> Ilocalizable</label>` +
       `<label class="check"><input type="radio" name="closeReason_${lead.id}" value="deja_de_interactuar"${closureSelection[lead.id] === "deja_de_interactuar" ? " checked" : ""}> Deja de interactuar</label>` +
-      closeBadgeHtml(lead.id);
+      `</span>` +
+      (closeBadgeHtml(lead.id) || `<span></span>`);
     row.appendChild(closeWrap);
     closeWrap.querySelector(".close-check").addEventListener("change", event => {
       if (event.target.checked) closureSelection[lead.id] = closureSelection[lead.id] || "";
@@ -3693,13 +3731,15 @@ const MONITOR_STATUS_LABELS = {
 const MONITOR_PAUSE_LABELS = {
   espera_turno: "esperando el navegador — corre un bot a la vez",
   calentando: "el navegador se reinició y aún está cargando — el monitor retoma solo",
+  // Legado: estados guardados antes de los turnos o el modo sin turnos.
+  run_activo: "pausado: hay un bot corriendo",
   fuera_de_horario: "pausado: fuera del horario configurado",
   sin_bandejas: "pausado: ninguna bandeja habilitada",
   session_lost: "pausado: la sesión de Salesforce expiró",
   navegador_trabado: "pausado: el navegador del bot no responde — tocá 'Reiniciar navegador del bot'",
 };
 const MONITOR_ALERT_REASONS = ["session_lost", "navegador_trabado", "sin_bandejas"];
-const MONITOR_WAIT_REASONS = ["fuera_de_horario", "espera_turno", "calentando"];
+const MONITOR_WAIT_REASONS = ["fuera_de_horario", "espera_turno", "calentando", "run_activo"];
 const NO_DISPONIBLE = "No disponible en bandeja";
 
 let monitorState = null;
@@ -4662,6 +4702,22 @@ function monitorCell(entry, index, total, key) {
       warn.textContent = " ⚠ sin cobertura";
       warn.title = "Nadie cubre esta bandeja en el horario actual — queda para reasignar a mano";
       wrap.appendChild(warn);
+    }
+    if (entry.status === "tomado") {
+      const finOutcome = (entry.finalizacion || "").split("/")[0];
+      if (entry.panel_pendiente) {
+        const wait = document.createElement("span");
+        wait.className = "asignado";
+        wait.textContent = " ⏳ Save pendiente";
+        wait.title = `El panel Contact Client no cargó a tiempo — reintento ${entry.panel_reintentos || 1}/5 en un próximo ciclo`;
+        wrap.appendChild(wait);
+      } else if (/sin_|^panel_error$/.test(finOutcome)) {
+        const warn = document.createElement("span");
+        warn.className = "asignado";
+        warn.textContent = " ⚠ revisar Save manual";
+        warn.title = entry.finalize_diag || "El Save del panel Contact Client no se pudo pulsar — revisar la ficha a mano";
+        wrap.appendChild(warn);
+      }
     }
     if (entry.asignado_a) {
       const who = document.createElement("span");

@@ -1695,6 +1695,34 @@ class MonitorTickTests(unittest.TestCase):
         self.assertIsNone(last["paused_reason"])
         self.assertIn("last_cycle_at", last)
 
+    def test_cycle_start_clears_stale_pause(self):
+        """La pausa persistida es del ciclo anterior: apenas arranca un ciclo
+        nuevo el estado ya no la muestra — si no, la tarjeta dice "fuera de
+        horario" durante todo lo que tarda el ciclo en terminar."""
+        import ui_server
+
+        with TemporaryDirectory() as tmp, self._enabled_state(tmp):
+            state_path = Path(tmp) / "monitor_state.json"
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            state["paused_reason"] = "fuera_de_horario"
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+            seen = {}
+
+            def fake_run_cycle(driver, config, state_arg, timeout_seconds, **kwargs):
+                saved = json.loads(state_path.read_text(encoding="utf-8"))
+                seen["paused_reason"] = saved["paused_reason"]
+                return []
+
+            with (
+                patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                patch("ui_server.create_driver", return_value=object()),
+                patch("ui_server.ensure_monitor_window"),
+                patch("ui_server.release_driver"),
+                patch("ui_server.run_cycle", side_effect=fake_run_cycle),
+            ):
+                ui_server.monitor_tick(self._config(tmp))
+        self.assertIsNone(seen["paused_reason"])
+
     def test_tick_pauses_without_any_shift(self):
         """Sin franja propia ni del equipo no hay turno: el monitor no toma
         leads — esperan en la cola."""

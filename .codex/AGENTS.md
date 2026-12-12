@@ -16,7 +16,7 @@ Flujo de trabajo:
 - Fase 2: `openspec propose <cambio>` para plan.
 - Fase 3: verifica `verify-setup` y checklist del harness.
 - Fase 4: implementa una tarea a la vez.
-- Fase 5: ejecuta tests y linter.
+- Fase 5: ejecuta tests y linter + verificación adversaria (`harness.py adversarial` y, si toca UI, in-situ en navegador).
 - Fase 6: corrige la causa raíz.
 - Fase 7: `openspec archive` y `graphify update .`.
 

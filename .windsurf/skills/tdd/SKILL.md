@@ -80,6 +80,9 @@ Limpieza opcional (nombres, duplicación), volviendo a correr
 
 ### T5 — Cierre
 
+- Verificación adversaria: `python harness.py adversarial` en verde; si el
+  cambio toca UI o flujo del bot, pruebas in-situ en el navegador recorriendo
+  toda acción de usuario afectada (ver AGENTS.md, Fase 5).
 - Entrada en `CHANGELOG.md` bajo `[Sin publicar]` (`Corregido` o
   `Cambiado`) que nombra el test-regla.
 - `gantt log <id> "..."` + `gantt stop <id>`.
@@ -114,6 +117,7 @@ feature.
 - [ ] Test escrito antes del código y `tdd-red` lo vio fallar por el
       motivo correcto.
 - [ ] `tdd-green` OK (test + suite + lint).
+- [ ] `harness.py adversarial` OK + in-situ en navegador si el cambio toca UI.
 - [ ] El test queda en la suite como regla permanente.
 - [ ] Entrada en `CHANGELOG.md` `[Sin publicar]` nombrando el test.
 - [ ] `log`/`stop` en Gantt + `graphify update .`.

@@ -1297,6 +1297,14 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         # pausa no emite cycle_start/end, es el único aviso que recibe la vista.
         broadcast_event({"type": "monitor_state", "paused_reason": pause_reason})
         return []
+    if state.get("paused_reason"):
+        # La pausa persistida es del ciclo anterior: el ciclo que arranca
+        # tarda (arranque en frío + reporte) y mientras corre la tarjeta
+        # seguiría diciendo p. ej. "fuera de horario" aunque ya esté en
+        # franja — el motivo se limpia al empezar, no al terminar.
+        state["paused_reason"] = None
+        monitor_write_state(config, state)
+        broadcast_event({"type": "monitor_state", "paused_reason": None})
     # Con turnos activos el ciclo no se pausa por un bot: espera el testigo
     # del navegador (prioridad monitor) y corre apenas el bot libera su lead.
     testigo = None

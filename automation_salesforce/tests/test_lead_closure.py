@@ -451,6 +451,23 @@ class PicklistDomTests(unittest.TestCase):
         """)
 
 
+class FieldTextDelegationTests(unittest.TestCase):
+    """lead_closure.find_field_text delega en el pipeline de comment_reader:
+    la lectura de cierre hereda el strip del label del lápiz, no una
+    implementación paralela que deja "Modificar <label>" en el valor."""
+
+    def test_delegates_to_comment_reader_pipeline(self):
+        driver = Mock()
+        labels = closure.COMMENT_FIELD_LABELS
+        raw = {"found": True, "text": "Comentario\nIlocalizable\nModificar Comentario"}
+        with (
+            patch.object(comment_reader, "field_result_if_found", return_value=raw),
+            patch.object(comment_reader, "find_field_text", return_value="limpio") as reader,
+        ):
+            self.assertEqual(closure.find_field_text(driver, labels), "limpio")
+        reader.assert_called_once_with(driver, labels)
+
+
 class SubqualificationContractTests(unittest.TestCase):
     def test_persisted_fields_accept_approved_fallback(self):
         contract = closure.reason_contract("ilocalizable")

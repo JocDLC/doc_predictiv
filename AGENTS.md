@@ -74,6 +74,22 @@ Si falta algo, configúralo **antes** de continuar y guía al usuario en el proc
 - Verifica manualmente los escenarios given/when/then definidos en los specs.
 - Reporta al usuario los resultados (qué pasó, qué falló).
 
+### Verificación adversaria (obligatoria tras cada desarrollo)
+
+Antes de dar por terminado un desarrollo, ejecutar dos niveles:
+
+1. **Tests adversariales del mayor nivel**: `python harness.py adversarial`
+   (testigo + código productivo + integración). Si el cambio introduce
+   riesgos nuevos, agregar casos adversariales a las suites — cada bug
+   hallado se corrige y queda un test permanente con nombre.
+   Referencia: `openspec/changes/resiliencia-navegador-turnos/PRUEBAS_ADVERSARIALES.md`.
+2. **Pruebas in-situ en el navegador**: con el servidor real corriendo
+   (`server_guardian.py` → http://127.0.0.1:8765), recorrer TODA acción de
+   usuario que el cambio toca — cada botón, checkbox, filtro y flujo
+   visible — verificando el resultado visible y el estado en cola/archivos.
+   Si el cambio no toca UI ni flujo del bot, este nivel se omite
+   declarándolo explícitamente.
+
 ## Fase 6 — Corrección
 
 - Si algo falla: identifica la **causa raíz** (no el síntoma) antes de tocar código.
@@ -94,7 +110,7 @@ Cada tarea debe ejecutarse como un loop con verificación determinística:
 1. **Goal**: la propuesta en `openspec/changes/<cambio>/`.
 2. **Tools**: terminal, tests, linter, `graphify query`, `openspec validate --changes`.
 3. **Context**: `AGENTS.md` + `MEMORY.md` + `graphify-out/GRAPH_REPORT.md`.
-4. **Termination**: SDD → `tasks.md` completado + tests/lint pasan + `openspec validate --changes` OK. TDD → `tdd-green` OK + entrada en CHANGELOG `[Sin publicar]` + `log` en Gantt.
+4. **Termination**: SDD → `tasks.md` completado + tests/lint pasan + `openspec validate --changes` OK + verificación adversaria de Fase 5 (`harness.py adversarial` + in-situ si hay UI). TDD → `tdd-green` OK + `harness.py adversarial` OK + entrada en CHANGELOG `[Sin publicar]` + `log` en Gantt.
 5. **Verification**: preferir verificadores determinísticos (tests, types, lint) sobre juicio del LLM.
 6. **Error handling**: si 3 iteraciones no avanzan, escalar al usuario. No repetir el mismo error.
 
@@ -113,6 +129,7 @@ El arnés son constraints mecánicas, no convenciones:
 
 - `AGENTS.md` y `VERSIONS.md` son la fuente de verdad.
 - `verify-setup.ps1`/`verify-setup.sh` audita la máquina.
+- `python harness.py adversarial` es puerta obligatoria tras todo desarrollo; las pruebas in-situ en navegador se exigen cuando el cambio toca UI o flujo del bot.
 - Cada proyecto debe pasar el checklist de Fase 3 antes de escribir features.
 - Las reglas por IDE (`/.cursor/`, `/.windsurf/`, `/.codex/`, `/.agents/`) son el mismo harness con formatos distintos.
 

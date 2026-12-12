@@ -236,6 +236,11 @@ check('estado ok', monitorVisualState({ enabled: true, paused_reason: null }).le
 check('espera fuera de horario', monitorVisualState({ enabled: true, paused_reason: 'fuera_de_horario' }).level === 'wait');
 check('espera turno del navegador', monitorVisualState({ enabled: true, paused_reason: 'espera_turno' }).level === 'wait');
 check('espera calentamiento', monitorVisualState({ enabled: true, paused_reason: 'calentando' }).level === 'wait');
+// Motivo legado: llega de un estado persistido previo a turnos o del modo
+// sin turnos — la tarjeta nunca debe mostrar ACTIVO estando pausada.
+check('espera run_activo legado', monitorVisualState({ enabled: true, paused_reason: 'run_activo' }).level === 'wait');
+check('run_activo legado no dice ACTIVO',
+  !monitorVisualState({ enabled: true, paused_reason: 'run_activo' }).title.includes('ACTIVO'));
 // Con turnos un bot corriendo ya no pausa al monitor: sigue activo y el
 // detalle avisa que el navegador corre una tarea por vez.
 const botState = monitorVisualState({ enabled: true, bot_running: true });
@@ -483,6 +488,33 @@ renderMonitorTable();
 const assignedCell = __elements['monitorTable'].children[1].children[17];
 check('asignado a visible en la tabla',
   assignedCell.children[0].children.some(td => td.textContent.includes('Maria Perez')));
+
+// 13b) Save pendiente del panel (reintento-save-panel-diferido): badge en
+//      reintento y aviso "revisar Save manual" cuando la cota expira.
+monitorState.results = [{
+  lead_id: '00Q0000000000AAAAA', status: 'tomado', bandeja: 'AR',
+  finalizacion: 'sin_panel/sin_comentario', panel_pendiente: true, panel_reintentos: 2, details: {},
+}];
+renderMonitorTable();
+const pendienteCell = __elements['monitorTable'].children[1].children[17];
+check('badge Save pendiente en reintento',
+  pendienteCell.children[0].children.some(td => td.textContent.includes('Save pendiente')));
+monitorState.results = [{
+  lead_id: '00Q0000000000AAAAA', status: 'tomado', bandeja: 'AR',
+  finalizacion: 'sin_panel/sin_comentario', details: {},
+}];
+renderMonitorTable();
+const sinSaveCell = __elements['monitorTable'].children[1].children[17];
+check('aviso revisar Save manual sin pendiente',
+  sinSaveCell.children[0].children.some(td => td.textContent.includes('revisar Save manual')));
+monitorState.results = [{
+  lead_id: '00Q0000000000AAAAA', status: 'tomado', bandeja: 'AR',
+  finalizacion: 'panel_guardado_diferido', details: {},
+}];
+renderMonitorTable();
+const guardadoCell = __elements['monitorTable'].children[1].children[17];
+check('guardado diferido sin aviso de Save',
+  !guardadoCell.children[0].children.some(td => td.textContent.includes('Save')));
 
 // 14) La lista muestra el cierre del bot: badge verde solo para cierres
 //     confirmados y filtro 'closed' con la misma regla.

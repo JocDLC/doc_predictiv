@@ -14,7 +14,7 @@ Aplica la metodología de `AGENTS.md` en cada tarea:
 4. Fase 2: crea `openspec/changes/<cambio>/proposal.md`, `design.md`, `tasks.md`.
 5. Fase 3: verifica el harness (dependencias, tests, lint, scripts, CI).
 6. Fase 4: implementa una tarea a la vez con tests.
-7. Fase 5: ejecuta tests y linter.
+7. Fase 5: ejecuta tests y linter + verificación adversaria (`harness.py adversarial` y, si toca UI, in-situ en navegador).
 8. Fase 6: corrige la causa raíz.
 9. Fase 7: usa `/opsx:archive` y `graphify update .`.
 

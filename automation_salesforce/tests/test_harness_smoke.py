@@ -12,7 +12,7 @@ class HarnessSmokeTests(unittest.TestCase):
     def test_required_layers_are_registered(self):
         self.assertEqual(
             set(harness.LAYER_MODULES),
-            {"unit", "contract", "integration-local", "security-privacy", "browser-local"},
+            {"unit", "contract", "integration-local", "security-privacy", "browser-local", "adversarial"},
         )
 
     def test_production_file_list_includes_runner_and_tests(self):

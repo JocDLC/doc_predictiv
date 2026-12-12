@@ -520,10 +520,7 @@ from comment_writer import (  # noqa: E402
 
 def find_field_text(driver, labels: tuple[str, ...]) -> str:
     """Lee el valor de un campo en modo lectura; "" si el campo no está."""
-    result = comment_reader.field_result_if_found(driver, labels)
-    if not result:
-        return ""
-    return comment_reader.text_without_field_label(result["text"], labels)
+    return comment_reader.find_field_text(driver, labels)
 
 
 def read_closure_state(driver, motive_labels: tuple[str, ...] = COMMENT_FIELD_LABELS) -> dict[str, str]:

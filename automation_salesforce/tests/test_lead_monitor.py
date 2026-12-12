@@ -2,8 +2,11 @@ import unittest
 from unittest.mock import patch
 
 from lead_monitor import (
+    PANEL_RETRY_MAX,
+    PANEL_RETRY_WINDOW_SECONDS,
     owner_is_unassigned,
     read_bandeja_leads,
+    retry_pending_panel_saves,
     run_bandeja_cycle,
     run_cycle,
     status_is_expected,
@@ -2469,5 +2472,253 @@ class ReadBandejaLeadsTests(unittest.TestCase):
         self.assertEqual(driver.horizontal_pass, 0)
 
 
+class RetryPendingPanelSavesTests(unittest.TestCase):
+    """Reintento diferido del Save del panel "Contact Client"
+    (reintento-save-panel-diferido): el adaptador CTI puede tardar más que
+    la ventana de la toma — el Save pendiente se reintenta en ciclos
+    siguientes, acotado por intentos y por frescura."""
+
+    def _pending(self, **overrides):
+        from datetime import datetime, timezone
+
+        entry = {
+            "lead_id": LEAD_ID,
+            "bandeja": "AR",
+            "status": STATUS_TOMADO,
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "attempts": 1,
+            "finalizacion": "sin_panel/sin_comentario",
+            "panel_pendiente": True,
+            "panel_reintentos": 0,
+        }
+        entry.update(overrides)
+        return entry
+
+    def _tomado_state(self, finalizacion):
+        state = default_state()
+        state["bandejas"] = validate_bandejas([bandeja()])
+        state["schedule"] = [{"start": "00:00", "end": "23:59"}]
+        with (
+            patch("lead_monitor.open_report"),
+            patch("lead_monitor.report_session_lost", return_value=False),
+            patch("lead_monitor.read_bandeja_leads", return_value=(1, [lead()])),
+            patch("lead_monitor.take_lead", return_value=(STATUS_TOMADO, "Maria Perez", finalizacion, "")),
+        ):
+            run_bandeja_cycle(object(), CONFIG, state["bandejas"][0], state, 5)
+        return state
+
+    def test_tomado_sin_panel_queda_marcado_pendiente(self):
+        state = self._tomado_state("sin_panel/sin_comentario")
+        entry = state["results"][0]
+        self.assertTrue(entry["panel_pendiente"])
+        self.assertEqual(entry["panel_reintentos"], 0)
+
+    def test_tomado_guardado_no_marca_pendiente(self):
+        state = self._tomado_state("panel_guardado/sin_comentario")
+        self.assertNotIn("panel_pendiente", state["results"][0])
+
+    def test_reintento_guarda_y_limpia_pendiente(self):
+        state = default_state()
+        state["results"] = [self._pending()]
+        with (
+            patch("lead_monitor.open_record") as open_rec,
+            patch("lead_monitor.save_contact_panel_if_present", return_value="panel_guardado"),
+            patch("lead_monitor._drop_injected_take_mark") as drop,
+        ):
+            retry_pending_panel_saves(object(), CONFIG, state, 5)
+        entry = state["results"][0]
+        self.assertEqual(entry["finalizacion"], "panel_guardado_diferido")
+        self.assertNotIn("panel_pendiente", entry)
+        open_rec.assert_called_once()
+        # La limpieza del "Asignado" inyectado corre como en la toma.
+        drop.assert_called_once()
+
+    def test_reintento_sin_panel_cuenta_intento_sin_clic(self):
+        state = default_state()
+        state["results"] = [self._pending()]
+        with (
+            patch("lead_monitor.open_record"),
+            patch("lead_monitor.save_contact_panel_if_present", return_value="sin_panel"),
+        ):
+            retry_pending_panel_saves(object(), CONFIG, state, 5)
+        entry = state["results"][0]
+        self.assertTrue(entry["panel_pendiente"])
+        self.assertEqual(entry["panel_reintentos"], 1)
+        self.assertEqual(entry["finalizacion"], "sin_panel/sin_comentario")
+
+    def test_cota_por_intentos_limpia_pendiente(self):
+        state = default_state()
+        state["results"] = [self._pending(panel_reintentos=PANEL_RETRY_MAX)]
+        with patch("lead_monitor.open_record") as open_rec:
+            retry_pending_panel_saves(object(), CONFIG, state, 5)
+        self.assertNotIn("panel_pendiente", state["results"][0])
+        open_rec.assert_not_called()
+
+    def test_cota_por_tiempo_limpia_pendiente(self):
+        from datetime import datetime, timedelta, timezone
+
+        vieja = (
+            datetime.now(timezone.utc) - timedelta(seconds=PANEL_RETRY_WINDOW_SECONDS + 60)
+        ).isoformat(timespec="seconds")
+        state = default_state()
+        state["results"] = [self._pending(at=vieja)]
+        with patch("lead_monitor.open_record") as open_rec:
+            retry_pending_panel_saves(object(), CONFIG, state, 5)
+        self.assertNotIn("panel_pendiente", state["results"][0])
+        open_rec.assert_not_called()
+
+    def test_no_tomado_o_sin_pendiente_se_omite(self):
+        state = default_state()
+        state["results"] = [
+            self._pending(status="error"),
+            self._pending(lead_id=LEAD_ID_B, panel_pendiente=False),
+        ]
+        state["results"][1].pop("panel_pendiente")
+        with patch("lead_monitor.open_record") as open_rec:
+            retry_pending_panel_saves(object(), CONFIG, state, 5)
+        open_rec.assert_not_called()
+
+    def test_modo_prueba_no_reintenta(self):
+        state = default_state()
+        state["solo_listar"] = True
+        state["results"] = [self._pending()]
+        with patch("lead_monitor.open_record") as open_rec:
+            retry_pending_panel_saves(object(), CONFIG, state, 5)
+        open_rec.assert_not_called()
+        self.assertTrue(state["results"][0]["panel_pendiente"])
+
+    def test_run_cycle_reintenta_saves_antes_del_scan(self):
+        calls = []
+        state = default_state()
+        state["bandejas"] = validate_bandejas([bandeja()])
+        with (
+            patch(
+                "lead_monitor.retry_pending_panel_saves",
+                side_effect=lambda *_a, **_k: calls.append("retry"),
+            ),
+            patch(
+                "lead_monitor.run_bandeja_cycle",
+                side_effect=lambda *_a, **_k: calls.append("scan") or [],
+            ),
+        ):
+            run_cycle(object(), CONFIG, state, 5)
+        self.assertEqual(calls, ["retry", "scan"])
+
+
+
+
+class ReassignOwnerDialogTests(unittest.TestCase):
+    """El modal "Cambiar propietario" no debe quedar abierto: salida rápida
+    cuando el propietario ya es el destino, cierre ante el rechazo inline
+    y cierre garantizado al agotar la verificación."""
+
+    def _fake_exec(self, calls, owner_error=None):
+        from lead_monitor import (
+            MODAL_CONFIRM_SCRIPT,
+            OWNER_DIALOG_ERROR_SCRIPT,
+            OWNER_DIALOG_OPEN_SCRIPT,
+            OWNER_SEARCH_INPUT_SCRIPT,
+            PICK_QUEUE_RESULT_SCRIPT,
+            RECORD_ACTION_SCRIPT,
+        )
+
+        search_input = unittest.mock.Mock()
+
+        def fake(_driver, script, *args):
+            if script is MODAL_CONFIRM_SCRIPT:
+                labels = tuple(args[0]) if args else ()
+                calls.append(labels)
+                return "clicked"
+            if script is RECORD_ACTION_SCRIPT:
+                return "clicked"
+            if script is OWNER_DIALOG_OPEN_SCRIPT:
+                return "open"
+            if script is OWNER_SEARCH_INPUT_SCRIPT:
+                return search_input
+            if script is PICK_QUEUE_RESULT_SCRIPT:
+                return "clicked"
+            if script is OWNER_DIALOG_ERROR_SCRIPT:
+                return owner_error
+            return "missing"
+
+        return fake
+
+    def test_ya_es_propietario_no_abre_el_modal(self):
+        """El Pick Up ya dejó el lead a nombre de la misma persona pedida
+        por la cola: reasignar es no-op — ni siquiera se abre el diálogo
+        (abrirlo solo provocaría el banner "ya posee este registro")."""
+        from lead_monitor import reassign_owner
+
+        driver = unittest.mock.Mock()
+        with (
+            patch("lead_monitor.read_record_owner", return_value="Jose Manuel de la Colina"),
+            patch("lead_monitor.execute_in_any_frame") as ej,
+        ):
+            self.assertEqual(reassign_owner(driver, "Jose Manuel de la Colina", 5), "ya_asignado")
+        ej.assert_not_called()
+
+    def test_error_ya_posee_cierra_modal_y_confirma_por_relectura(self):
+        """Tras confirmar, Salesforce responde "ya posee este registro" y
+        deja el modal abierto: se detecta el error, se cierra el diálogo y
+        la relectura del propietario confirma el cambio — ``reasignado``."""
+        from lead_monitor import reassign_owner
+
+        calls = []
+        driver = unittest.mock.Mock()
+        owners = iter(["Cola AR", "Jose Manuel de la Colina"])
+        with (
+            patch("lead_monitor.execute_in_any_frame", side_effect=self._fake_exec(
+                calls, owner_error="Jose Manuel de la Colina ya posee este registro."
+            )),
+            patch("lead_monitor.read_record_owner", side_effect=lambda *_: next(owners)),
+            patch("lead_monitor.time.sleep"),
+        ):
+            self.assertEqual(reassign_owner(driver, "Jose Manuel de la Colina", 5), "reasignado")
+        # confirmar (cambiar propietario) + cancelar (dismiss) — el modal
+        # se cerró antes de terminar.
+        self.assertEqual(
+            calls,
+            [("cambiar propietario", "change owner"), ("cancelar", "cancel", "cerrar", "close")],
+        )
+
+    def test_rechazo_sin_match_reporta_rechazado_y_cierra(self):
+        """El banner rechazó el cambio y el lead NO quedó a nombre del
+        destino: outcome ``reasignacion_error:rechazado`` — y aun así el
+        modal se cierra, no se lo deja tapando la ficha."""
+        from lead_monitor import reassign_owner
+
+        calls = []
+        driver = unittest.mock.Mock()
+        owners = iter(["Cola AR", "Otra Persona", "Otra Persona"])
+        with (
+            patch("lead_monitor.execute_in_any_frame", side_effect=self._fake_exec(
+                calls, owner_error="El usuario no tiene acceso al registro."
+            )),
+            patch("lead_monitor.read_record_owner", side_effect=lambda *_: next(owners)),
+            patch("lead_monitor._reread_owner_after_refresh", return_value="Otra Persona"),
+            patch("lead_monitor.time.sleep"),
+        ):
+            self.assertEqual(reassign_owner(driver, "Jose Manuel de la Colina", 5), "reasignacion_error:rechazado")
+        self.assertIn(("cancelar", "cancel", "cerrar", "close"), calls)
+
+    def test_verificacion_agotada_tambien_cierra_el_modal(self):
+        """Aunque la verificación agote su ventana sin match ni error
+        visible, el diálogo no puede quedar abierto."""
+        from lead_monitor import reassign_owner
+
+        calls = []
+        driver = unittest.mock.Mock()
+        with (
+            patch("lead_monitor.execute_in_any_frame", side_effect=self._fake_exec(calls)),
+            patch("lead_monitor.read_record_owner", return_value="Cola AR"),
+            patch("lead_monitor._reread_owner_after_refresh", return_value="Cola AR"),
+            patch("lead_monitor.OWNER_VERIFY_TIMEOUT_SECONDS", 0),
+            patch("lead_monitor.time.sleep"),
+        ):
+            self.assertEqual(reassign_owner(driver, "Jose Manuel de la Colina", 5), "reasignacion_error:verificacion")
+        self.assertIn(("cancelar", "cancel", "cerrar", "close"), calls)
+
+
 if __name__ == "__main__":
+
     unittest.main()

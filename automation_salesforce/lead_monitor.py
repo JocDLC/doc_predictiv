@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from selenium.common.exceptions import TimeoutException, WebDriverException
@@ -103,6 +103,12 @@ RELOAD_PANEL_WAIT_SECONDS = 3
 # adaptador CTI que monta el Save tarde): con el shell visible se concede
 # esta espera extra para que el cuerpo termine de cargar.
 PANEL_BODY_EXTRA_SECONDS = 10
+# Reintento diferido del Save (cambio reintento-save-panel-diferido):
+# cuando el adaptador CTI tarda más que la ventana de la toma, el Save
+# pendiente se reintenta en ciclos siguientes — acotado por intentos y
+# por frescura desde la toma.
+PANEL_RETRY_MAX = 5
+PANEL_RETRY_WINDOW_SECONDS = 900
 
 # Primer contacto por WhatsApp (cambio envio-whatsapp-automatico): solo
 # bandeja AR + toggle de UI + preferencia "vía whatsapp". El intento se
@@ -380,6 +386,28 @@ return { found: false, text: '' };
 
 # ¿Está abierto el diálogo "Cambiar propietario"?
 OWNER_DIALOG_OPEN_SCRIPT = _OWNER_DIALOG_HELPERS + "return ownerDialog() ? 'open' : 'closed';"
+
+# Error inline del modal (p. ej. "Jose Manuel de la Colina ya posee este
+# registro"): Salesforce rechaza el cambio y DEJA el diálogo abierto sobre
+# la ficha — bloquea los pasos siguientes hasta que alguien lo cierre.
+OWNER_DIALOG_ERROR_SCRIPT = (
+    _OWNER_DIALOG_HELPERS
+    + r"""
+const dialog = ownerDialog();
+if (!dialog) return null;
+const hits = [];
+for (const el of dialogDescendants(dialog)) {
+    if (!isVisible(el)) continue;
+    if (!el.matches('[role="alert"], .slds-notify, [class*="theme_error"],'
+        + ' [class*="slds-theme--error"], [class*="errorMessage"],'
+        + ' lightning-messages, .slds-scope .slds-text-color_error')) continue;
+    const txt = normalize(el.textContent);
+    if (txt && !hits.includes(txt)) hits.push(txt);
+    if (hits.length >= 3) break;
+}
+return hits.length ? hits.join(' | ') : null;
+"""
+)
 
 # Abre el menú de overflow de la barra de acciones (donde puede vivir la acción).
 OPEN_OVERFLOW_MENU_SCRIPT = (
@@ -908,6 +936,20 @@ def _dismiss_owner_dialog(driver) -> None:
         pass
 
 
+def _owner_dialog_error(driver) -> str | None:
+    """Texto del error inline del modal "Cambiar propietario", si lo muestra.
+
+    Tras el clic de confirmar, Salesforce puede rechazar el cambio con un
+    banner rojo (típico: "<nombre> ya posee este registro") y dejar el
+    diálogo abierto — el flujo debe cerrarlo para no tapar la ficha.
+    """
+    try:
+        result = execute_in_any_frame(driver, OWNER_DIALOG_ERROR_SCRIPT)
+    except WebDriverException:
+        return None
+    return result if isinstance(result, str) and result else None
+
+
 def _wait_owner_search_input(driver, timeout_seconds: float):
     """Espera el input "Buscar …" del modal: el contenedor abre antes que
     el lookup interno, y aún con el input presente el combobox necesita un
@@ -1020,10 +1062,20 @@ def _reassign_attempt(driver, nombre: str, timeout_seconds: int) -> str:
         return "reasignacion_error:confirmar"
     deadline = time.monotonic() + OWNER_VERIFY_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
+        if _owner_dialog_error(driver):
+            # Rechazo inline ("ya posee este registro" u otro): el diálogo
+            # queda abierto tapando la ficha — se cierra y se verifica el
+            # propietario (si ya era el destino, el cambio igual quedó).
+            _dismiss_owner_dialog(driver)
+            if _owner_matches(read_record_owner(driver), nombre):
+                return "reasignado"
+            return "reasignacion_error:rechazado"
         owner = read_record_owner(driver)
         if _owner_matches(owner, nombre):
+            _dismiss_owner_dialog(driver)
             return "reasignado"
         time.sleep(POLL_SECONDS)
+    _dismiss_owner_dialog(driver)
     return "reasignacion_error:verificacion"
 
 
@@ -1039,8 +1091,19 @@ def reassign_owner(driver, nombre: str, timeout_seconds: int) -> str:
     falta conmutar a Colas. Devuelve ``reasignado`` solo si la relectura
     del propietario coincide; ante cualquier fallo el lead queda con el
     usuario del bot y el paso que falló queda en el outcome
-    (``reasignacion_error:<paso>``).
+    (``reasignacion_error:<paso>``). Si el propietario ya era el destino
+    devuelve ``ya_asignado`` sin abrir el diálogo.
     """
+    # Salida rápida: si el propietario ya es el destino (p. ej. el Pick Up
+    # lo asignó al usuario de la sesión y la cola pedía reasignarlo a esa
+    # misma persona) abrir el diálogo solo provoca el rechazo "ya posee
+    # este registro" — que deja el modal abierto tapando la ficha.
+    try:
+        owner = read_record_owner(driver)
+    except WebDriverException:
+        owner = None
+    if _owner_matches(owner, nombre):
+        return "ya_asignado"
     outcome = _reassign_attempt(driver, nombre, timeout_seconds)
     if outcome == "reasignado":
         return outcome
@@ -1510,6 +1573,76 @@ def return_lead_to_queue(driver, config: dict, lead_id: str, queue_label: str, t
     return STATUS_NO_VERIFICADO
 
 
+def _panel_outcome_saved(outcome: str) -> bool:
+    """Outcome de ``save_contact_panel_if_present`` que confirma el Save."""
+    return outcome.endswith("guardado") or outcome == "panel_tras_reload"
+
+
+def _panel_save_done(finalize: str) -> bool:
+    """La finalización confirma el Save del panel (en la toma o diferido)."""
+    outcome = str(finalize or "").split("/", 1)[0]
+    return _panel_outcome_saved(outcome) or outcome == "panel_guardado_diferido"
+
+
+def _panel_save_pending(finalize: str) -> bool:
+    """Finalización de toma con el Save del panel sin confirmar: cubre
+    ``sin_panel``, ``panel_sin_*``, ``panel_tardio_sin_*`` y ``panel_error``."""
+    outcome = str(finalize or "").split("/", 1)[0]
+    return outcome.startswith(("sin_panel", "panel_")) and not _panel_save_done(finalize)
+
+
+def _result_age_seconds(at: str, now: datetime) -> float | None:
+    try:
+        return (now - datetime.fromisoformat(str(at or ""))).total_seconds()
+    except ValueError:
+        return None
+
+
+def retry_pending_panel_saves(driver, config: dict, state: dict, timeout_seconds: int) -> None:
+    """Reintenta el Save del panel que quedó pendiente en tomas previas.
+
+    El adaptador CTI puede tardar minutos en montar el cuerpo del panel:
+    la ventana de la toma no alcanza y el lead queda "Nuevo" aunque el
+    propietario ya cambió (caso 9-dic: 5 tomas con el Save apretado a
+    mano). Reabre la ficha y prueba una vez por lead por ciclo — sin
+    recarga, que reinicia el montaje del adaptador. Acotado por
+    ``PANEL_RETRY_MAX`` y ``PANEL_RETRY_WINDOW_SECONDS``: al expirar el
+    pendiente se limpia y el resultado queda señalado para revisión
+    manual. Corre antes del scan porque un lead "Nuevo" a medias puede
+    ser retomado por otro cuanto más tiempo pase. En modo prueba
+    (``solo_listar``) el ciclo lista sin tocar Salesforce: el reintento
+    tampoco escribe ahí.
+    """
+    if state.get("solo_listar"):
+        return
+    now = datetime.now(timezone.utc)
+    for entry in state.get("results", []):
+        if entry.get("status") != STATUS_TOMADO or not entry.get("panel_pendiente"):
+            continue
+        reintentos = int(entry.get("panel_reintentos") or 0)
+        age = _result_age_seconds(entry.get("at"), now)
+        if reintentos >= PANEL_RETRY_MAX or (age is not None and age > PANEL_RETRY_WINDOW_SECONDS):
+            entry.pop("panel_pendiente", None)
+            continue
+        entry["panel_reintentos"] = reintentos + 1
+        try:
+            open_record(driver, config, entry["lead_id"], timeout_seconds)
+            outcome = save_contact_panel_if_present(driver, timeout_seconds)
+        except (TimeoutException, WebDriverException, ValueError):
+            continue
+        if not _panel_outcome_saved(outcome):
+            continue
+        # Guardado diferido: el Save tardío pudo inyectar "Asignado" en
+        # Otra información — misma limpieza que tras el guardado en la toma.
+        try:
+            _drop_injected_take_mark(driver, timeout_seconds)
+        except (TimeoutException, WebDriverException, ValueError):
+            pass
+        entry["finalizacion"] = "panel_guardado_diferido"
+        entry["panel_guardado_at"] = now.isoformat(timespec="seconds")
+        entry.pop("panel_pendiente", None)
+
+
 def run_bandeja_cycle(
     driver,
     config: dict,
@@ -1617,6 +1750,11 @@ def run_bandeja_cycle(
             extra["asignado_a"] = assigned_to
         if finalize:
             extra["finalizacion"] = finalize
+            if status == STATUS_TOMADO and _panel_save_pending(finalize):
+                # Save sin confirmar en la ventana de la toma: un ciclo
+                # posterior lo reintenta (ver retry_pending_panel_saves).
+                extra["panel_pendiente"] = True
+                extra["panel_reintentos"] = 0
         if diagnostic:
             extra["finalize_diag"] = diagnostic
         entry = record_result(
@@ -1646,6 +1784,8 @@ def run_cycle(
     para todas las bandejas, seguir solo repite el fallo.
     """
     events: list[dict] = []
+    # Saves del panel pendientes de tomas anteriores, antes del scan.
+    retry_pending_panel_saves(driver, config, state, timeout_seconds)
     for bandeja in (b for b in state.get("bandejas", []) if b.get("enabled")):
         try:
             bandeja_events = run_bandeja_cycle(driver, config, bandeja, state, timeout_seconds, diag_dir=diag_dir)

@@ -17,6 +17,80 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Cambiado — Fila de la cola de documentación en grilla de columnas fijas
+
+- **La línea principal deja de depender del largo del nombre**: pasa de
+  flex a grilla con columnas fijas — nombre (trunca con `…` y tooltip),
+  ID, intentos pendientes, tiempo, estado y acciones quedan siempre en la
+  misma posición entre filas. El badge de estado va antes de los botones
+  y `cerrado` cae en su columna, debajo de `guardado`.
+- **Botones ghost**: "Abrir en Salesforce" → `Abrir ↗` y "Quitar" en
+  variante `ghost`/`danger` con hover, agrupados en contenedor de ancho
+  fijo — no se corren cuando falta "Quitar".
+- **Responsive**: bajo ~680px los intentos bajan a una segunda línea sin
+  romper la alineación (notebook 13" sin monitor).
+- Bonus: el nombre del lead ahora se escapa con `escapeHTML` (antes se
+  insertaba crudo). Regla permanente:
+  `tests.test_ui_queue.UiQueueRowTests.test_queue_row_scenario`.
+
+### Agregado — Reintento diferido del Save del panel (cambio `reintento-save-panel-diferido`)
+
+- **Leads `tomado` con el panel "Contact Client" sin guardar se reintentan
+  solos en ciclos siguientes**: cuando el adaptador CTI monta el cuerpo del
+  panel después de la ventana de ~50 s del pickup (5 casos el 9-dic, ~23 %
+  de las tomas), el lead quedaba `tomado` con `finalizacion` `sin_panel` y
+  nadie volvía a mirarlo. Ahora el resultado persiste `panel_pendiente`
+  (+ contador y marca de primera vista) y `run_cycle` llama al nuevo
+  `retry_pending_panel_saves` al inicio de cada ciclo: reabre la ficha con
+  `open_record` y reintenta `save_contact_panel_if_present` (sin recarga,
+  sin clic a ciegas, nunca en modo prueba `solo_listar`), acotado a
+  5 intentos / 15 min
+  (`PANEL_RETRY_MAX`, `PANEL_RETRY_WINDOW_SECONDS`). Éxito →
+  `finalizacion: panel_guardado_diferido` con la marca de toma
+  re-verificada; cota agotada → se limpia el pendiente y la fila muestra
+  "⚠ revisar Save manual" con el `finalize_diag` en el tooltip.
+- **Badge "Save pendiente" en la vista Monitor**: las filas `tomado` con
+  `panel_pendiente` muestran el badge con `panel_reintentos` en el tooltip
+  (`documentador_predictivo.html`).
+- Reglas permanentes: `tests.test_lead_monitor.RetryPendingPanelSavesTests`
+  (9 tests) y el bloque "Save pendiente" de
+  `tests.test_ui_monitor.UiMonitorViewTests.test_monitor_view_scenario`.
+
+### Corregido — Fixes del review post-cierre dual (in situ CO/MX verificado)
+
+- **`find_field_text` duplicada divergía**: `lead_closure` tenía su propia
+  copia que no quitaba el label del lápiz ("Modificar <campo>"), así que
+  `read_closure_state` podía leer el valor con ese sufijo pegado. Ahora
+  delega en `comment_reader.find_field_text` — una sola implementación.
+  Regla permanente:
+  `tests.test_lead_closure.FieldTextDelegationTests.test_delegates_to_comment_reader_pipeline`.
+- **`run_activo` desmapeado en la tarjeta del monitor**: el motivo legado
+  (estado persistido pre-turnos o el modo sin turnos) no estaba en
+  `MONITOR_PAUSE_LABELS`/`MONITOR_WAIT_REASONS` y la tarjeta mostraba
+  "Monitor ACTIVO" estando pausada. Vuelve a ambos mapas como red de
+  seguridad. Reglas permanentes: checks `espera run_activo legado` y
+  `run_activo legado no dice ACTIVO` en
+  `tests.test_ui_monitor.UiMonitorViewTests.test_monitor_view_scenario`.
+
+### Corregido — Modal "Cambiar propietario" quedaba abierto en Distribuir Leads
+
+- **El rechazo inline de Salesforce dejaba el diálogo tapando la ficha**:
+  tras el clic de confirmar, si Salesforce rechaza el cambio (banner
+  "Jose Manuel de la Colina ya posee este registro") el diálogo queda
+  abierto — el lead siguiente no encontraba el panel Save
+  (`panel:sin_panel — revisar Save manual`). Ahora la verificación
+  post-confirmar revisa el error inline del modal
+  (`OWNER_DIALOG_ERROR_SCRIPT` / `_owner_dialog_error`), cierra el diálogo
+  y relee el propietario: si quedó a nombre del destino → `reasignado`;
+  si no → `reasignacion_error:rechazado`. El dismiss también corre al
+  confirmar con éxito y al agotar la ventana de verificación — el modal
+  nunca queda abierto al salir.
+- **Salida rápida `ya_asignado`**: si el propietario ya es el destino
+  antes de tocar nada (Pick Up que ya asignó a la misma persona), no se
+  abre el diálogo — evita el rechazo "ya posee este registro" de raíz.
+- Reglas permanentes:
+  `tests.test_lead_monitor.ReassignOwnerDialogTests` (4 tests).
+
 ### Corregido — Toast real de Windows disparado por un test
 
 - **`test_n07` corría el `monitor_loop` real y `_evaluar_alertas` disparaba

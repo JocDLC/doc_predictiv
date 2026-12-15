@@ -94,6 +94,7 @@ class BrowserFactoryTests(unittest.TestCase):
         driver = SimpleNamespace(
             switch_to=SimpleNamespace(new_window=lambda *_: None),
             current_window_handle="work-tab",
+            set_page_load_timeout=lambda *_: None,
         )
         with (
             patch("browser_factory.debugger_is_listening", return_value=True),
@@ -102,6 +103,41 @@ class BrowserFactoryTests(unittest.TestCase):
         ):
             result = create_driver("edge", Path("msedge.exe"), Path("perfil"), "127.0.0.1:9222")
         self.assertTrue(result.attached_to_persistent_browser)
+
+    def test_create_driver_setea_tope_de_carga_de_pagina(self):
+        """Sin ``set_page_load_timeout`` un ``driver.get`` sobre una sesión
+        wedgeada espera para siempre (runner colgado en el arranque con 0
+        CPU). Toda sesión sale con tope: el cuelgue llega como
+        TimeoutException y el flujo de wedge/revive lo maneja."""
+        driver = SimpleNamespace(
+            switch_to=SimpleNamespace(new_window=lambda *_: None),
+            current_window_handle="work-tab",
+            set_page_load_timeout=unittest.mock.Mock(),
+        )
+        with (
+            patch("browser_factory.debugger_is_listening", return_value=True),
+            patch("browser_factory.close_stuck_debugger_targets"),
+            patch("selenium.webdriver.Edge", return_value=driver),
+        ):
+            create_driver("edge", Path("msedge.exe"), Path("perfil"), "127.0.0.1:9222")
+        driver.set_page_load_timeout.assert_called_once_with(browser_factory.PAGE_LOAD_TIMEOUT_SECONDS)
+
+    def test_create_driver_acepta_tope_de_carga_personalizado(self):
+        """El llamador puede pedir el ``page_load_seconds`` de su config."""
+        driver = SimpleNamespace(
+            switch_to=SimpleNamespace(new_window=lambda *_: None),
+            current_window_handle="work-tab",
+            set_page_load_timeout=unittest.mock.Mock(),
+        )
+        with (
+            patch("browser_factory.debugger_is_listening", return_value=True),
+            patch("browser_factory.close_stuck_debugger_targets"),
+            patch("selenium.webdriver.Edge", return_value=driver),
+        ):
+            create_driver(
+                "edge", Path("msedge.exe"), Path("perfil"), "127.0.0.1:9222", page_load_seconds=30
+            )
+        driver.set_page_load_timeout.assert_called_once_with(30)
 
     def test_attached_driver_failure_raises_clear_error(self):
         from selenium.common.exceptions import WebDriverException
@@ -321,6 +357,7 @@ class BrowserFactoryTests(unittest.TestCase):
         driver = SimpleNamespace(
             switch_to=SimpleNamespace(new_window=lambda *_: None),
             current_window_handle="work-tab",
+            set_page_load_timeout=lambda *_: None,
         )
         with (
             patch("browser_factory.debugger_is_listening", return_value=True),

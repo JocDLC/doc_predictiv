@@ -288,6 +288,10 @@ def wait_for_debugger(debugger_address: str, timeout_seconds: float = 30.0) -> b
 # (la UI solo veía "bot corriendo" sin pestañas). El timeout corto detecta el
 # caso rápido y solo aplica a la creación de la sesión.
 ATTACH_SESSION_TIMEOUT_SECONDS = 60
+# Tope de carga de página aplicado a toda sesión nueva: cubre el default
+# infinito de Selenium (un ``driver.get`` wedgeado ya no cuelga para
+# siempre). Alineado con el techo de lectura HTTP de urllib3 (~120 s).
+PAGE_LOAD_TIMEOUT_SECONDS = 120
 
 
 def _kill_orphaned_driver_processes() -> None:
@@ -329,7 +333,13 @@ def _create_driver_with_timeout(constructor, options, timeout_seconds: float):
     return result["driver"]
 
 
-def create_driver(browser: str, executable: Path, profile_directory: Path, debugger_address: str | None = None):
+def create_driver(
+    browser: str,
+    executable: Path,
+    profile_directory: Path,
+    debugger_address: str | None = None,
+    page_load_seconds: int | None = None,
+):
     from selenium import webdriver
     from selenium.common.exceptions import WebDriverException
     from selenium.webdriver.chrome.options import Options as ChromeOptions
@@ -383,6 +393,11 @@ def create_driver(browser: str, executable: Path, profile_directory: Path, debug
     # La sesión CDP plana (background_eval) abre ws sobre este puerto para
     # evaluar pestañas de fondo sin switch_to.window → sin robo de foco.
     driver.bot_debugger_address = debugger_address
+    # Sin tope de carga un driver.get() sobre una sesión wedgeada cuelga
+    # para siempre (Selenium lo deja infinito por default): el runner quedaba
+    # congelado en el arranque con 0 CPU. Con tope, el cuelgue llega como
+    # TimeoutException y el flujo de wedge/revive lo maneja.
+    driver.set_page_load_timeout(page_load_seconds or PAGE_LOAD_TIMEOUT_SECONDS)
     if attached:
         # El bot trabaja en una pestaña propia para no navegar la pestaña
         # que el operador tenga abierta (por ejemplo la UI local). El handle

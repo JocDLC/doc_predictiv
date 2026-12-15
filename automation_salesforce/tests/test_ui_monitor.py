@@ -228,6 +228,26 @@ const secondRow = table.children[2];
 check('nombre del lead en la fila', secondRow.children[8].children[0].children[0].textContent === 'Ana');
 check('estado del candidato visible', secondRow.children[3].children[0].textContent === 'Nuevo');
 
+// 3b) Cada columna tiene su tope de ancho: el texto largo respira y las
+//     columnas cortas no estiran la tabla de más. Con el tope único de
+//     170px todo se cortaba igual aunque sobrara espacio al lado.
+check('num con tope angosto', newestRow.children[0].children[0].style.maxWidth === '30px');
+check('bandeja con tope angosto', newestRow.children[1].children[0].style.maxWidth === '46px');
+check('fecha con tope justo', newestRow.children[2].children[0].style.maxWidth === '150px');
+check('telefono con tope contenido', newestRow.children[10].children[0].style.maxWidth === '120px');
+check('email con tope amplio', newestRow.children[13].children[0].style.maxWidth === '230px');
+check('lead id con tope justo', newestRow.children[14].children[0].style.maxWidth === '140px');
+check('otra info con tope amplio', newestRow.children[15].children[0].style.maxWidth === '260px');
+check('hace con tope angosto', newestRow.children[16].children[0].style.maxWidth === '46px');
+check('resultado con tope amplio', newestRow.children[17].children[0].style.maxWidth === '280px');
+// Un ancho guardado por el usuario (agarradera) sigue ganando al tope.
+monitorColCfg.widths = { email: 300 };
+renderMonitorTable();
+const resizedRow = __elements['monitorTable'].children[1];
+check('ancho manual gana al tope de columna',
+  resizedRow.children[13].children[0].style.maxWidth === '286px');
+monitorColCfg.widths = {};
+
 // 4) El switch refleja enabled y el semáforo clasifica el estado real.
 check('switch aria-checked activo', __elements['monitorToggle'].getAttribute('aria-checked') === 'true');
 check('switch etiqueta Encendido', __elements['monitorToggleLabel'].textContent === 'Encendido');
@@ -663,6 +683,15 @@ class UiMonitorViewTests(unittest.TestCase):
         card = html[html.find('id="distResultsCard"') : html.find("</section>", html.find('id="distResultsCard"'))]
         self.assertIn('id="distClearResults"', card)
         self.assertIn("justify-content:space-between", card)
+
+    def test_monitor_table_headers_wrap_to_free_column_space(self):
+        html = UI_PAGE.read_text(encoding="utf-8")
+        # Encabezados de dos palabras ("Correo electrónico", "Teléfono
+        # móvil") no pueden obligar a la columna a medir el ancho del
+        # título entero: envuelven y la columna queda a medida del dato.
+        th_rule = html[html.find(".monitor-table th {") : html.find("}", html.find(".monitor-table th {"))]
+        self.assertIn("white-space: normal", th_rule)
+        self.assertNotIn("white-space: nowrap", th_rule)
 
     def test_laboratorio_contacto_obligatorio_y_opcion_vacios(self):
         html = UI_PAGE.read_text(encoding="utf-8")

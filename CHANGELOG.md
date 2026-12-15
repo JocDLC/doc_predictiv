@@ -15,7 +15,7 @@ Los cambios hechos por la vía **TDD** (Fase 0.5 de `AGENTS.md`) se registran
 acá en `[Sin publicar]` — sin artefactos OpenSpec — nombrando el test que
 queda como regla permanente (no se borra ni se debilita sin autorización).
 
-## [Sin publicar]
+## [1.7.1] — 2026-12-15
 
 ### Corregido — La lista de distribuidos ya no se borra si la corrida ni arranca
 

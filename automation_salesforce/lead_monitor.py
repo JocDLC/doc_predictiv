@@ -1232,7 +1232,7 @@ def _panel_missing(outcome: str) -> bool:
     return outcome.startswith("sin_panel") or outcome.endswith("sin_cuerpo")
 
 
-def _save_contact_panel_initial(driver, timeout_seconds: int) -> str:
+def _save_contact_panel_initial(driver, timeout_seconds: int, wait_seconds: float | None = None) -> str:
     """Ventana inicial del panel "Contact Client": espera y pulsa su Save.
 
     ``panel_sin_cuerpo`` = solo el encabezado renderizó: el iframe del
@@ -1242,7 +1242,7 @@ def _save_contact_panel_initial(driver, timeout_seconds: int) -> str:
     outcome = "sin_panel"
     saw_shell = False
     try:
-        deadline = time.monotonic() + PANEL_WAIT_SECONDS
+        deadline = time.monotonic() + (PANEL_WAIT_SECONDS if wait_seconds is None else wait_seconds)
         while True:
             state = _exec_panel_script(driver, PANEL_PRESENT_SCRIPT)
             if state == "found":
@@ -1294,18 +1294,28 @@ def _save_contact_panel_late(driver) -> str:
     return outcome
 
 
-def save_contact_panel_if_present(driver, timeout_seconds: int) -> str:
+def save_contact_panel_if_present(
+    driver,
+    timeout_seconds: int,
+    wait_seconds: float | None = None,
+    reload_when_missing: bool = True,
+) -> str:
     """Espera el panel "Contact Client" post-Pick-Up y pulsa solo su Save.
 
     Cubre la ventana inicial, el chequeo tardío y los otros handles. No
     escribe nada en el registro — sirve para la toma del monitor y para la
     distribución por lote, que no documenta comentarios. Devuelve el
     outcome ``panel_*``/``sin_panel``/``panel_error``.
+
+    ``wait_seconds`` acorta la ventana inicial y ``reload_when_missing``
+    apaga la recarga de la ficha: la distribución por lote los usa para no
+    frenar ~40 s por lead sin panel — sus pendientes se barren al final de
+    la corrida con la espera completa.
     """
-    outcome = _save_contact_panel_initial(driver, timeout_seconds)
+    outcome = _save_contact_panel_initial(driver, timeout_seconds, wait_seconds)
     if _panel_missing(outcome):
         outcome = _save_contact_panel_late(driver)
-    if _panel_missing(outcome):
+    if _panel_missing(outcome) and reload_when_missing:
         outcome, _reloaded = _save_contact_panel_after_reload(driver, timeout_seconds)
     return outcome
 

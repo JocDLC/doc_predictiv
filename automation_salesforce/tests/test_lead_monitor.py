@@ -386,6 +386,40 @@ class FinalizePickUpTests(unittest.TestCase):
         late.assert_not_called()
         driver.refresh.assert_not_called()
 
+    def test_via_ligera_sin_reload_cuando_el_lote_lo_pide(self):
+        """Con ``reload_when_missing=False`` la vía ligera corta en el
+        chequeo tardío: la distribución difiere los pendientes al barrido
+        final en vez de pagar una recarga por lead."""
+        from lead_monitor import save_contact_panel_if_present
+
+        driver = unittest.mock.Mock()
+        with (
+            patch("lead_monitor._save_contact_panel_initial", return_value="sin_panel") as inicial,
+            patch("lead_monitor._save_contact_panel_late", return_value="sin_panel") as late,
+            patch("lead_monitor._save_contact_panel_after_reload") as reload_,
+        ):
+            self.assertEqual(
+                save_contact_panel_if_present(driver, 5, wait_seconds=6, reload_when_missing=False),
+                "sin_panel",
+            )
+        inicial.assert_called_once_with(driver, 5, 6)
+        late.assert_called_once()
+        reload_.assert_not_called()
+        driver.refresh.assert_not_called()
+
+    def test_ventana_inicial_respeta_wait_seconds(self):
+        """``wait_seconds`` acorta la ventana inicial del panel: con 0 el
+        escaneo se rinde de inmediato en vez de esperar los 15 s default."""
+        from lead_monitor import _save_contact_panel_initial
+
+        driver = unittest.mock.Mock()
+        with (
+            patch("lead_monitor._exec_panel_script", return_value="missing"),
+            patch("lead_monitor.time.sleep") as dormir,
+        ):
+            self.assertEqual(_save_contact_panel_initial(driver, 5, wait_seconds=0), "sin_panel")
+        dormir.assert_not_called()
+
     def test_toma_simple_o_reasignada_no_escribe_comentarios(self):
         """Tomar un lead no documenta contacto ni edita texto previo."""
         from lead_monitor import finalize_pick_up
@@ -1827,6 +1861,7 @@ class ReassignOwnerTests(unittest.TestCase):
     def test_reassign_owner_full_flow(self):
         from lead_closure import MODAL_CONFIRM_SCRIPT, RECORD_ACTION_SCRIPT
         from lead_monitor import (
+            OWNER_DIALOG_ERROR_SCRIPT,
             OWNER_DIALOG_OPEN_SCRIPT,
             OWNER_SEARCH_INPUT_SCRIPT,
             PICK_QUEUE_RESULT_SCRIPT,
@@ -1840,10 +1875,12 @@ class ReassignOwnerTests(unittest.TestCase):
             OWNER_SEARCH_INPUT_SCRIPT: search_input,
             PICK_QUEUE_RESULT_SCRIPT: "clicked",
             MODAL_CONFIRM_SCRIPT: "clicked",
+            OWNER_DIALOG_ERROR_SCRIPT: None,
         }
+        owners = iter(["Jose Manuel de la Colina", "Micaela Caetano", "Micaela Caetano"])
         with (
             patch("lead_monitor.execute_in_any_frame", side_effect=lambda _d, s, *a: responses[s]),
-            patch("lead_monitor.read_record_owner", return_value="Micaela Caetano"),
+            patch("lead_monitor.read_record_owner", side_effect=lambda *_: next(owners)),
             patch("lead_monitor.time.sleep"),
         ):
             self.assertEqual(reassign_owner(object(), "Micaela Caetano", 5), "reasignado")
@@ -1854,6 +1891,7 @@ class ReassignOwnerTests(unittest.TestCase):
         sondeo devuelve None, se reintenta hasta que aparezca."""
         from lead_closure import MODAL_CONFIRM_SCRIPT, RECORD_ACTION_SCRIPT
         from lead_monitor import (
+            OWNER_DIALOG_ERROR_SCRIPT,
             OWNER_DIALOG_OPEN_SCRIPT,
             OWNER_SEARCH_INPUT_SCRIPT,
             PICK_QUEUE_RESULT_SCRIPT,
@@ -1868,15 +1906,17 @@ class ReassignOwnerTests(unittest.TestCase):
             OWNER_SEARCH_INPUT_SCRIPT: lambda: next(inputs),
             PICK_QUEUE_RESULT_SCRIPT: "clicked",
             MODAL_CONFIRM_SCRIPT: "clicked",
+            OWNER_DIALOG_ERROR_SCRIPT: None,
         }
 
         def fake_exec(_driver, script, *args):
             value = responses[script]
             return value() if callable(value) else value
 
+        owners = iter(["Jose Manuel de la Colina", "Micaela Caetano", "Micaela Caetano"])
         with (
             patch("lead_monitor.execute_in_any_frame", side_effect=fake_exec),
-            patch("lead_monitor.read_record_owner", return_value="Micaela Caetano"),
+            patch("lead_monitor.read_record_owner", side_effect=lambda *_: next(owners)),
             patch("lead_monitor.POLL_SECONDS", 0.001),
             patch("lead_monitor.time.sleep"),
         ):
@@ -1888,6 +1928,7 @@ class ReassignOwnerTests(unittest.TestCase):
         el botón "Cambiar propietario": se sondea hasta que aparezca."""
         from lead_closure import MODAL_CONFIRM_SCRIPT, RECORD_ACTION_SCRIPT
         from lead_monitor import (
+            OWNER_DIALOG_ERROR_SCRIPT,
             OWNER_DIALOG_OPEN_SCRIPT,
             OWNER_SEARCH_INPUT_SCRIPT,
             PICK_QUEUE_RESULT_SCRIPT,
@@ -1895,22 +1936,26 @@ class ReassignOwnerTests(unittest.TestCase):
         )
 
         search_input = unittest.mock.Mock()
-        confirms = iter(["not_found", "not_found", "clicked"])
+        # El cuarto valor cubre el dismiss que corre tras confirmar con
+        # éxito (el modal se cierra siempre al salir del intento).
+        confirms = iter(["not_found", "not_found", "clicked", "clicked"])
         responses = {
             RECORD_ACTION_SCRIPT: "clicked",
             OWNER_DIALOG_OPEN_SCRIPT: "open",
             OWNER_SEARCH_INPUT_SCRIPT: search_input,
             PICK_QUEUE_RESULT_SCRIPT: "clicked",
             MODAL_CONFIRM_SCRIPT: lambda: next(confirms),
+            OWNER_DIALOG_ERROR_SCRIPT: None,
         }
 
         def fake_exec(_driver, script, *args):
             value = responses[script]
             return value() if callable(value) else value
 
+        owners = iter(["Jose Manuel de la Colina", "Micaela Caetano", "Micaela Caetano"])
         with (
             patch("lead_monitor.execute_in_any_frame", side_effect=fake_exec),
-            patch("lead_monitor.read_record_owner", return_value="Micaela Caetano"),
+            patch("lead_monitor.read_record_owner", side_effect=lambda *_: next(owners)),
             patch("lead_monitor.POLL_SECONDS", 0.001),
             patch("lead_monitor.time.sleep"),
         ):
@@ -1921,6 +1966,7 @@ class ReassignOwnerTests(unittest.TestCase):
 
         with (
             patch("lead_monitor.execute_in_any_frame", return_value="not_found"),
+            patch("lead_monitor.read_record_owner", return_value="Jose Manuel de la Colina"),
             patch(
                 "lead_monitor._reread_owner_after_refresh",
                 return_value="Jose Manuel de la Colina",
@@ -1950,6 +1996,7 @@ class ReassignOwnerTests(unittest.TestCase):
         }
         with (
             patch("lead_monitor.execute_in_any_frame", side_effect=lambda _d, s, *a: responses[s]),
+            patch("lead_monitor.read_record_owner", return_value="Jose Manuel de la Colina"),
             patch(
                 "lead_monitor._reread_owner_after_refresh",
                 return_value="Jose Manuel de la Colina",
@@ -1966,6 +2013,7 @@ class ReassignOwnerTests(unittest.TestCase):
     def test_reassign_owner_verify_fail(self):
         from lead_closure import MODAL_CONFIRM_SCRIPT, RECORD_ACTION_SCRIPT
         from lead_monitor import (
+            OWNER_DIALOG_ERROR_SCRIPT,
             OWNER_DIALOG_OPEN_SCRIPT,
             OWNER_SEARCH_INPUT_SCRIPT,
             PICK_QUEUE_RESULT_SCRIPT,
@@ -1978,6 +2026,7 @@ class ReassignOwnerTests(unittest.TestCase):
             OWNER_SEARCH_INPUT_SCRIPT: unittest.mock.Mock(),
             PICK_QUEUE_RESULT_SCRIPT: "clicked",
             MODAL_CONFIRM_SCRIPT: "clicked",
+            OWNER_DIALOG_ERROR_SCRIPT: None,
         }
         with (
             patch("lead_monitor.execute_in_any_frame", side_effect=lambda _d, s, *a: responses[s]),
@@ -2050,6 +2099,7 @@ class ReassignOwnerTests(unittest.TestCase):
         propietario porque el intento sale ``reasignado``."""
         from lead_closure import MODAL_CONFIRM_SCRIPT, RECORD_ACTION_SCRIPT
         from lead_monitor import (
+            OWNER_DIALOG_ERROR_SCRIPT,
             OWNER_DIALOG_OPEN_SCRIPT,
             OWNER_SEARCH_INPUT_SCRIPT,
             PICK_QUEUE_RESULT_SCRIPT,
@@ -2062,6 +2112,7 @@ class ReassignOwnerTests(unittest.TestCase):
             OWNER_SEARCH_INPUT_SCRIPT: unittest.mock.Mock(),
             PICK_QUEUE_RESULT_SCRIPT: "clicked",
             MODAL_CONFIRM_SCRIPT: "clicked",
+            OWNER_DIALOG_ERROR_SCRIPT: None,
         }
 
         def fake_exec(_driver, script, *args):
@@ -2069,9 +2120,10 @@ class ReassignOwnerTests(unittest.TestCase):
                 return next(clicks)
             return responses.get(script, "not_found")
 
+        owners = iter(["Jose Manuel de la Colina", "Micaela Caetano", "Micaela Caetano"])
         with (
             patch("lead_monitor.execute_in_any_frame", side_effect=fake_exec),
-            patch("lead_monitor.read_record_owner", return_value="Micaela Caetano"),
+            patch("lead_monitor.read_record_owner", side_effect=lambda *_: next(owners)),
             patch("lead_monitor._reread_owner_after_refresh") as reread,
             patch("lead_monitor.POLL_SECONDS", 0.001),
             patch("lead_monitor.time.sleep"),
@@ -2112,6 +2164,7 @@ class ReassignOwnerTests(unittest.TestCase):
         import lead_monitor
 
         with (
+            patch("lead_monitor.read_record_owner", return_value="Jose Manuel de la Colina"),
             patch(
                 "lead_monitor._reassign_attempt",
                 return_value="reasignacion_error:verificacion",
@@ -2133,6 +2186,7 @@ class ReassignOwnerTests(unittest.TestCase):
         import lead_monitor
 
         with (
+            patch("lead_monitor.read_record_owner", return_value="Jose Manuel de la Colina"),
             patch(
                 "lead_monitor._reassign_attempt",
                 side_effect=["reasignacion_error:verificacion", "reasignado"],
@@ -2153,6 +2207,7 @@ class ReassignOwnerTests(unittest.TestCase):
         import lead_monitor
 
         with (
+            patch("lead_monitor.read_record_owner", return_value="Jose Manuel de la Colina"),
             patch(
                 "lead_monitor._reassign_attempt",
                 side_effect=["reasignacion_error:modal", "reasignacion_error:opcion"],

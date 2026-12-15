@@ -454,6 +454,10 @@ def run_queue(queue_path: str, run_id: str, results_path: Path, metrics_path: Pa
     mode = queue["mode"]
     campaign_id = queue["campaign_id"]
     permitir_sin_preferencia = bool(queue.get("permitir_sin_preferencia"))
+    # Resultado activo limpio recién con la corrida validada y en marcha:
+    # si el proceso murió antes (adjunte, config), la UI conserva la lista
+    # anterior en vez de quedarse vacía.
+    results_path.unlink(missing_ok=True)
 
     ui_output = ROOT / config.get("ui_output_directory", "ui_output")
     from urllib.parse import urlparse

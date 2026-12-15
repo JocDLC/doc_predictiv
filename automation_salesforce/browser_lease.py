@@ -53,7 +53,13 @@ class BrowserLease:
         self._lock = threading.Lock()  # hilos del mismo proceso
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._conn = sqlite3.connect(str(self._path), timeout=30, isolation_level=None)
+            # check_same_thread=False: el latido corre en un hilo aparte
+            # (heartbeat_forever) — sin esto sqlite rechaza la conexión
+            # creada en otro hilo y el testigo caía a modo solitario. La
+            # serialización la da self._lock en cada operación.
+            self._conn = sqlite3.connect(
+                str(self._path), timeout=30, isolation_level=None, check_same_thread=False
+            )
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA busy_timeout=30000")
             self._conn.executescript(_SCHEMA)

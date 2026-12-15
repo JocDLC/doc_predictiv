@@ -144,7 +144,9 @@ class DistributeOneLeadTests(unittest.TestCase):
         entry, patches = self.run_lead(["AR_LEAD_QUALIF", "AR_LEAD_QUALIF", "Usuario Bot"])
         self.assertEqual(entry["status"], "reasignado")
         patches["press_pick_up"].assert_called_once()
-        patches["save_contact_panel_if_present"].assert_called_once()
+        patches["save_contact_panel_if_present"].assert_called_once_with(
+            self.driver, 5, wait_seconds=6, reload_when_missing=False
+        )
         patches["reassign_owner"].assert_called_once_with(self.driver, "Ana Perez", 5)
 
     def test_other_owner_reassigns_directly(self):
@@ -167,7 +169,7 @@ class DistributeOneLeadTests(unittest.TestCase):
             self.assertIn("revisar Save manual", entry["detalle"], outcome)
 
     def test_panel_guardado_no_ensucia_el_detalle(self):
-        for outcome in ("panel_guardado", "panel_tardio_guardado", "panel_otra_tab_guardado"):
+        for outcome in ("panel_guardado", "panel_tardio_guardado", "panel_otra_tab_guardado", "panel_tras_reload"):
             entry, _ = self.run_lead(
                 ["AR_LEAD_QUALIF", "AR_LEAD_QUALIF", "Usuario Bot"],
                 panel=Mock(return_value=outcome),
@@ -542,6 +544,125 @@ class MainCycleMetricsTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "error" for row in results))
         # Presupuesto de 3 sesiones de repuesto: 1 inicial + 3 reattach.
         self.assertEqual(mocks["create_driver"].call_count, 4)
+
+class RunMainGuardTests(unittest.TestCase):
+    """main() solo limpia el resultado activo una vez que la corrida
+    arrancó de verdad (navegador + sesión) — regresión 14-dic: ui_server
+    lo borraba al lanzar y el runner moría en create_driver, dejando la
+    UI sin la lista pese a que los datos existían en el congelado."""
+
+    def setUp(self):
+        self.temporary = TemporaryDirectory()
+        self.tmp = Path(self.temporary.name)
+        self.results = self.tmp / "cola_distribucion_activa.resultado.json"
+        self.queue_file = self.tmp / "cola.json"
+        self.queue_file.write_text("{}", encoding="utf-8")
+        self.config = {
+            "salesforce_url": "https://sf.example",
+            "browser": "edge",
+            "profile_directory": str(self.tmp / "perfil"),
+            "debugger_address": "127.0.0.1:9222",
+            "log_directory": str(self.tmp / "logs"),
+            "screenshot_directory": str(self.tmp / "caps"),
+            "queue_directory": str(self.tmp),
+            "ui_output_directory": str(self.tmp / "ui_output"),
+            "timeouts": {"page_load_seconds": 5},
+        }
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def _patches(self, **overrides):
+        base = {
+            "load_config": Mock(return_value=self.config),
+            "queue_directory_from_config": Mock(return_value=self.tmp),
+            "load_distribucion_queue": Mock(
+                return_value={"leads": [LEAD], "modo": "real", "run_id": "r1"}
+            ),
+            "create_logger": Mock(),
+            "detect_browser": Mock(return_value=("edge", "edge.exe")),
+            "local_path": Mock(side_effect=lambda p: p),
+            "create_driver": Mock(return_value=FakeDriver()),
+            "is_authenticated": Mock(return_value=True),
+            "open_lease": Mock(return_value=None),
+            "open_record": Mock(),
+            "wait_record_owner": Mock(return_value="Otra Persona"),
+            "read_record_owner": Mock(return_value="Otra Persona"),
+            "reassign_owner": Mock(return_value="reasignado"),
+            "capture_failure": Mock(return_value=self.tmp / "cap.png"),
+            "release_driver": Mock(),
+        }
+        base.update(overrides)
+        return base
+
+    def _argv(self):
+        return ["--auto", "--run-id", "r1", "--results", str(self.results), str(self.queue_file)]
+
+    def test_runner_muerto_en_create_driver_conserva_resultados_previos(self):
+        from browser_factory import BrowserAttachError
+
+        previas = [{"lead_id": "OLD", "status": "reasignado", "run_id": "prev"}]
+        self.results.write_text(json.dumps(previas), encoding="utf-8")
+        patches = self._patches(create_driver=Mock(side_effect=BrowserAttachError("wedge")))
+        with patch.multiple(run_distribucion_queue, **patches):
+            with self.assertRaises(BrowserAttachError):
+                run_distribucion_queue.main(self._argv())
+        self.assertEqual(json.loads(self.results.read_text(encoding="utf-8")), previas)
+
+    def test_corrida_en_marcha_si_reemplaza_los_resultados(self):
+        previas = [{"lead_id": "OLD", "status": "reasignado", "run_id": "prev"}]
+        self.results.write_text(json.dumps(previas), encoding="utf-8")
+        patches = self._patches()
+        with (
+            patch.multiple(run_distribucion_queue, **patches),
+            redirect_stdout(io.StringIO()),
+        ):
+            codigo = run_distribucion_queue.main(self._argv())
+        self.assertEqual(codigo, 0)
+        rows = json.loads(self.results.read_text(encoding="utf-8"))
+        self.assertEqual([r["lead_id"] for r in rows], [LEAD["lead_id"]])
+        self.assertEqual(rows[0]["status"], "reasignado")
+
+    def test_barrido_diferido_resuelve_el_panel_pendiente(self):
+        """El lote pasa el panel con ventana corta; los que quedaron
+        ``panel:*`` reciben una segunda pasada con espera completa al
+        final — el detalle se limpia si el Save sale."""
+        panel = Mock(side_effect=["sin_panel", "panel_guardado"])
+        patches = self._patches(
+            wait_record_owner=Mock(return_value="AR_LEAD_QUALIF"),
+            read_record_owner=Mock(return_value="Usuario Bot"),
+            press_pick_up=Mock(return_value="clicked"),
+            save_contact_panel_if_present=panel,
+        )
+        with (
+            patch.multiple(run_distribucion_queue, **patches),
+            redirect_stdout(io.StringIO()),
+        ):
+            codigo = run_distribucion_queue.main(self._argv())
+        self.assertEqual(codigo, 0)
+        # Primera pasada con ventana corta; barrido con la espera completa.
+        self.assertEqual(panel.call_count, 2)
+        rows = json.loads(self.results.read_text(encoding="utf-8"))
+        self.assertNotIn("detalle", rows[0])
+        self.assertEqual(rows[0]["panel_resuelto"], "panel_guardado")
+
+    def test_barrido_diferido_conserva_el_detalle_si_sigue_sin_panel(self):
+        panel = Mock(return_value="sin_panel")
+        patches = self._patches(
+            wait_record_owner=Mock(return_value="AR_LEAD_QUALIF"),
+            read_record_owner=Mock(return_value="Usuario Bot"),
+            press_pick_up=Mock(return_value="clicked"),
+            save_contact_panel_if_present=panel,
+        )
+        with (
+            patch.multiple(run_distribucion_queue, **patches),
+            redirect_stdout(io.StringIO()),
+        ):
+            codigo = run_distribucion_queue.main(self._argv())
+        self.assertEqual(codigo, 0)
+        rows = json.loads(self.results.read_text(encoding="utf-8"))
+        self.assertIn("panel:sin_panel", rows[0]["detalle"])
+
 
 if __name__ == "__main__":
     unittest.main()

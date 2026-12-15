@@ -49,6 +49,7 @@ from lead_closure import normalized_key
 from lead_monitor import (
     OWNER_VERIFY_TIMEOUT_SECONDS,
     POLL_SECONDS,
+    _panel_outcome_saved,
     _reread_owner_after_refresh,
     open_record,
     owner_is_unassigned,
@@ -259,12 +260,17 @@ def distribute_one_lead(
             if not owner or _owner_in(owner, ingreso_owners):
                 return record(STATUS_PICKUP_ERROR, propietario=owner, detail="propietario_no_cambio")
         # El panel "Contact Client" post-pickup se guarda best-effort sin
-        # escribir marcas: la distribución no documenta comentarios. Si no
-        # quedó guardado (render tardío, pestaña no cubierta, error) queda
-        # señalado en detalle para revisión manual — antes salía
-        # "reasignado" con el Save sin apretar y nadie se enteraba.
-        panel_outcome = save_contact_panel_if_present(driver, timeout_seconds)
-        if not str(panel_outcome).endswith("guardado"):
+        # escribir marcas: la distribución no documenta comentarios. Ventana
+        # corta + sin recarga: el lote no frena ~40 s por lead sin panel —
+        # los pendientes se reintentan en el barrido diferido del final de
+        # la corrida con la espera completa. Si no quedó guardado (render
+        # tardío, pestaña no cubierta, error) queda señalado en detalle
+        # para revisión manual — antes salía "reasignado" con el Save sin
+        # apretar y nadie se enteraba.
+        panel_outcome = save_contact_panel_if_present(
+            driver, timeout_seconds, wait_seconds=6, reload_when_missing=False
+        )
+        if not _panel_outcome_saved(panel_outcome):
             panel_detail = f"panel:{panel_outcome} — revisar Save manual"
     outcome = reassign_owner(driver, persona, timeout_seconds)
     return record(outcome, propietario=owner, detail=panel_detail)
@@ -410,6 +416,10 @@ def main(argv: list[str] | None = None) -> int:
                 "Iniciá sesión (con 2FA) en la pestaña de Salesforce y volvé a intentar."
             )
             return 1
+        # La corrida arranca de verdad: recién acá se limpia el resultado
+        # activo — si el navegador no conectó o no hay sesión, la lista
+        # anterior sigue visible en la UI en vez de quedar vacía.
+        results_path.unlink(missing_ok=True)
         # Testigo del navegador: un lead siempre corre con el turno tomado
         # y la sesión se recrea si el epoch cambió (reinicio coordinado).
         # Si el testigo no abre, se trabaja en solitario (nunca bloquea).
@@ -547,6 +557,28 @@ def main(argv: list[str] | None = None) -> int:
             stats[entry["status"]] = stats.get(entry["status"], 0) + 1
             batch_results.append(entry)
             print(f"Resultado: {entry['status']}")
+        # Barrido diferido del panel: los leads cuyo "Contact Client" no
+        # renderizó en la ventana corta del lote reciben una segunda pasada
+        # con la espera completa al final. Así el lote no frena ~40 s por
+        # lead sin panel y el Save tardío del adaptador CTI igual se aprieta.
+        if modo != "prueba" and not run_aborted:
+            timeout_seconds = config["timeouts"]["page_load_seconds"]
+            pendientes = [
+                r for r in batch_results if str(r.get("detalle") or "").startswith("panel:")
+            ]
+            if pendientes:
+                print(f"\n=== Panel diferido: {len(pendientes)} pendiente(s) ===")
+            for r in pendientes:
+                try:
+                    open_record(driver, config, r["lead_id"], timeout_seconds)
+                    outcome = save_contact_panel_if_present(driver, timeout_seconds)
+                except (TimeoutException, WebDriverException, ValueError):
+                    continue
+                if _panel_outcome_saved(outcome):
+                    actualizado = dict(r)
+                    actualizado.pop("detalle", None)
+                    actualizado["panel_resuelto"] = outcome
+                    record_result(results_path, actualizado)
     finally:
         release_driver(driver)
         # Persiste lo acumulado aunque la corrida se corte a mitad: el tiempo

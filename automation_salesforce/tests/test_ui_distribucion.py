@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import os
 import shutil
 import threading
 import unittest
@@ -126,6 +127,62 @@ class UiDistribucionTests(unittest.TestCase):
             request.add_header("X-Bot-Token", "token-x")
             with urllib.request.urlopen(request) as response:
                 self.assertEqual(json.loads(response.read()), [])
+
+    def _get_results(self):
+        request = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/distribucion-results")
+        request.add_header("X-Bot-Token", "token-x")
+        with urllib.request.urlopen(request) as response:
+            return json.loads(response.read())
+
+    def test_results_fallback_al_congelado_mas_reciente(self):
+        """Sin archivo activo la lista muestra el congelado por run más
+        nuevo — una corrida que muere antes de empezar no deja la UI vacía
+        (regresión 14-dic)."""
+        with (
+            TemporaryDirectory() as tmp,
+            patch("ui_server.API_FILES", {"/api/distribucion-results": Path(tmp) / "activo.resultado.json"}),
+        ):
+            viejo = Path(tmp) / "distribucion_run_A.resultado.json"
+            nuevo = Path(tmp) / "distribucion_run_B.resultado.json"
+            viejo.write_text(json.dumps([{"lead_id": "VIEJO", "run_id": "A"}]), encoding="utf-8")
+            nuevo.write_text(json.dumps([{"lead_id": "NUEVO", "run_id": "B"}]), encoding="utf-8")
+            os.utime(viejo, (1, 1))
+            rows = self._get_results()
+            self.assertEqual([r["lead_id"] for r in rows], ["NUEVO"])
+
+    def test_results_activo_presente_no_usa_el_congelado(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch("ui_server.API_FILES", {"/api/distribucion-results": Path(tmp) / "activo.resultado.json"}),
+        ):
+            activo = Path(tmp) / "activo.resultado.json"
+            activo.write_text(json.dumps([{"lead_id": "ACTIVO"}]), encoding="utf-8")
+            (Path(tmp) / "distribucion_run_A.resultado.json").write_text(
+                json.dumps([{"lead_id": "VIEJO"}]), encoding="utf-8"
+            )
+            rows = self._get_results()
+            self.assertEqual([r["lead_id"] for r in rows], ["ACTIVO"])
+
+    def test_results_fallback_no_aplica_con_corrida_viva(self):
+        """Con la corrida en curso un activo vacío significa "en progreso":
+        no se revive la lista anterior para no mostrar datos ajenos."""
+        import ui_server
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch("ui_server.API_FILES", {"/api/distribucion-results": Path(tmp) / "activo.resultado.json"}),
+        ):
+            (Path(tmp) / "distribucion_run_A.resultado.json").write_text(
+                json.dumps([{"lead_id": "VIEJO"}]), encoding="utf-8"
+            )
+            running = Mock()
+            running.poll.return_value = None
+            try:
+                ui_server.running_operations["distribucion"] = running
+                rows = self._get_results()
+                self.assertEqual(rows, [])
+            finally:
+                ui_server.running_operations.clear()
 
     def test_clear_results_deletes_file_and_requires_token(self):
         with (
@@ -397,10 +454,11 @@ class UiDistribucionRunTests(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read() or b"{}")
 
-    def test_run_reinicia_el_archivo_de_resultados(self):
+    def test_run_congela_resultados_previos_y_el_runner_limpia(self):
         """Simular y después ejecutar no debe mezclar corridas: al lanzar
-        la corrida real el resultado viejo se descarta — la tabla muestra
-        solo lo de esta corrida."""
+        la corrida real los resultados previos se congelan por run — el
+        activo lo limpia el runner ya en marcha, así una corrida que ni
+        arranca no deja la UI sin lista (regresión 14-dic)."""
         import ui_server
 
         with (
@@ -429,20 +487,23 @@ class UiDistribucionRunTests(unittest.TestCase):
                     ),
                     encoding="utf-8",
                 )
+                previas = [{"lead_id": "00Q000000000001AAA", "status": "prueba_ok:reasignar"}]
                 stale = queues / "cola_distribucion_activa.resultado.json"
-                stale.write_text(
-                    json.dumps([{"lead_id": "00Q000000000001AAA", "status": "prueba_ok:reasignar"}]),
-                    encoding="utf-8",
-                )
+                stale.write_text(json.dumps(previas), encoding="utf-8")
                 popen.return_value.poll.return_value = None
                 status, _ = self._post("/run-distribucion", {})
                 self.assertEqual(status, 202)
-                self.assertFalse(stale.exists())
+                self.assertTrue(stale.exists())
+                congelados = list(queues.glob("distribucion_*.resultado.json"))
+                self.assertEqual(len(congelados), 1)
+                self.assertEqual(
+                    json.loads(congelados[0].read_text(encoding="utf-8")), previas
+                )
             finally:
                 self.server.shutdown()
                 self.server.server_close()
-        ui_server.running_operations.clear()
-        ui_server.pending_operations.clear()
+                ui_server.running_operations.clear()
+                ui_server.pending_operations.clear()
 
 
 # ---------- Persistencia de la sesión del Distribuidor (Node vm) ----------

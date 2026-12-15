@@ -179,6 +179,27 @@ HISTORY_QUEUES = {
 
 _HISTORY_COMMON_KEYS = {"lead_id", "run_id", "status", "at", "elapsed_seconds"}
 
+# Si el resultado activo falta o está vacío (la corrida ni arrancó o el
+# archivo todavía no existe), la UI sirve el congelado por run más reciente
+# en vez de una lista vacía. Con la operación viva se devuelve lo activo
+# tal cual (vacío = "en progreso" real, no hay que revivir lo anterior).
+RESULTS_FALLBACK_GLOBS = {
+    "/api/distribucion-results": ("distribucion", "distribucion_*.resultado.json"),
+    "/api/laboratorio-results": ("laboratorio", "laboratorio_*.resultado.jsonl"),
+}
+
+
+def _latest_frozen_results(directory: Path, cola: str, pattern: str) -> list:
+    """Entradas del congelado por run más reciente para ``cola``."""
+    try:
+        candidates = [p for p in directory.glob(pattern) if p.is_file()]
+    except OSError:
+        return []
+    if not candidates:
+        return []
+    newest = max(candidates, key=lambda p: p.stat().st_mtime)
+    return _history_source_entries(cola, newest)
+
 
 def _history_source_entries(cola: str, path: Path) -> list:
     """Entradas crudas de una fuente: array JSON o JSONL tolerante a líneas
@@ -1699,14 +1720,14 @@ def _start_run(route: str, cfg: dict, queue_directory: Path, run_id: str) -> tup
             frozen_path = freeze_active_distribucion_queue(queue_directory, run_id)
         except OSError:
             return 500, "no se pudo congelar la cola de distribución"
-        # Cada corrida arranca con resultados limpios: el runner appendea y la
-        # UI no debe mezclar corridas (una prueba seguida de una real quedaba
-        # con estados viejos). Los previos se congelan por run para el
-        # historial.
+        # Los previos se congelan por run para el historial. El borrado del
+        # activo lo hace el runner recién cuando el navegador conectó: si la
+        # corrida ni arranca (adjunte wedgeado, cola inválida) la última
+        # lista queda visible en la UI (caso real 14-dic: runner muerto en
+        # create_driver y la UI sin resultados pese a haberlos).
         freeze_resultados_por_run(
             queue_directory / "cola_distribucion_activa.resultado.json", queue_directory, "distribucion"
         )
-        (queue_directory / "cola_distribucion_activa.resultado.json").unlink(missing_ok=True)
         command = [
             sys.executable,
             str(ROOT / "run_distribucion_queue.py"),
@@ -1734,10 +1755,10 @@ def _start_run(route: str, cfg: dict, queue_directory: Path, run_id: str) -> tup
         # Resultados limpios por corrida: el runner appendea JSONL y la UI no
         # debe mezclar ejecuciones (reanudar reusa la misma cola). Los previos
         # se congelan por run para el historial (el runner también lo hace al
-        # terminar; esto cubre corridas que no llegaron al final).
+        # terminar; esto cubre corridas que no llegaron al final). El borrado
+        # del activo lo hace el runner ya dentro, con la corrida en marcha.
         results_path = queue_directory / "cola_laboratorio_activa.resultado.json"
         freeze_resultados_por_run(results_path, queue_directory, "laboratorio", jsonl=True)
-        results_path.unlink(missing_ok=True)
         command = [
             sys.executable,
             str(ROOT / "run_laboratory_queue.py"),
@@ -2210,11 +2231,16 @@ def make_handler(token: str, config: dict | None = None):
             self.wfile.write(body)
 
         def _read_api_file(self) -> None:
-            target = API_FILES[urlparse(self.path).path]
+            route = urlparse(self.path).path
+            target = API_FILES[route]
             try:
                 payload = json.loads(target.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 payload = []
+            if payload == []:
+                fallback = RESULTS_FALLBACK_GLOBS.get(route)
+                if fallback and fallback[0] not in live_operations():
+                    payload = _latest_frozen_results(target.parent, *fallback)
             self._send(200, payload if isinstance(payload, (list, dict)) else [])
 
         def _query_token(self) -> str:

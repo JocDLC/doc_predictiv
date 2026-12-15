@@ -17,6 +17,88 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — La lista de distribuidos ya no se borra si la corrida ni arranca
+
+- **El resultado activo se borraba al encolar, no al correr**: `/run-distribucion`
+  y `/run-laboratorio` eliminaban el `*.resultado.json*` activo antes de
+  lanzar el runner. Caso real del 14-dic: la re-corrida murió en
+  `create_driver` (puerto de depuración wedged, 60 s sin respuesta) y la UI
+  quedó vacía pese a tener 155 leads archivados. Ahora el truncado vive
+  dentro de `run_distribucion_queue.main()` y `run_laboratory_queue.run_queue()`
+  — tras validar la cola, antes del loop — así una corrida que ni arranca
+  deja la lista anterior intacta.
+- **Fallback al último resultado congelado**: `_read_api_file` sirve el
+  `distribucion_*.resultado.json` / `laboratorio_*.resultado.jsonl` más nuevo
+  cuando el activo falta y `live_operations()` no muestra corrida viva —
+  la tabla vuelve sola al refrescar aunque algo más borre el activo.
+- Reglas permanentes: `tests.test_run_distribucion_queue.RunMainGuardTests`
+  (unlink dentro de `main` + barrido diferido) y los casos de fallback en
+  `tests.test_ui_distribucion`.
+
+### Corregido — El testigo del navegador ya no cae a "modo solitario" por SQLite
+
+- **La conexión del lease se creaba en un hilo y se usaba en otro**: SQLite
+  rechazaba el uso cruzado (`SQLite objects created in a thread can only be
+  used in that same thread`) y el testigo corría sin exclusión real — justo
+  el escenario para el que existe. La conexión ahora se abre con
+  `check_same_thread=False` y se serializa con un `threading.Lock`.
+- Regla permanente: `tests.test_browser_lease` (cobertura del lease).
+
+### Cambiado — El Save del panel no frena más la distribución en lote
+
+- **Ventana corta por lead + barrido diferido**: `distribute_one_lead` llamaba
+  `save_contact_panel_if_present` con la ventana completa del pickup (~15 s +
+  recarga + 4 s); los leads con `panel:sin_panel` pagaban 40-60 s cada uno
+  (7-21 min por corrida, la mitad del tiempo total). Ahora la vía de lote usa
+  una ventana corta y marca `panel_pendiente` en el resultado; al terminar la
+  corrida un barrido en el `finally` de `main()` reabre esos leads y reintenta
+  el Save con la ventana completa — éxito limpia el `detalle`, fracaso deja
+  "revisar Save manual".
+- Reglas permanentes: `tests.test_run_distribucion_queue.RunMainGuardTests` y
+  los casos de parámetros del panel en `tests.test_lead_monitor`.
+
+### Corregido — Un `driver.get` wedgeado ya no cuelga la corrida para siempre
+
+- **Toda sesión nueva sale con tope de carga de página**: `create_driver`
+  aplica `set_page_load_timeout` (`PAGE_LOAD_TIMEOUT_SECONDS = 120`, o el
+  `page_load_seconds` que pida el llamador). Antes Selenium lo dejaba
+  infinito: al cerrarse la pestaña o wedged el target, la navegación
+  inicial del runner quedaba bloqueada en el socket (0 CPU, sin excepción)
+  y el lote entero se veía "trabado" — casos reales del 12/14 con
+  distribución. Con el tope, el cuelgue llega como `TimeoutException` y el
+  flujo de wedge/revive existente lo maneja.
+- Reglas permanentes:
+  `tests.test_browser_factory.BrowserFactoryTests
+  .test_create_driver_setea_tope_de_carga_de_pagina` y
+  `.test_create_driver_acepta_tope_de_carga_personalizado`.
+
+### Cambiado — Tabla "Leads detectados" con tope de ancho por columna
+
+- **El tope único de 170px cortaba igual todas las columnas**: correos,
+  "Otra información" y el resultado (badge + destinatario) se truncaban
+  aunque sobrara espacio en las columnas cortas de al lado. Ahora cada
+  columna tiene su tope (`MONITOR_COL_MAXW`): amplio en `email` (230px),
+  `otra_informacion` (260px) y `resultado` (280px); contenido en `num`,
+  `bandeja`, `hace`, `telefono` y `lead_id`. El ancho manual con la
+  agarradera sigue teniendo prioridad sobre el tope.
+- **Los encabezados envuelven en dos líneas**: `white-space: normal` en
+  `th` — "Correo electrónico", "Teléfono móvil" y "Fecha creación" ya no
+  obligan a la columna a medir el ancho del título entero.
+- Reglas permanentes: checks de tope por columna y prioridad del ancho
+  manual en `tests.test_ui_monitor.UiMonitorViewTests.test_monitor_view_scenario`,
+  y `test_monitor_table_headers_wrap_to_free_column_space` (markup/CSS).
+
+### Corregido — Tests de `reassign_owner` quedaron rojos tras el fix del modal
+
+- **El commit "Modal Cambiar propietario" (`0be4b63`) dejó 10 tests en
+  rojo**: los mocks no contemplaban la lectura temprana del propietario
+  (salida rápida `ya_asignado`) ni el nuevo `OWNER_DIALOG_ERROR_SCRIPT`.
+  Se actualizan los mocks de `ReassignOwnerTests`: `read_record_owner`
+  devuelve primero un propietario viejo y luego el destino; los
+  `responses` incluyen `OWNER_DIALOG_ERROR_SCRIPT: None`; y el iterador
+  de confirmaciones cubre el `dismiss` que ahora corre tras el éxito.
+- Sin cambios productivos — solo mocks de tests (`tests.test_lead_monitor`).
+
 ## [1.7.0] — 2026-12-12
 
 ### Cambiado — Fila de la cola de documentación en grilla de columnas fijas

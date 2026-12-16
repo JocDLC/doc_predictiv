@@ -924,9 +924,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797339083.3730175,
-    "seen": 1797339166.5071332,
-    "ast_hash": "ab0ddc10b8dbcc2d1f5626e1f6f575e8",
+    "mtime": 1797339202.1505096,
+    "seen": 1797368441.1870975,
+    "ast_hash": "57ecb7bb02ac36b8e9eef9d1350afbee",
     "semantic_hash": ""
   },
   "MEMORY.md": {
@@ -984,9 +984,9 @@
     "semantic_hash": ""
   },
   "documentador_predictivo.html": {
-    "mtime": 1797097107.26487,
-    "seen": 1797097913.5021813,
-    "ast_hash": "2092ac81ef7f691af8b5e6870872aa9d",
+    "mtime": 1797339201.9296827,
+    "seen": 1797368441.194336,
+    "ast_hash": "0e926f09feebf7feda46fadb993a27f9",
     "semantic_hash": ""
   },
   "openspec/changes/agregar-favicons-paginas-locales/design.md": {

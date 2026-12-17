@@ -426,15 +426,15 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_ui_monitor.py": {
-    "mtime": 1797097082.7003329,
-    "seen": 1797097913.4220448,
-    "ast_hash": "07425c0e22d72bb92d6365f2e03ee37d",
+    "mtime": 1797460120.3427346,
+    "seen": 1797460514.1362836,
+    "ast_hash": "901c770efe312e266bcf4fbabf87d1b5",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_ui_server.py": {
-    "mtime": 1796850333.1836555,
-    "seen": 1796850723.6479301,
-    "ast_hash": "dbf06cbc6839b4e93a5f67cfccc98293",
+    "mtime": 1797423840.7118742,
+    "seen": 1797424278.7063162,
+    "ast_hash": "d7ba789c37c2eceb5399dd0abd4e05ff",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_verificar_pc.py": {
@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/ui_server.py": {
-    "mtime": 1797338397.9359646,
-    "seen": 1797339166.4564927,
-    "ast_hash": "7091d69af9c5354cbd0c079c9063a246",
+    "mtime": 1797460149.0209396,
+    "seen": 1797460514.1370468,
+    "ast_hash": "18992e36906f87a4260d21d17857db46",
     "semantic_hash": ""
   },
   "automation_salesforce/verificar_pc.py": {
@@ -924,9 +924,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797339202.1505096,
-    "seen": 1797368441.1870975,
-    "ast_hash": "57ecb7bb02ac36b8e9eef9d1350afbee",
+    "mtime": 1797460451.1129842,
+    "seen": 1797460514.158494,
+    "ast_hash": "4a82695de603c61215d178a7432509c3",
     "semantic_hash": ""
   },
   "MEMORY.md": {
@@ -984,9 +984,9 @@
     "semantic_hash": ""
   },
   "documentador_predictivo.html": {
-    "mtime": 1797339201.9296827,
-    "seen": 1797368441.194336,
-    "ast_hash": "0e926f09feebf7feda46fadb993a27f9",
+    "mtime": 1797460166.6896534,
+    "seen": 1797460514.1654174,
+    "ast_hash": "e3692aeecfe95da87d3f56bb4215da14",
     "semantic_hash": ""
   },
   "openspec/changes/agregar-favicons-paginas-locales/design.md": {
@@ -2610,9 +2610,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_adversarial_integracion.py": {
-    "mtime": 1796834942.4674165,
-    "seen": 1796835576.5225377,
-    "ast_hash": "fbb841c91a2102c5a446daa1d9e15f4c",
+    "mtime": 1797460120.182214,
+    "seen": 1797460514.1282017,
+    "ast_hash": "b52dd0e9783efa2bf90823bb55077976",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_whatsapp_related.py": {

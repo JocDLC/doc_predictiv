@@ -698,11 +698,13 @@ def apertura_preview(config: dict, bandeja_code: object, desde_raw: object, hast
     # Con turnos el preview toma el testigo como "apertura" (una sola lectura
     # del reporte; al liberar el monitor o los bots retoman su turno).
     testigo = open_lease(cfg) if TURNOS_ACTIVOS else None
-    cortar_latido = acquire_wait(testigo, "apertura", "apertura", ESPERA_TURNO_SEGUNDOS)
-    if testigo is not None and cortar_latido is None:
-        cycle_lock.release()
-        raise AperturaOcupada("el navegador está ocupado por otro proceso; reintenta al finalizar")
+    cortar_latido = None
     try:
+        # acquire_wait puede lanzar (lease ocupada): el lock de ciclo se
+        # libera igual en el finally — sin él el preview mata al monitor.
+        cortar_latido = acquire_wait(testigo, "apertura", "apertura", ESPERA_TURNO_SEGUNDOS)
+        if testigo is not None and cortar_latido is None:
+            raise AperturaOcupada("el navegador está ocupado por otro proceso; reintenta al finalizar")
         timeout_seconds = int(cfg.get("timeouts", {}).get("page_load_seconds", 30))
         for intento in range(2):
             try:
@@ -735,8 +737,9 @@ def apertura_preview(config: dict, bandeja_code: object, desde_raw: object, hast
     finally:
         if cortar_latido is not None:
             cortar_latido()
+            if testigo is not None:
+                testigo.release("apertura")
         if testigo is not None:
-            testigo.release("apertura")
             testigo.close()
         cycle_lock.release()
     candidatos, excluidos = [], []
@@ -809,6 +812,7 @@ def apertura_confirm(config: dict, preview_id: object, lead_ids: object) -> dict
         )
         timeout_seconds = int(cfg.get("timeouts", {}).get("page_load_seconds", 30))
         resultados = []
+        testigo = None
         try:
             driver = _attach_monitor_driver(cfg, state)
             # Con turnos, la recogida cede el navegador entre leads (clase
@@ -847,8 +851,10 @@ def apertura_confirm(config: dict, preview_id: object, lead_ids: object) -> dict
         finally:
             if testigo is not None:
                 testigo.close()
-            monitor_cycle_active = False
     finally:
+        # La pausa global y el lock se liberan siempre: un fallo de adjunte
+        # o de disco no puede dejar los runners frenados para siempre.
+        monitor_cycle_active = False
         cycle_lock.release()
     with apertura_previews_lock:
         preview["consumido"] = True
@@ -1348,6 +1354,7 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
     driver = None
     cycle_dur: float | None = None
     cycle_error_msg = ""
+    reinicio_pendiente = False
     global monitor_cycle_active
     try:
         monitor_cycle_active = True
@@ -1391,7 +1398,12 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         events = [{"type": "cycle_error", "error": type(error).__name__, "reason": reason}]
         cycle_error_msg = str(error)[:200]
         if reason == "navegador_trabado":
-            _note_browser_failure(True, config)
+            # El conteo que puede disparar el auto-reinicio espera a que el
+            # turno "monitor" se libere: restart_browser hace
+            # acquire_forever("reinicio") y aquí el titular sería este
+            # mismo hilo — espera de un turno que nunca llega (deadlock
+            # observado: holder 'monitor' + waiter 'reinicio' eternos).
+            reinicio_pendiente = True
         elif driver is not None:
             # La sesión se formó: el error es posterior a conectar
             # (Salesforce, regla de negocio) y sí evidencia navegador sano.
@@ -1408,6 +1420,8 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         if testigo is not None:
             testigo.release("monitor")
             testigo.close()  # sin close el archivo queda tomado en Windows
+    if reinicio_pendiente:
+        _note_browser_failure(True, config)
     _record_cycle_history(
         config,
         state,

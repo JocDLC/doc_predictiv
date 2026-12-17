@@ -15,6 +15,67 @@ Los cambios hechos por la vía **TDD** (Fase 0.5 de `AGENTS.md`) se registran
 acá en `[Sin publicar]` — sin artefactos OpenSpec — nombrando el test que
 queda como regla permanente (no se borra ni se debilita sin autorización).
 
+## [Sin publicar]
+
+### Corregido — Una apertura fallida bloqueaba el monitor y los turnos para siempre
+
+- **`apertura_confirm`**: si el navegador no se dejaba adjuntar (o el lote no
+  se podía crear), el `finally` leía `testigo` sin asignar → `UnboundLocalError`
+  y `monitor_cycle_active` quedaba clavado en `True`: todos los runners
+  pausados como `run_activo` hasta reiniciar la app. Ahora `testigo` se
+  inicializa antes del `try` y el `finally` lo libera solo si existe.
+- **`apertura_preview`**: `acquire_wait`/`open_lease` corrían antes del `try`
+  que libera `cycle_lock`; una excepción ahí (lease SQLite ocupado) dejaba el
+  lock tomado para siempre → preview, confirm y ciclo del monitor
+  congelados. Ahora la adquisición ocurre dentro del `try/finally`.
+- Tests-regla permanentes (adversariales, "nada bloquea"):
+  `test_i15_el_adjunte_roto_del_confirm_no_clava_la_pausa_global`,
+  `test_i16_un_lote_que_no_se_puede_crear_tampoco_clava_la_pausa` y
+  `test_i17_un_acquire_que_falla_en_preview_libera_el_lock_de_ciclo` en
+  `tests.test_adversarial_integracion.AislamientoAdversarialTests`.
+
+### Agregado — Descripción de cada sección en el dashboard
+
+- Las pestañas del dashboard (Documentación, Distribución, Apertura, Lectura,
+  Monitor) ahora muestran un bloque explicativo con qué datos lista la
+  sección y de dónde salen — incluido el aviso de que Lectura es solo
+  lectura y no suma a Beneficio por tarea. Se ve tanto con resultados como
+  en el estado vacío, que ya no queda mudo.
+- Test-regla permanente: checks `apertura explica el origen de sus leads`,
+  `apertura indica dónde se corre`, `lectura explica la verificación de
+  intentos` y `las secciones productivas tienen su texto` en
+  `tests.test_ui_monitor.UiMonitorViewTests.test_monitor_view_scenario`.
+
+### Corregido — El aviso "Se asignó un lead" nunca llegaba
+
+- **El banner y el beep de la toma eran código muerto desde octubre**: el
+  servidor broadcast los resultados con `{"type": "monitor", **event}`,
+  pero el `type: "lead_result"` propio del evento pisa al literal — y el
+  cliente descartaba todo lo que no fuera `type === "monitor"` antes de
+  mirar `status`. El `tomado` nunca llegaba al `monitorBeep()` ni al
+  `showMonitorBanner` (observado el 15-dic). Los tests de cada lado
+  pasaban por separado: el de servidor verifica el `lead_result` del
+  broadcast, el de UI simulaba la llegada con `type: "monitor"`. Ahora el
+  handler SSE acepta `lead_result` con `status: "tomado"` → beep + banner
+  (el toast de Windows no se veía afectado: es un camino aparte).
+- Test-regla permanente: checks `beep al asignar (lead_result)` y
+  `banner visible al asignar (lead_result)` en
+  `tests.test_ui_monitor.UiMonitorViewTests.test_monitor_view_scenario`.
+
+### Corregido — El auto-reinicio del monitor ya no se bloquea a sí mismo
+
+- **Deadlock del turno `monitor`**: `_note_browser_failure` corría dentro
+  del `except` del ciclo, antes de que el `finally` liberara el turno
+  `monitor` del testigo. Al llegar al umbral de fallos disparaba
+  `restart_browser`, que hace `acquire_forever("reinicio")` y espera a que
+  el titular `monitor` libere — pero el titular era el mismo hilo del
+  ciclo: se bloqueaba para siempre (observado el 16-dic: `holder='monitor'`
+  con latido congelado y `waiters=['reinicio']` eternos, monitor muerto en
+  `monitor_cycle: true`). Ahora el conteo/reinicio se difiere a un flag
+  `reinicio_pendiente` que se dispara después de liberar el turno.
+- Test-regla permanente:
+  `MonitorTickTests.test_auto_restart_fires_after_monitor_turn_released`.
+
 ## [1.7.1] — 2026-12-15
 
 ### Corregido — La lista de distribuidos ya no se borra si la corrida ni arranca

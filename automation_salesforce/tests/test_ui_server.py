@@ -1882,6 +1882,54 @@ class MonitorTickTests(unittest.TestCase):
             ui_server.consecutive_browser_failures = 0
             ui_server.browser_started_monotonic = time.monotonic()
 
+    def test_auto_restart_fires_after_monitor_turn_released(self):
+        """El reinicio automático no corre con el turno "monitor" tomado:
+        ``restart_browser`` hace ``acquire_forever("reinicio")`` y espera a
+        que el titular libere — si el titular es el mismo hilo del ciclo se
+        bloquea para siempre (holder 'monitor' congelado + waiter
+        'reinicio' eterno, observado en el sqlite real). El restart debe
+        dispararse recién cuando el turno ya está libre."""
+        import sqlite3
+        import time
+
+        import ui_server
+        from browser_factory import BrowserAttachError
+        from browser_lease import lease_path
+
+        ui_server.consecutive_browser_failures = ui_server.AUTO_RESTART_AFTER_FAILURES - 1
+        ui_server.browser_started_monotonic = (
+            time.monotonic() - ui_server.AUTO_RESTART_COOLDOWN_SECONDS - 1
+        )
+        try:
+            with TemporaryDirectory() as tmp, self._enabled_state(tmp):
+                config = self._config(tmp)
+                config["ui_output_directory"] = str(Path(tmp) / "ui_output")
+                holder_al_reiniciar = []
+
+                def spy(cfg):
+                    conn = sqlite3.connect(str(lease_path(cfg)), timeout=5)
+                    try:
+                        row = conn.execute("SELECT holder FROM lease WHERE id = 1").fetchone()
+                        holder_al_reiniciar.append(row[0] if row else "<sin fila>")
+                    finally:
+                        conn.close()
+
+                with (
+                    patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                    patch(
+                        "ui_server.create_driver",
+                        side_effect=BrowserAttachError(
+                            "El puerto de depuración parece trabado", wedged=True
+                        ),
+                    ),
+                    patch("ui_server.restart_browser", side_effect=spy),
+                ):
+                    ui_server.monitor_tick(config)
+                self.assertEqual(holder_al_reiniciar, [None])
+        finally:
+            ui_server.consecutive_browser_failures = 0
+            ui_server.browser_started_monotonic = time.monotonic()
+
     def test_auto_restart_respects_recent_restart_cooldown(self):
         """Si el navegador se reinició hace menos del cooldown, no se
         reinicia en bucle aunque los ciclos sigan fallando."""

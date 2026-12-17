@@ -409,6 +409,69 @@ return hits.length ? hits.join(' | ') : null;
 """
 )
 
+_CONSOLE_TAB_HELPERS = (
+    CLOSURE_HELPERS_SCRIPT
+    + r"""
+function classOf(element) {
+    return String((element.getAttribute && element.getAttribute('class')) || '');
+}
+function isActiveConsoleTab(element) {
+    return /tab/i.test(classOf(element))
+        && (/slds-is-active|\bactive\b|selected/i.test(classOf(element))
+            || element.getAttribute('aria-selected') === 'true');
+}
+"""
+)
+
+# Cierra la workspace tab activa de la consola: cada ``driver.get`` a la ficha
+# la abre como tab nueva que nadie cierra — con 15+ tabs viejas el panel CTI
+# "Contact Client" puede montarse en una pestaña en segundo plano sin Save
+# (outcome ``panel_otra_tab_sin_save``). Solo se clica la "x" cuyo ancestro es
+# una tab activa: los tabsets internos de la ficha (Detalles/Relacionado) no
+# tienen cierre propio.
+CONSOLE_TAB_CLOSE_SCRIPT = (
+    _CONSOLE_TAB_HELPERS
+    + r"""
+const closers = elements.filter(el => isVisible(el)
+    && el.matches('button, [role="button"], lightning-primitive-icon, lightning-icon, span, a')
+    && (/cerrar|close/i.test(normalize((el.getAttribute('title') || '') + ' '
+        + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('data-label') || '')))
+        || /\bclose\b/i.test(classOf(el))));
+for (const closer of closers) {
+    if (ancestors(closer, 14).some(isActiveConsoleTab)) {
+        closer.click();
+        return 'clicked';
+    }
+}
+return 'sin_tab_activa';
+"""
+)
+
+# Si la ficha tenía cambios sin guardar, Salesforce pide confirmar el cierre:
+# se acepta (el Save del panel ya se hizo — o no aplicaba — en el paso previo).
+CONSOLE_TAB_DISMISS_SCRIPT = (
+    _CONSOLE_TAB_HELPERS
+    + r"""
+const labels = ['descartar', 'discard', 'salir', 'leave', 'cerrar', 'close',
+    'no guardar', "don't save", 'dont save', 'cerrar sin guardar'];
+const dialogs = elements.filter(el => isVisible(el) && el.matches(
+    '[role="dialog"], [role="alertdialog"], .slds-modal__container,'
+    + ' section[class*="modal"], lightning-modal'));
+for (const dialog of dialogs) {
+    const descendants = [];
+    collect(dialog, new Set(), descendants);
+    const button = descendants.find(el => isVisible(el)
+        && el.matches('button, [role="button"], a')
+        && labels.includes(normalize(el.textContent)));
+    if (button) {
+        button.click();
+        return 'confirmado';
+    }
+}
+return 'sin_dialogo';
+"""
+)
+
 # Abre el menú de overflow de la barra de acciones (donde puede vivir la acción).
 OPEN_OVERFLOW_MENU_SCRIPT = (
     CLOSURE_HELPERS_SCRIPT
@@ -566,6 +629,35 @@ def open_record(driver, config: dict, lead_id: str, timeout_seconds: int) -> Non
         )
     )
     wait_for_lightning_ready(driver, timeout_seconds)
+
+
+# Pausa entre el clic en la "x" de la tab y la búsqueda del diálogo de
+# confirmación ("cambios sin guardar") que Salesforce puede mostrar.
+CONSOLE_TAB_SETTLE_SECONDS = 0.6
+
+
+def close_console_tab(driver) -> str:
+    """Cierra la workspace tab activa de la consola (la ficha abierta del lead).
+
+    ``open_record`` navega con ``driver.get`` y el Service Console abre cada
+    ficha como tab nueva que nadie cierra: con 15+ tabs viejas el panel CTI
+    "Contact Client" puede renderizar en una pestaña en segundo plano, lejos
+    de su Save (outcome ``panel_otra_tab_sin_save``). Best-effort — fuera de
+    consola o sin cierre en la tab → ``sin_tab_activa``; excepción → ``error``.
+    """
+    try:
+        outcome = execute_in_any_frame(driver, CONSOLE_TAB_CLOSE_SCRIPT)
+    except WebDriverException:
+        return "error"
+    if outcome != "clicked":
+        return outcome or "sin_tab_activa"
+    time.sleep(CONSOLE_TAB_SETTLE_SECONDS)
+    try:
+        if execute_in_any_frame(driver, CONSOLE_TAB_DISMISS_SCRIPT) == "confirmado":
+            return "cerrada_confirmada"
+    except WebDriverException:
+        pass
+    return "cerrada"
 
 
 _PREVIEW_TRAILER = re.compile(r"\s*(vista previa|preview)\s*$", re.IGNORECASE)

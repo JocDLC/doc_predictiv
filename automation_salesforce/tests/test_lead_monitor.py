@@ -2774,6 +2774,54 @@ class ReassignOwnerDialogTests(unittest.TestCase):
         self.assertIn(("cancelar", "cancel", "cerrar", "close"), calls)
 
 
+class ConsoleTabCloseTests(unittest.TestCase):
+    """close_console_tab: clic en la "x" de la workspace tab activa y, si
+    Salesforce pide confirmar cambios sin guardar, se acepta el cierre.
+    Nunca cierra nada si no hay tab activa con cierre propio."""
+
+    def setUp(self):
+        self.sleep = patch("lead_monitor.time.sleep").start()
+
+    def tearDown(self):
+        patch.stopall()
+
+    def test_clic_sin_dialogo_devuelve_cerrada(self):
+        from lead_monitor import close_console_tab
+
+        with patch(
+            "lead_monitor.execute_in_any_frame", side_effect=["clicked", "sin_dialogo"]
+        ) as ejec:
+            self.assertEqual(close_console_tab(unittest.mock.Mock()), "cerrada")
+        self.assertEqual(ejec.call_count, 2)
+
+    def test_dialogo_de_cambios_sin_guardar_se_confirma(self):
+        from lead_monitor import close_console_tab
+
+        with patch(
+            "lead_monitor.execute_in_any_frame", side_effect=["clicked", "confirmado"]
+        ):
+            self.assertEqual(close_console_tab(unittest.mock.Mock()), "cerrada_confirmada")
+
+    def test_sin_tab_activa_no_busca_dialogo(self):
+        from lead_monitor import close_console_tab
+
+        with patch(
+            "lead_monitor.execute_in_any_frame", return_value="sin_tab_activa"
+        ) as ejec:
+            self.assertEqual(close_console_tab(unittest.mock.Mock()), "sin_tab_activa")
+        self.assertEqual(ejec.call_count, 1)
+
+    def test_excepcion_del_driver_es_error_no_propaga(self):
+        from selenium.common.exceptions import WebDriverException
+
+        from lead_monitor import close_console_tab
+
+        with patch(
+            "lead_monitor.execute_in_any_frame", side_effect=WebDriverException("wedged")
+        ):
+            self.assertEqual(close_console_tab(unittest.mock.Mock()), "error")
+
+
 if __name__ == "__main__":
 
     unittest.main()

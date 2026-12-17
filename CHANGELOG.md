@@ -17,6 +17,47 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — La distribución ya no deja una tab de consola abierta por lead
+
+- **Cada `open_record` abría una workspace tab nueva y nadie la cerraba**:
+  la corrida del 17-dic terminó con ~15 tabs viejas y el panel CTI "Contact
+  Client" montó su contenido en pestañas en segundo plano sin Save
+  (`panel_otra_tab_sin_save`, `sin_panel` en 11/38 leads — el barrido
+  diferido no recuperó ninguno porque el contexto del pickup ya no existía).
+  Ahora `distribute_one_lead`, `simulate_one_lead` y el barrido diferido
+  cierran la tab de la ficha al terminar (`close_console_tab`): clic en la
+  "x" de la workspace tab activa —nunca en tabsets internos como
+  Detalles/Relacionado, que no tienen cierre— y acepta el diálogo de
+  "cambios sin guardar" si Salesforce lo muestra. Si `open_record` falló,
+  no se cierra nada (la tab activa podría ser otra cosa).
+- Reglas permanentes: `tests.test_lead_monitor.ConsoleTabCloseTests` y los
+  casos de cierre en `tests.test_run_distribucion_queue.RunMainGuardTests`.
+
+### Agregado — Selección masiva en la tabla de Distribuir
+
+- Botones "Seleccionar todos" / "Quitar selección" + contador
+  "N seleccionados" sobre la vista previa, mismo patrón que Laboratorio.
+  Cierra el pozo que dejaba `calcularReparto()`: las filas destildadas al
+  calcular quedan `include=false` persistidas en localStorage y sin estos
+  botones había que re-marcar fila por fila (38 leads el 17-dic).
+- Respeta filas excluidas (sin Lead ID válido) — no se pueden tildar.
+- Test-regla permanente: checks `distSelectAll conectado`,
+  `seleccionar todos marca las válidas`, `quitar selección destilda todas`
+  y contador en `tests.test_ui_monitor.UiMonitorViewTests.test_monitor_view_scenario`.
+
+### Corregido — Conexión del testigo filtrada si el init fallaba tras conectar
+
+- `BrowserLease.__init__`: si un `PRAGMA` o el `executescript` del schema
+  lanzaba **después** de `sqlite3.connect` (p. ej. `database is locked`
+  bajo concurrencia), el `except` pisaba `_conn` a `None` sin cerrarla —
+  la conexión quedaba abierta para siempre y el archivo del testigo seguía
+  tomado. Ahora el `except` cierra la conexión antes de degradar a modo
+  solitario. Era además la raíz del flake de `test_i10` (PermissionError
+  al borrar el temporal en Windows).
+- Test-regla permanente:
+  `test_t15_un_init_que_falla_tras_conectar_cierra_la_conexion` en
+  `tests.test_adversarial_turnos.TestigoProduccionContratoTests`.
+
 ### Corregido — Una apertura fallida bloqueaba el monitor y los turnos para siempre
 
 - **`apertura_confirm`**: si el navegador no se dejaba adjuntar (o el lote no

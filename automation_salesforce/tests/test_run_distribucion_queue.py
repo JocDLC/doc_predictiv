@@ -26,6 +26,9 @@ class FakeDriver:
     def get(self, url):
         self.urls.append(url)
 
+    def execute_script(self, script, *args):
+        return "sin_tab_activa"
+
     def save_screenshot(self, path):
         Path(path).write_bytes(b"png")
 
@@ -591,6 +594,7 @@ class RunMainGuardTests(unittest.TestCase):
             "reassign_owner": Mock(return_value="reasignado"),
             "capture_failure": Mock(return_value=self.tmp / "cap.png"),
             "release_driver": Mock(),
+            "close_console_tab": Mock(return_value="cerrada"),
         }
         base.update(overrides)
         return base
@@ -662,6 +666,55 @@ class RunMainGuardTests(unittest.TestCase):
         self.assertEqual(codigo, 0)
         rows = json.loads(self.results.read_text(encoding="utf-8"))
         self.assertIn("panel:sin_panel", rows[0]["detalle"])
+
+    def test_cada_lead_cierra_su_tab_de_consola(self):
+        """Cada ficha procesada deja su workspace tab cerrada: las tabs
+        viejas hacen que el panel CTI monte su contenido en segundo plano
+        (``panel_otra_tab_sin_save``) — regresión de la corrida del 17-dic."""
+        cerrar = Mock(return_value="cerrada")
+        patches = self._patches(close_console_tab=cerrar)
+        with (
+            patch.multiple(run_distribucion_queue, **patches),
+            redirect_stdout(io.StringIO()),
+        ):
+            codigo = run_distribucion_queue.main(self._argv())
+        self.assertEqual(codigo, 0)
+        cerrar.assert_called_once()
+
+    def test_si_la_ficha_no_abre_no_se_cierra_otra_tab(self):
+        """Si ``open_record`` falla, la tab activa puede ser otra cosa
+        (la cola, la ficha previa): no se cierra nada."""
+        from selenium.common.exceptions import TimeoutException
+
+        cerrar = Mock()
+        patches = self._patches(
+            open_record=Mock(side_effect=TimeoutException("wedge")),
+            close_console_tab=cerrar,
+        )
+        with (
+            patch.multiple(run_distribucion_queue, **patches),
+            redirect_stdout(io.StringIO()),
+        ):
+            codigo = run_distribucion_queue.main(self._argv())
+        self.assertEqual(codigo, 0)
+        cerrar.assert_not_called()
+
+    def test_el_barrido_tambien_cierra_la_tab_del_reintento(self):
+        cerrar = Mock(return_value="cerrada")
+        patches = self._patches(
+            wait_record_owner=Mock(return_value="AR_LEAD_QUALIF"),
+            read_record_owner=Mock(return_value="Usuario Bot"),
+            press_pick_up=Mock(return_value="clicked"),
+            save_contact_panel_if_present=Mock(return_value="sin_panel"),
+            close_console_tab=cerrar,
+        )
+        with (
+            patch.multiple(run_distribucion_queue, **patches),
+            redirect_stdout(io.StringIO()),
+        ):
+            codigo = run_distribucion_queue.main(self._argv())
+        self.assertEqual(codigo, 0)
+        self.assertEqual(cerrar.call_count, 2)  # lead en el loop + reintento
 
 
 if __name__ == "__main__":

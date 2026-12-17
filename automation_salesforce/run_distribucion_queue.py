@@ -51,6 +51,7 @@ from lead_monitor import (
     POLL_SECONDS,
     _panel_outcome_saved,
     _reread_owner_after_refresh,
+    close_console_tab,
     open_record,
     owner_is_unassigned,
     press_pick_up,
@@ -244,36 +245,43 @@ def distribute_one_lead(
         logger.error("Lead inaccesible: lead=%s motivo=%s", mask_lead_id(lead_id), type(error).__name__)
         return record(STATUS_INACCESIBLE, detail=type(error).__name__)
 
-    owner = _read_record_owner(driver, timeout_seconds, screenshot_directory, logger, lead_id)
-    if not owner:
-        return record(STATUS_INACCESIBLE, detail=f"propietario_ilegible | {owner_page_diagnostic(driver)}")
-    if _same_person(owner, persona):
-        return record(STATUS_YA_ASIGNADO, propietario=owner)
-    if _owner_in(owner, SKIP_OWNERS):
-        return record(STATUS_COLA_EXCLUIDA, propietario=owner)
-    panel_detail = ""
-    if _owner_in(owner, ingreso_owners):
-        if press_pick_up(driver) != "clicked":
-            return record(STATUS_PICKUP_ERROR, propietario=owner, detail="sin_boton_pickup")
-        if not _wait_owner_out_of_queue(driver, ingreso_owners, OWNER_VERIFY_TIMEOUT_SECONDS):
-            owner = _reread_owner_after_refresh(driver, timeout_seconds)
-            if not owner or _owner_in(owner, ingreso_owners):
-                return record(STATUS_PICKUP_ERROR, propietario=owner, detail="propietario_no_cambio")
-        # El panel "Contact Client" post-pickup se guarda best-effort sin
-        # escribir marcas: la distribución no documenta comentarios. Ventana
-        # corta + sin recarga: el lote no frena ~40 s por lead sin panel —
-        # los pendientes se reintentan en el barrido diferido del final de
-        # la corrida con la espera completa. Si no quedó guardado (render
-        # tardío, pestaña no cubierta, error) queda señalado en detalle
-        # para revisión manual — antes salía "reasignado" con el Save sin
-        # apretar y nadie se enteraba.
-        panel_outcome = save_contact_panel_if_present(
-            driver, timeout_seconds, wait_seconds=6, reload_when_missing=False
-        )
-        if not _panel_outcome_saved(panel_outcome):
-            panel_detail = f"panel:{panel_outcome} — revisar Save manual"
-    outcome = reassign_owner(driver, persona, timeout_seconds)
-    return record(outcome, propietario=owner, detail=panel_detail)
+    try:
+        owner = _read_record_owner(driver, timeout_seconds, screenshot_directory, logger, lead_id)
+        if not owner:
+            return record(STATUS_INACCESIBLE, detail=f"propietario_ilegible | {owner_page_diagnostic(driver)}")
+        if _same_person(owner, persona):
+            return record(STATUS_YA_ASIGNADO, propietario=owner)
+        if _owner_in(owner, SKIP_OWNERS):
+            return record(STATUS_COLA_EXCLUIDA, propietario=owner)
+        panel_detail = ""
+        if _owner_in(owner, ingreso_owners):
+            if press_pick_up(driver) != "clicked":
+                return record(STATUS_PICKUP_ERROR, propietario=owner, detail="sin_boton_pickup")
+            if not _wait_owner_out_of_queue(driver, ingreso_owners, OWNER_VERIFY_TIMEOUT_SECONDS):
+                owner = _reread_owner_after_refresh(driver, timeout_seconds)
+                if not owner or _owner_in(owner, ingreso_owners):
+                    return record(STATUS_PICKUP_ERROR, propietario=owner, detail="propietario_no_cambio")
+            # El panel "Contact Client" post-pickup se guarda best-effort sin
+            # escribir marcas: la distribución no documenta comentarios. Ventana
+            # corta + sin recarga: el lote no frena ~40 s por lead sin panel —
+            # los pendientes se reintentan en el barrido diferido del final de
+            # la corrida con la espera completa. Si no quedó guardado (render
+            # tardío, pestaña no cubierta, error) queda señalado en detalle
+            # para revisión manual — antes salía "reasignado" con el Save sin
+            # apretar y nadie se enteraba.
+            panel_outcome = save_contact_panel_if_present(
+                driver, timeout_seconds, wait_seconds=6, reload_when_missing=False
+            )
+            if not _panel_outcome_saved(panel_outcome):
+                panel_detail = f"panel:{panel_outcome} — revisar Save manual"
+        outcome = reassign_owner(driver, persona, timeout_seconds)
+        return record(outcome, propietario=owner, detail=panel_detail)
+    finally:
+        # La ficha se abrió en una workspace tab nueva de la consola: se
+        # cierra siempre para no acumular tabs donde el panel CTI puede
+        # montarse en segundo plano. Si open_record falló no llega acá —
+        # la tab activa podría ser otra cosa y no se toca.
+        close_console_tab(driver)
 
 
 def _format_lookup_diag(diagnostics: dict) -> str:
@@ -343,29 +351,32 @@ def simulate_one_lead(
         logger.error("Lead inaccesible: lead=%s motivo=%s", mask_lead_id(lead_id), type(error).__name__)
         return record(STATUS_PRUEBA_INACCESIBLE, detail=type(error).__name__)
 
-    owner = _read_record_owner(driver, timeout_seconds, screenshot_directory, logger, lead_id)
-    if not owner:
-        return record(STATUS_PRUEBA_INACCESIBLE, detail=f"propietario_ilegible | {owner_page_diagnostic(driver)}")
-    if _same_person(owner, persona):
-        return record(STATUS_PRUEBA_YA_ASIGNADO, propietario=owner)
-    if _owner_in(owner, SKIP_OWNERS):
-        return record(STATUS_PRUEBA_COLA_EXCLUIDA, propietario=owner)
+    try:
+        owner = _read_record_owner(driver, timeout_seconds, screenshot_directory, logger, lead_id)
+        if not owner:
+            return record(STATUS_PRUEBA_INACCESIBLE, detail=f"propietario_ilegible | {owner_page_diagnostic(driver)}")
+        if _same_person(owner, persona):
+            return record(STATUS_PRUEBA_YA_ASIGNADO, propietario=owner)
+        if _owner_in(owner, SKIP_OWNERS):
+            return record(STATUS_PRUEBA_COLA_EXCLUIDA, propietario=owner)
 
-    # Tanto la cola de ingreso como otro propietario reasignarían: la
-    # simulación solo verifica que el nombre destino existe en el lookup.
-    # ``diagnostics`` vuelca qué mostraba el desplegable si la opción no
-    # aparece — el dato que explica un "nombre no encontrado".
-    diagnostics: dict = {}
-    outcome = verify_persona_option(driver, persona, timeout_seconds, diagnostics)
-    if outcome == "reasignacion_error:opcion":
-        detail = _format_lookup_diag(diagnostics)
-        return record(STATUS_PRUEBA_NOMBRE_NO_ENCONTRADO, propietario=owner, detail=detail)
-    if outcome != "opcion_ok":
-        paso = outcome.split(":", 1)[-1]
-        return record(f"{STATUS_PRUEBA_ERROR}:{paso}", propietario=owner)
-    if _owner_in(owner, ingreso_owners):
-        return record(STATUS_PRUEBA_PICKUP_Y_REASIGNAR, propietario=owner)
-    return record(STATUS_PRUEBA_REASIGNAR, propietario=owner)
+        # Tanto la cola de ingreso como otro propietario reasignarían: la
+        # simulación solo verifica que el nombre destino existe en el lookup.
+        # ``diagnostics`` vuelca qué mostraba el desplegable si la opción no
+        # aparece — el dato que explica un "nombre no encontrado".
+        diagnostics: dict = {}
+        outcome = verify_persona_option(driver, persona, timeout_seconds, diagnostics)
+        if outcome == "reasignacion_error:opcion":
+            detail = _format_lookup_diag(diagnostics)
+            return record(STATUS_PRUEBA_NOMBRE_NO_ENCONTRADO, propietario=owner, detail=detail)
+        if outcome != "opcion_ok":
+            paso = outcome.split(":", 1)[-1]
+            return record(f"{STATUS_PRUEBA_ERROR}:{paso}", propietario=owner)
+        if _owner_in(owner, ingreso_owners):
+            return record(STATUS_PRUEBA_PICKUP_Y_REASIGNAR, propietario=owner)
+        return record(STATUS_PRUEBA_REASIGNAR, propietario=owner)
+    finally:
+        close_console_tab(driver)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -571,7 +582,10 @@ def main(argv: list[str] | None = None) -> int:
             for r in pendientes:
                 try:
                     open_record(driver, config, r["lead_id"], timeout_seconds)
-                    outcome = save_contact_panel_if_present(driver, timeout_seconds)
+                    try:
+                        outcome = save_contact_panel_if_present(driver, timeout_seconds)
+                    finally:
+                        close_console_tab(driver)
                 except (TimeoutException, WebDriverException, ValueError):
                     continue
                 if _panel_outcome_saved(outcome):

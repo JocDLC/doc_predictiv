@@ -32,9 +32,11 @@ from monitor_store import default_state, save_state, validate_bandejas
 try:
     import sinteticos as sim
     import test_run_distribucion_queue as dist_tests
+    import test_run_laboratory_queue as lab_tests
 except ImportError:  # corrida por id: python -m unittest tests.test_adversarial_navegador
     from tests import sinteticos as sim
     from tests import test_run_distribucion_queue as dist_tests
+    from tests import test_run_laboratory_queue as lab_tests
 
 pendiente = sim.pendiente
 EDGE = ("edge", Path("msedge.exe"))
@@ -374,6 +376,271 @@ class AlertasYWhatsAppAdversarialTests(unittest.TestCase):
                 document_wa_sent.mark_confirmed(store, campana, lead, "motivo sintético")
             despues = store.get_operation(campana, lead)["send_status"]
         self.assertEqual(despues, antes, "la operación quedó confirmada sin su reserva")
+
+
+class LaboratorioEnvioAdversarialTests(unittest.TestCase):
+    """Escalera de confirmación del envío WhatsApp (toast → Relacionado →
+    recarga + Relacionado → un reintento): cada caso ataca el riesgo de
+    duplicar el mensaje o de dejar al lead en un estado intermedio opaco."""
+
+    def test_a01_un_crash_en_el_clic_del_reintento_deja_el_lead_bloqueado(self):
+        """El reintento también reserva antes de clicar: si el proceso muere
+        entre la reserva y el clic, la próxima corrida lo ve indeterminado —
+        jamás un reenvío a ciegas."""
+        import run_laboratory_queue as lab
+
+        class CrashaEnReintento(lab_tests.FakeBrowser):
+            def guarded_click_whatsapp(self, expected_lead_id):
+                if self.wa_clicks >= 1:
+                    raise RuntimeError("proceso muerto entre reserva y clic")
+                return super().guarded_click_whatsapp(expected_lead_id)
+
+        with TemporaryDirectory() as tmp:
+            store = lab_tests.tmp_store(tmp)
+            browser = CrashaEnReintento(lab_tests.ar_fields(), toast=False)
+            with self.assertRaises(RuntimeError):
+                lab.send_for_lead(
+                    browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv"
+                )
+            blocked, reason = store.is_blocked("camp-adv", lab_tests.LEAD["lead_id"])
+        self.assertTrue(blocked)
+        self.assertIn("reserva", reason, "la reserva del clic debe seguir bloqueando")
+
+    def test_a02_un_reload_fallido_no_habilita_el_reintento(self):
+        """Recarga que explota: la ausencia no quedó probada → no hay
+        reenvío. El lead queda terminal y la evidencia guarda el error."""
+        import run_laboratory_queue as lab
+        from selenium.common.exceptions import WebDriverException
+
+        class RecargaRota(lab_tests.FakeBrowser):
+            def reload(self, timeout):
+                super().reload(timeout)
+                raise WebDriverException("sesión caída al recargar")
+
+        with TemporaryDirectory() as tmp:
+            store = lab_tests.tmp_store(tmp)
+            browser = RecargaRota(lab_tests.ar_fields(), toast=False)
+            outcome = lab.send_for_lead(
+                browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv"
+            )
+            op = store.get_operation("camp-adv", lab_tests.LEAD["lead_id"])
+        self.assertEqual(browser.wa_clicks, 1, "reenvió sin haber probado la ausencia")
+        self.assertEqual(outcome["status"], "documentado_wa_no_confirmado")
+        evidence = json.loads(op.get("evidence") or "{}")
+        estado = (evidence.get("related_post_recarga") or {}).get("state", "")
+        self.assertTrue(estado.startswith("error:"), estado)
+
+    def test_a03_un_estado_ambiguo_post_recarga_nunca_habilita_reintento(self):
+        """``sin_tab`` (la lista ni siquiera se pudo leer) no prueba la
+        ausencia: el flujo jamás reenvía sobre una lectura inconclusa."""
+        import run_laboratory_queue as lab
+
+        with TemporaryDirectory() as tmp:
+            store = lab_tests.tmp_store(tmp)
+            browser = lab_tests.FakeBrowser(lab_tests.ar_fields(), toast=False)
+            browser.related = [{"state": "sin_lista"}, {"state": "sin_tab"}]
+            outcome = lab.send_for_lead(
+                browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv"
+            )
+        self.assertEqual(browser.wa_clicks, 1, "sin_tab habilitó un reenvío a ciegas")
+        self.assertEqual(outcome["status"], "documentado_wa_no_confirmado")
+
+    def test_a04_el_rechequeo_post_recarga_rescata_un_indeterminado(self):
+        """Señales contradictorias, pero la fila fresca aparece tras
+        recargar: el re-chequeo confirma sin reenviar."""
+        import run_laboratory_queue as lab
+
+        with TemporaryDirectory() as tmp:
+            store = lab_tests.tmp_store(tmp)
+            browser = lab_tests.FakeBrowser(
+                lab_tests.ar_fields(),
+                evidences=[
+                    {"outcome": "indeterminado", "reason": "senales_contradictorias", "events": []}
+                ],
+            )
+            browser.related = [
+                {"state": "sin_lista"},
+                {
+                    "state": "confirmado",
+                    "row": ["a4n", "Jose", "17/12/2026 12:00", "Waiting Whatsapp Confirmation"],
+                },
+            ]
+            outcome = lab.send_for_lead(
+                browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv"
+            )
+        self.assertEqual(outcome["status"], "documentado_enviado")
+        self.assertEqual(browser.wa_clicks, 1, "confirmado por re-chequeo no debe reenviar")
+
+
+class CierreDeTabsAdversarialTests(unittest.TestCase):
+    """Ataques al cierre de workspace tabs (corrida 17-dic: ~15 tabs viejas
+    hicieron que el panel CTI montara su contenido en segundo plano).
+
+    El peligro del feature es cerrar lo que no es: una "x" ajena (toast,
+    tabset interno, tab inactiva), un diálogo confirmado por error, o una
+    acción cosmética matando la corrida desde un ``finally``."""
+
+    def test_ct01_la_x_solo_se_clickea_colgando_de_una_tab_activa(self):
+        """Contrato del selector: un cierre suelto (toast, modal, tabset
+        interno como Detalles/Relacionado) no tiene ancestro tab activa —
+        el clic exige ``ancestors(closer).some(isActiveConsoleTab)``."""
+        import lead_monitor
+
+        script = lead_monitor.CONSOLE_TAB_CLOSE_SCRIPT
+        self.assertIn("ancestors(closer, 14).some(isActiveConsoleTab)", script)
+        orden = script.index("ancestors(closer, 14).some(isActiveConsoleTab)")
+        clic = script.index("closer.click()")
+        self.assertLess(orden, clic, "el clic debe exigir la tab activa antes")
+
+    def test_ct02_una_tab_inactive_no_cuenta_como_activa(self):
+        """La clase ``inactive`` contiene "active" de substring: sin el borde
+        de palabra ``\\b`` una tab inactiva pasaría por activa y su "x" se
+        clickearía sobre la ficha equivocada."""
+        import lead_monitor
+
+        self.assertIn(r"\bactive\b", lead_monitor.CONSOLE_TAB_CLOSE_SCRIPT)
+
+    def test_ct03_el_confirmador_nunca_acepta_cancelar(self):
+        """El diálogo "cambios sin guardar" ofrece Cancelar además de
+        Descartar/Salir: aceptar Cancelar aborta el cierre y deja el modal
+        abierto bloqueando la ficha — peor que la tab suelta."""
+        import lead_monitor
+
+        script = lead_monitor.CONSOLE_TAB_DISMISS_SCRIPT
+        self.assertNotIn("cancelar", script)
+        self.assertNotIn("cancel", script)
+
+    def test_ct04_solo_controles_clicables_cierran_la_tab(self):
+        """Un div suelto con texto "close" en el DOM no es candidato: los
+        closers se limitan a button/[role=button]/icon/span/a."""
+        import lead_monitor
+
+        self.assertIn(
+            "el.matches('button, [role=\"button\"], lightning-primitive-icon, lightning-icon, span, a')",
+            lead_monitor.CONSOLE_TAB_CLOSE_SCRIPT,
+        )
+
+    def test_ct05_sin_tab_activa_no_se_busca_dialogo_ni_se_toca_nada(self):
+        """Respuestas hostiles del eval (None, basura, 'sin_cierre'): sin
+        clic previo no hay confirmación que aceptar — el dismiss solo corre
+        tras un 'clicked' real."""
+        import lead_monitor
+
+        for outcome_hostil in (None, "sin_tab_activa", "sin_cierre", {}, 0):
+            with patch("lead_monitor.execute_in_any_frame", return_value=outcome_hostil) as ejec:
+                resultado = lead_monitor.close_console_tab(Mock())
+            self.assertNotIn(resultado, ("cerrada", "cerrada_confirmada"), outcome_hostil)
+            self.assertEqual(ejec.call_count, 1, f"{outcome_hostil!r} no debió disparar el dismiss")
+
+    def test_ct06_una_excepcion_en_la_x_no_mata_la_corrida(self):
+        """El cierre corre desde ``finally``: si el eval explota con algo que
+        no es WebDriverException (canal CDP cortado, driver raro), igual
+        vuelve 'error' — una acción cosmética jamás mata el lote."""
+        import lead_monitor
+
+        for excepcion in (RuntimeError("cdp caido"), AttributeError("driver raro"), ValueError("x")):
+            with patch("lead_monitor.execute_in_any_frame", side_effect=excepcion):
+                self.assertEqual(lead_monitor.close_console_tab(Mock()), "error")
+
+    def test_ct07_un_error_en_el_dismiss_no_revierte_el_cierre(self):
+        """La tab ya se clickeó: si la búsqueda del diálogo explota, el
+        resultado es 'cerrada' igual — no hay reintento ni propagación."""
+        import lead_monitor
+
+        with patch(
+            "lead_monitor.execute_in_any_frame",
+            side_effect=["clicked", RuntimeError("dom se fue")],
+        ):
+            self.assertEqual(lead_monitor.close_console_tab(Mock()), "cerrada")
+
+    def test_ct08_el_lead_termina_registrado_aunque_la_tab_explote(self):
+        """Lead procesado OK pero el cierre devuelve 'error': el entry sale
+        con su status real — el fracaso cosmético no se confunde con un
+        fallo del lead."""
+        import run_distribucion_queue as dist
+
+        with TemporaryDirectory() as tmp:
+            results = Path(tmp) / "res.json"
+            driver = dist_tests.FakeDriver()
+            driver.execute_script = Mock(side_effect=RuntimeError("cdp caido"))
+            with patch.multiple(
+                dist,
+                open_record=Mock(),
+                wait_record_owner=Mock(return_value="Ana Perez"),
+            ):
+                entry = dist.distribute_one_lead(
+                    driver,
+                    dist_tests.LEAD,
+                    dist_tests.CONFIG,
+                    dist_tests.INGRESO,
+                    results,
+                    Path(tmp) / "caps",
+                    Mock(),
+                    "run_adv",
+                )
+            self.assertEqual(entry["status"], "ya_asignado")
+            self.assertEqual(
+                json.loads(results.read_text(encoding="utf-8"))[0]["status"], "ya_asignado"
+            )
+
+    def test_ct09_si_la_ficha_no_abre_la_tab_activa_es_ajena_y_no_se_cierra(self):
+        """``open_record`` que explota deja activa cualquier tab (la cola,
+        la ficha previa del operario): cerrar ahí destruiría trabajo ajeno.
+        El close nunca corre si la ficha no llegó a abrirse."""
+        import run_distribucion_queue as dist
+        from selenium.common.exceptions import TimeoutException
+
+        cerrar = Mock()
+        with TemporaryDirectory() as tmp:
+            with patch.multiple(
+                dist,
+                open_record=Mock(side_effect=TimeoutException("wedge")),
+                close_console_tab=cerrar,
+                capture_failure=Mock(return_value=Path(tmp) / "cap.png"),
+            ):
+                entry = dist.distribute_one_lead(
+                    dist_tests.FakeDriver(),
+                    dist_tests.LEAD,
+                    dist_tests.CONFIG,
+                    dist_tests.INGRESO,
+                    Path(tmp) / "res.json",
+                    Path(tmp) / "caps",
+                    Mock(),
+                    "run_adv",
+                )
+        self.assertEqual(entry["status"], "lead_inaccesible")
+        cerrar.assert_not_called()
+
+    def test_ct10_cada_lead_cierra_aunque_el_procesamiento_explote(self):
+        """reassign_owner levanta WebDriverException a mitad del lead: el
+        finally cierra la tab igual — una ficha que falla no puede dejar
+        su tab acumulada empeorando el render del panel del siguiente."""
+        import run_distribucion_queue as dist
+        from selenium.common.exceptions import WebDriverException
+
+        cerrar = Mock(return_value="cerrada")
+        with TemporaryDirectory() as tmp:
+            with (
+                patch.multiple(
+                    dist,
+                    open_record=Mock(),
+                    wait_record_owner=Mock(return_value="Ana Perez"),
+                    reassign_owner=Mock(side_effect=WebDriverException("boom")),
+                    close_console_tab=cerrar,
+                ),
+                self.assertRaises(WebDriverException),
+            ):
+                dist.distribute_one_lead(
+                    dist_tests.FakeDriver(),
+                    {**dist_tests.LEAD, "persona": "Otro Destino"},
+                    dist_tests.CONFIG,
+                    dist_tests.INGRESO,
+                    Path(tmp) / "res.json",
+                    Path(tmp) / "caps",
+                    Mock(),
+                    "run_adv",
+                )
+        cerrar.assert_called_once()
 
 
 if __name__ == "__main__":

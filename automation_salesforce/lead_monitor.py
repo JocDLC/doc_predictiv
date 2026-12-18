@@ -644,10 +644,13 @@ def close_console_tab(driver) -> str:
     "Contact Client" puede renderizar en una pestaña en segundo plano, lejos
     de su Save (outcome ``panel_otra_tab_sin_save``). Best-effort — fuera de
     consola o sin cierre en la tab → ``sin_tab_activa``; excepción → ``error``.
+
+    Nunca propaga: corre desde ``finally`` en el loop del lote y una acción
+    cosmética no puede matar la corrida ni pisar el resultado del lead.
     """
     try:
         outcome = execute_in_any_frame(driver, CONSOLE_TAB_CLOSE_SCRIPT)
-    except WebDriverException:
+    except Exception:
         return "error"
     if outcome != "clicked":
         return outcome or "sin_tab_activa"
@@ -655,7 +658,7 @@ def close_console_tab(driver) -> str:
     try:
         if execute_in_any_frame(driver, CONSOLE_TAB_DISMISS_SCRIPT) == "confirmado":
             return "cerrada_confirmada"
-    except WebDriverException:
+    except Exception:
         pass
     return "cerrada"
 
@@ -953,6 +956,37 @@ def _encargada_termino_recien(
             if end < minutes <= end + grace_minutes:
                 return True
     return False
+
+
+def _equipo_end_cerrada_hoy(
+    equipo: list[dict] | None,
+    moment: datetime | None = None,
+    bandeja: str | set[str] | None = None,
+) -> str | None:
+    """Último ``end`` ("HH:MM") que ya cerró hoy entre las franjas del
+    equipo que cubren la bandeja — el espejo de
+    ``franja_end_cerrada_hoy`` para franjas de encargadas."""
+    if not equipo:
+        return None
+    wanted = None
+    if bandeja is not None:
+        wanted = {bandeja} if isinstance(bandeja, str) else set(bandeja)
+    now = moment or datetime.now().astimezone()
+    minutes = now.hour * 60 + now.minute
+    latest = -1
+    for member in equipo:
+        for slot in member.get("franjas") or []:
+            if wanted is not None and not (set(slot.get("bandejas") or []) & wanted):
+                continue
+            try:
+                end = int(str(slot["end"])[:2]) * 60 + int(str(slot["end"])[3:5])
+            except (KeyError, ValueError, IndexError):
+                continue
+            if end <= minutes:
+                latest = max(latest, end)
+    if latest < 0:
+        return None
+    return f"{latest // 60:02d}:{latest % 60:02d}"
 
 
 def _bandeja_code(bandeja) -> str | None:

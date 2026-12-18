@@ -17,6 +17,41 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Agregado — Botón global "⏹ Detener" para cortar cualquier operación
+
+- Nuevo endpoint `POST /api/operations/stop {operation}`: kill directo del
+  árbol del runner (`taskkill /T /F`), limpieza de sus encoladas en
+  `pending_operations`, release del titular `op-<pid>` en el testigo sin
+  esperar el TTL y broadcast SSE `operation/detenido`. `apertura` corre
+  en hilo (sin proceso): se detiene con un `threading.Event` cooperativo
+  chequeado entre leads.
+- Botón único en el header de `documentador_predictivo.html`, visible en
+  todas las secciones mientras `/status` reporte algo corriendo o
+  encolado; `confirm()` nativo antes de matar. Los resultados por lead ya
+  persistidos se conservan; solo se pierde el lead en vuelo.
+- Cambio OpenSpec: `boton-detener-operaciones`.
+
+### Corregido — Envíos WhatsApp del laboratorio muertos en silencio con la ventana oculta
+
+- **Causa raíz**: Windows/Edge marca una ventana totalmente cubierta como
+  ocluida y le congela el repintado — con la pestaña sin renderizar, el
+  clic en "Send To Whatsapp" no disparaba NADA (corrida 17-dic: 15/25
+  leads en `documentado_wa_no_confirmado`, ~80s cada uno, que solo
+  fallaban cuando nadie miraba la ventana del bot). El navegador dedicado
+  ya traía flags anti-suspensión; faltaba `CalculateNativeWinOcclusion`,
+  que se agrega a `launch_persistent_browser`.
+- **Escalera de confirmación** en `send_for_lead` (antes se cortaba en
+  toast → Relacionado): si ambos fallan, la página se recarga y se relee
+  Relacionado — la lista podía estar congelada desde antes del envío, y
+  solo esa doble ausencia prueba que el mensaje no salió. Recién ahí se
+  reintenta el envío UNA vez (rearmado + reserva + reclic + confirmación
+  completa); `indeterminado`, `sin_tab` o error de recarga jamás habilitan
+  el reenvío, y el reintento revalida la identidad del registro antes de
+  clicar — nunca un envío en la ficha equivocada ni un tercer clic.
+- Reglas permanentes: `tests.test_run_laboratory_queue.SendRetryLadderTests`,
+  `tests.test_browser_factory.BrowserFactoryTests.test_launch_persistent_browser_disables_window_occlusion`
+  y `tests.test_adversarial_navegador.LaboratorioEnvioAdversarialTests`.
+
 ### Corregido — La distribución ya no deja una tab de consola abierta por lead
 
 - **Cada `open_record` abría una workspace tab nueva y nadie la cerraba**:
@@ -30,8 +65,13 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
   Detalles/Relacionado, que no tienen cierre— y acepta el diálogo de
   "cambios sin guardar" si Salesforce lo muestra. Si `open_record` falló,
   no se cierra nada (la tab activa podría ser otra cosa).
-- Reglas permanentes: `tests.test_lead_monitor.ConsoleTabCloseTests` y los
-  casos de cierre en `tests.test_run_distribucion_queue.RunMainGuardTests`.
+- **El cierre nunca propaga**: corre desde `finally` y una acción cosmética
+  no puede matar la corrida ni pisar el resultado del lead.
+- Reglas permanentes: `tests.test_lead_monitor.ConsoleTabCloseTests`, los
+  casos de cierre en `tests.test_run_distribucion_queue.RunMainGuardTests`
+  y `tests.test_adversarial_navegador.CierreDeTabsAdversarialTests`
+  (ct01–ct10: "x" ajena, tab inactiva, "Cancelar" del diálogo, excepciones
+  hostiles y cierre por lead aunque el procesamiento explote).
 
 ### Agregado — Selección masiva en la tabla de Distribuir
 

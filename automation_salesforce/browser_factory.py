@@ -79,7 +79,11 @@ def launch_persistent_browser(
             # La pestaña de Salesforce no puede suspenderse ni tener sus
             # timers estrangulados: cuando Edge la "duerme", el CDP deja de
             # responder y el monitor pierde la conexión (navegador_trabado).
-            "--disable-features=msEfficiencyMode,msSleepingTabs,msEdgeSleepingTabs",
+            # + CalculateNativeWinOcclusion: una ventana totalmente cubierta
+            # congela el repintado (la pestaña deja de responder aunque siga
+            # viva) — el clic en "Send To Whatsapp" no disparaba nada cuando
+            # nadie miraba la ventana del bot (corrida 17-dic).
+            "--disable-features=msEfficiencyMode,msSleepingTabs,msEdgeSleepingTabs,CalculateNativeWinOcclusion",
             "--disable-background-timer-throttling",
             "--disable-backgrounding-occluded-windows",
             "--disable-renderer-backgrounding",
@@ -294,12 +298,42 @@ ATTACH_SESSION_TIMEOUT_SECONDS = 60
 PAGE_LOAD_TIMEOUT_SECONDS = 120
 
 
-def _kill_orphaned_driver_processes() -> None:
-    """Libera una creación de sesión colgada cerrando los drivers Chromium."""
-    for executable_name in ("msedgedriver.exe", "chromedriver.exe"):
+def _driver_child_pids() -> set[int]:
+    """PIDs de drivers Chromium hijos directos de este proceso (Windows)."""
+    if os.name != "nt":
+        return set()
+    try:
+        out = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                '(Get-CimInstance Win32_Process -Filter "ParentProcessId='
+                + str(os.getpid())
+                + '" | Where-Object { $_.Name -in \'msedgedriver.exe\',\'chromedriver.exe\' }).ProcessId',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {int(token) for token in out.stdout.split() if token.isdigit()}
+
+
+def _kill_orphaned_driver_processes(orphan_pids: set[int]) -> None:
+    """Libera una creación de sesión colgada matando solo SUS drivers.
+
+    El ``taskkill /IM`` anterior tumbaba TODOS los msedgedriver de la
+    máquina: las sesiones sanas del monitor y los attaches ajenos en
+    vuelo morían con 10054 — un solo attach colgado wedgeaba en cascada
+    todo lo demás. Acá se apunta por PID a los drivers que nacieron como
+    hijos de este attach.
+    """
+    for pid in orphan_pids:
         try:
             subprocess.run(
-                ["taskkill", "/IM", executable_name, "/F"],
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
                 capture_output=True,
                 timeout=10,
             )
@@ -315,18 +349,37 @@ def _create_driver_with_timeout(constructor, options, timeout_seconds: float):
     libera solo; el proceso del runner puede continuar y salir limpio.
     """
     result: dict = {}
+    prev_pids = _driver_child_pids()
+    abandonado = threading.Event()
 
     def _work() -> None:
         try:
             result["driver"] = constructor(options=options)
         except BaseException as error:  # noqa: BLE001 — se propaga abajo
             result["error"] = error
+            return
+        # El attach ya fue dado por muerto: si el constructor devuelve
+        # tarde, su driver nació después del snapshot del kill por PID —
+        # hilo y sesión quedaban huérfanos para siempre. Se cierra acá.
+        if abandonado.is_set():
+            try:
+                result["driver"].quit()
+            except Exception:  # noqa: BLE001 — un quit roto no importa ya
+                pass
+            result.clear()
 
     thread = threading.Thread(target=_work, daemon=True)
     thread.start()
     thread.join(timeout_seconds)
     if thread.is_alive():
-        _kill_orphaned_driver_processes()
+        abandonado.set()
+        _kill_orphaned_driver_processes(_driver_child_pids() - prev_pids)
+        tardio = result.get("driver")
+        if tardio is not None:
+            try:
+                tardio.quit()
+            except Exception:  # noqa: BLE001 — un quit roto no importa ya
+                pass
         raise RuntimeError(f"La creación de la sesión no respondió en {timeout_seconds} s.")
     if "error" in result:
         raise result["error"]

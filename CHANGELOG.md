@@ -17,6 +17,26 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — Wedge en cascada: un attach colgado mataba los drivers de las sesiones sanas
+
+- **Causa raíz**: `_kill_orphaned_driver_processes` ejecutaba
+  `taskkill /IM msedgedriver.exe /F` — mataba TODOS los drivers Chromium
+  de la máquina cuando UNA creación de sesión colgaba. La matanza incluía
+  el driver de la sesión viva del monitor y los de attaches ajenos en
+  vuelo (fallaban con WinError 10054) — cada wedge tumbaba monitor,
+  apertura y distribución juntos (18-dic, cascada repetida).
+- **Fix**: snapshot de PIDs de drivers hijos del proceso antes del attach
+  (`_driver_child_pids` vía `Get-CimInstance`); al timeout solo se mata
+  `taskkill /PID <pid> /T /F` de los drivers nuevos de ese attach. El
+  constructor que devuelve DESPUÉS del timeout hace `quit()` de su propia
+  sesión tardía (flag `abandoned`) — sin ella nacía un driver huérfano
+  invisible para el kill (caso adversarial).
+- **Regla permanente**: `tests/test_browser_factory.py` —
+  `test_kill_orphaned_solo_mata_el_driver_huerfano`,
+  `test_kill_orphaned_mata_todos_los_huerfanos_y_respeta_ajenos`,
+  `test_driver_tardio_cierra_su_propia_sesion_al_abandonarla` y
+  `test_sin_drivers_nuevos_no_se_invoca_taskkill`.
+
 ### Agregado — Botón global "⏹ Detener" para cortar cualquier operación
 
 - Nuevo endpoint `POST /api/operations/stop {operation}`: kill directo del

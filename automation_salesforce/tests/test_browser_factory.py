@@ -83,6 +83,82 @@ class BrowserFactoryTests(unittest.TestCase):
             _create_driver_with_timeout(lambda options: time.sleep(5), object(), 0.05)
         kill.assert_called_once()
 
+    def test_kill_orphaned_solo_mata_el_driver_huerfano(self):
+        """Un attach colgado no puede matar los drivers de las sesiones
+        sanas: el ``taskkill /IM msedgedriver.exe /F`` global tumbaba al
+        monitor y a otros attaches en vuelo — cada wedge cascada
+        (18-dic: apertura+monitor+distribución cayendo juntas). El kill
+        apunta solo a los PIDs de drivers hijos nuevos de este proceso."""
+        with (
+            patch(
+                "browser_factory._driver_child_pids",
+                side_effect=[{100}, {100, 200}],
+            ),
+            patch("browser_factory.subprocess.run") as run,
+        ):
+            try:
+                _create_driver_with_timeout(lambda options: time.sleep(5), object(), 0.05)
+            except RuntimeError:
+                pass
+        self.assertEqual(run.call_count, 1)
+        command = run.call_args.args[0]
+        self.assertIn("/PID", command)
+        self.assertIn("200", [str(part) for part in command])
+        self.assertNotIn("/IM", command)
+        self.assertNotIn("msedgedriver.exe", [str(part) for part in command])
+
+    def test_kill_orphaned_mata_todos_los_huerfanos_y_respeta_ajenos(self):
+        """Con dos drivers nacidos del attach colgado ambos mueren; los
+        de sesiones preexistentes (monitor, otro attach) quedan intactos."""
+        with (
+            patch(
+                "browser_factory._driver_child_pids",
+                side_effect=[{100, 101}, {100, 101, 200, 300}],
+            ),
+            patch("browser_factory.subprocess.run") as run,
+        ):
+            try:
+                _create_driver_with_timeout(lambda options: time.sleep(5), object(), 0.05)
+            except RuntimeError:
+                pass
+        matados = {
+            str(call.args[0][call.args[0].index("/PID") + 1])
+            for call in run.call_args_list
+            if "/PID" in call.args[0]
+        }
+        self.assertEqual(matados, {"200", "300"})
+
+    def test_driver_tardio_cierra_su_propia_sesion_al_abandonarla(self):
+        """El constructor que devuelve DESPUÉS del timeout deja un driver
+        huérfano invisible para el kill por PID (spawneó tras el segundo
+        snapshot): el hilo mismo hace ``quit()`` de esa sesión tardía."""
+        driver = FakeDriver()
+
+        def tardio(options):
+            time.sleep(0.2)
+            return driver
+
+        with (
+            patch("browser_factory._driver_child_pids", side_effect=[set(), set()]),
+            patch("browser_factory.subprocess.run"),
+            self.assertRaisesRegex(RuntimeError, "no respondió"),
+        ):
+            _create_driver_with_timeout(tardio, object(), 0.05)
+        time.sleep(0.3)
+        self.assertTrue(driver.quit_called, "la sesión tardía quedó viva: huérfano permanente")
+
+    def test_sin_drivers_nuevos_no_se_invoca_taskkill(self):
+        """Si la enumeración de hijos no devuelve nada (PowerShell caído,
+        driver que nunca spawneó) no hay taskkill — pero el timeout se
+        reporta igual: el attach colgado nunca pasa por sano."""
+        with (
+            patch("browser_factory._driver_child_pids", side_effect=[set(), set()]),
+            patch("browser_factory.subprocess.run") as run,
+            self.assertRaisesRegex(RuntimeError, "no respondió"),
+        ):
+            _create_driver_with_timeout(lambda options: time.sleep(5), object(), 0.05)
+        run.assert_not_called()
+
     def test_driver_creation_propagates_constructor_errors(self):
         def broken(options):
             raise ValueError("falló")
@@ -303,6 +379,18 @@ class BrowserFactoryTests(unittest.TestCase):
             launch_persistent_browser(Path("msedge.exe"), Path("perfil"), "127.0.0.1:9222")
         command = popen.call_args.args[0]
         self.assertEqual(command[-1], "about:blank")
+
+    def test_launch_persistent_browser_disables_window_occlusion(self):
+        """Windows marca una ventana totalmente cubierta como ocluida y le
+        congela el renderizado: con la pestaña sin repintar, el clic en
+        "Send To Whatsapp" no dispara nada — 0 eventos de toast y la lista
+        Relacionado congelada (corrida del 17-dic: 15 envíos en silencio
+        que solo fallaban cuando nadie miraba la ventana del bot)."""
+        with patch("browser_factory.subprocess.Popen") as popen:
+            launch_persistent_browser(Path("msedge.exe"), Path("perfil"), "127.0.0.1:9222")
+        command = popen.call_args.args[0]
+        features = next(arg for arg in command if arg.startswith("--disable-features="))
+        self.assertIn("CalculateNativeWinOcclusion", features)
 
     def test_close_stuck_targets_closes_only_newtab_pages(self):
         """Solo targets internos desechables: nunca la app ni Salesforce."""

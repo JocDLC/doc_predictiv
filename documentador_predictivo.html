@@ -933,6 +933,11 @@
           </div>
           <div id="distAperturaPanel" class="hidden" style="margin:8px 0"></div>
           <div id="distSummary" class="hint" style="margin:8px 0"></div>
+          <div class="actions" style="margin:8px 0">
+            <button class="btn small" id="distSelectAll">Seleccionar todos</button>
+            <button class="btn small" id="distSelectNone">Quitar selección</button>
+            <span class="hint" id="distSelectedCount"></span>
+          </div>
           <div class="monitor-table-wrap"><table class="dist-table" id="distTable"></table></div>
           <details id="distWhatsappCard" class="hidden" style="margin-top:10px">
             <summary style="cursor:pointer;font-weight:600">Reasignación WhatsApp</summary>
@@ -2085,6 +2090,21 @@ const DASH_COLAS = [
   { code: "lectura", label: "Lectura", color: "#475569", success: new Set(["leido"]), noop: new Set(["sin_campo"]), prod: false },
 ];
 const DASH_COLA = Object.fromEntries(DASH_COLAS.map(c => [c.code, c]));
+// Qué muestra cada pestaña del detalle: se ve siempre, también cuando la
+// sección está vacía — así "sin resultados" no confunde ("¿está roto?").
+const DASH_SECTION_INFO = {
+  resumen: "Agregado del período: horas delegadas, vigilancia, leads gestionados, éxito y volumen de todas las tareas juntas.",
+  documentar: "Cada lead que el bot documentó en Salesforce con su estado (guardado, parcial, error) y el tiempo por lead.",
+  cierre: "Leads procesados por el cierre: cerrado verificado, ya cerrado, revisión o error, con su tiempo.",
+  distribucion: "Leads repartidos a las encargadas: reasignado o ya asignado, a nombre de quién quedó y cuánto tardó.",
+  apertura: "QUALIF que entraron cuando nadie cubría la bandeja (nocturnos, fines de semana, feriados), tomados desde 'Recoger QUALIF fuera de horario' en la vista Monitor: estado de la toma y si ya se distribuyeron.",
+  laboratorio: "Evaluaciones del Laboratorio sobre leads de muestra: documentado + WhatsApp, bloqueado o error, por motor. No cuenta como producción.",
+  lectura: "Verificación de intentos — solo lectura (botón 'Verificar intentos' en la vista Cierres): el bot abrió cada lead y leyó su campo de intentos sin escribir nada. Muestra leído, sin campo o error por lead.",
+};
+
+function dashSectionInfo(code) {
+  return DASH_SECTION_INFO[code] || "";
+}
 const DASH_STATUS_LABELS = {
   guardado: "guardado", parcial: "guardado parcial", omitido: "omitido", error: "error",
   cerrado_verificado: "cerrado verificado", ya_cerrado: "ya estaba cerrado",
@@ -2583,8 +2603,10 @@ function dashRenderRuns() {
   const box = $("dashRuns");
   if (dashSection === "monitor") { dashRenderMonitor(); return; }
   const entries = dashDetailEntries();
+  const info = dashSectionInfo(dashSection);
+  const infoHtml = info ? `<p class="hint" style="padding:8px 4px 0">${escapeHTML(info)}</p>` : "";
   if (!entries.length) {
-    box.innerHTML = '<p class="hint" style="padding:10px 4px">Sin resultados para esos filtros.</p>';
+    box.innerHTML = infoHtml + '<p class="hint" style="padding:10px 4px">Sin resultados para esos filtros.</p>';
     return;
   }
   const panel = dashSection === "resumen" ? dashResumenPanel(entries) : dashSectionPanel(dashSection, entries);
@@ -2597,7 +2619,7 @@ function dashRenderRuns() {
   const maxAt = items => items.reduce((m, e) => (e.at > m ? e.at : m), "");
   const keys = [...runs.keys()].sort((a, b) => maxAt(runs.get(b)).localeCompare(maxAt(runs.get(a))));
   const shown = keys.slice(0, dashRunLimit);
-  box.innerHTML = panel + shown.map(key => {
+  box.innerHTML = infoHtml + panel + shown.map(key => {
     const items = runs.get(key);
     const cola = DASH_COLA[items[0].cola];
     const counts = {};
@@ -5215,6 +5237,16 @@ async function connectBotEvents() {
       }
       return;
     }
+    // Los resultados de la toma viajan con type 'lead_result' (el spread
+    // {"type":"monitor",**event} del servidor pisa el literal): el aviso
+    // no puede quedar tras el filtro de type 'monitor'.
+    if (event.type === "lead_result") {
+      if (event.status === "tomado") {
+        monitorBeep();
+        showMonitorBanner("Se asignó un lead a tu usuario — revisá Salesforce.");
+      }
+      return;
+    }
     if (event.type !== "monitor") return;
     if (event.status === "cycle_start") {
       monitorCycleRunning = true;
@@ -6435,6 +6467,13 @@ function renderDistTable() {
     distPreviewRows[Number(input.dataset.i)].persona = input.value.trim();
     saveDistPreview();
   }));
+  updateDistCount();
+}
+
+function updateDistCount() {
+  const selected = distPreviewRows.filter(row => row.include && row.valid).length;
+  $("distSelectedCount").textContent = `${selected} seleccionados`;
+  saveDistPreview();
 }
 
 // ---------- Reparto equitativo ----------
@@ -6874,6 +6913,14 @@ $("distModo").addEventListener("change", () => {
 $("distEquipoAdd").addEventListener("click", addDistEquipoPersona);
 $("distEquipoNombre").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); addDistEquipoPersona(); } });
 $("distCalcular").addEventListener("click", calcularReparto);
+$("distSelectAll").addEventListener("click", () => {
+  distPreviewRows.forEach(row => { row.include = row.valid; });
+  renderDistTable();
+});
+$("distSelectNone").addEventListener("click", () => {
+  distPreviewRows.forEach(row => { row.include = false; });
+  renderDistTable();
+});
 $("distAperturaBtn").addEventListener("click", distAperturaCargar);
 $("distExportar").addEventListener("click", () => descargarDistExcel("distribucion"));
 $("distExportarWa").addEventListener("click", () => descargarDistExcel("whatsapp"));

@@ -112,6 +112,72 @@ class AislamientoAdversarialTests(base._EstadoDelServidor):
         sonda.assert_called_once()
         self.assertTrue(hasattr(ui_server, "last_ok_cycle_monotonic"), "falta el registro del último ciclo correcto")
 
+    def _preview_confirmable(self, ids) -> None:
+        ui_server.apertura_previews["previa-adversarial"] = {
+            "bandeja": "AR",
+            "desde": "2026-12-01T00:00",
+            "hasta": "2026-12-02T00:00",
+            "elegibles": set(ids),
+            "creado": time.monotonic(),
+            "consumido": False,
+        }
+
+    def _invariantes_de_salida(self):
+        """Ni la pausa global ni el lock de ciclo pueden quedar tomados."""
+        self.assertFalse(ui_server.monitor_cycle_active, "la pausa global quedó clavada (run_activo eterno)")
+        self.assertTrue(ui_server.cycle_lock.acquire(blocking=False), "el lock de ciclo quedó tomado")
+        ui_server.cycle_lock.release()
+
+    def test_i15_el_adjunte_roto_del_confirm_no_clava_la_pausa_global(self):
+        """Si el navegador no se deja adjuntar en apertura_confirm, la falla
+        original se propaga (nada de UnboundLocalError por 'testigo' sin
+        asignar) y monitor_cycle_active vuelve a False — con el flag clavado
+        todos los runners quedan pausados para siempre."""
+        ids = sim.leads_sinteticos(2)
+        self._preview_confirmable(ids)
+        with (
+            base._monitor_aislado() as raiz,
+            patch("ui_server._apertura_bandeja", return_value=BANDEJA),
+            patch("ui_server._apertura_store_dir", return_value=raiz / "apertura"),
+            patch("ui_server._attach_monitor_driver", side_effect=base._fallo_de_adjunte()),
+        ):
+            with self.assertRaises(Exception) as ctx:
+                ui_server.apertura_confirm(base._config(), "previa-adversarial", ids)
+        self.assertNotIsInstance(ctx.exception, NameError)
+        self._invariantes_de_salida()
+
+    def test_i16_un_lote_que_no_se_puede_crear_tampoco_clava_la_pausa(self):
+        """Un fallo de disco en create_lote ocurre antes del try interno:
+        mismo invariante — pausa global y lock liberados."""
+        ids = sim.leads_sinteticos(2)
+        self._preview_confirmable(ids)
+        with (
+            base._monitor_aislado() as raiz,
+            patch("ui_server._apertura_bandeja", return_value=BANDEJA),
+            patch("ui_server._apertura_store_dir", return_value=raiz / "apertura"),
+            patch("ui_server.apertura_store") as almacen,
+        ):
+            almacen.create_lote.side_effect = OSError("disco lleno")
+            with self.assertRaises(OSError):
+                ui_server.apertura_confirm(base._config(), "previa-adversarial", ids)
+        self._invariantes_de_salida()
+
+    def test_i17_un_acquire_que_falla_en_preview_libera_el_lock_de_ciclo(self):
+        """acquire_wait puede lanzar (lease SQLite ocupado): si sale antes
+        del try, el cycle_lock queda tomado para siempre y mata preview,
+        confirm y el ciclo del monitor."""
+        rango = (datetime(2026, 12, 1), datetime(2026, 12, 2))
+        with (
+            base._monitor_aislado(),
+            patch("ui_server._apertura_bandeja", return_value=BANDEJA),
+            patch("ui_server.parse_apertura_range", return_value=rango),
+            patch("ui_server.TURNOS_ACTIVOS", True, create=True),
+            patch("ui_server.acquire_wait", side_effect=RuntimeError("lease ocupada")),
+        ):
+            with self.assertRaises(RuntimeError):
+                ui_server.apertura_preview(base._config(), "AR", "a", "b")
+        self._invariantes_de_salida()
+
 
 class TestigoEnElProductoAdversarialTests(base._EstadoDelServidor):
     """Fase 3: el código real cede el navegador entre leads y nunca a mitad."""
@@ -244,9 +310,12 @@ class TestigoEnElProductoAdversarialTests(base._EstadoDelServidor):
 
         with TemporaryDirectory() as tmp, base._monitor_aislado():
             ruta = Path(tmp) / "browser_lease.sqlite3"
+            abiertos: list = []
 
             def abrir(_config=None):
-                return browser_lease.BrowserLease(ruta)
+                lease = browser_lease.BrowserLease(ruta)
+                abiertos.append(lease)
+                return lease
 
             bot = threading.Thread(
                 target=lambda: dist_tests.MainCycleMetricsTests._run_main(
@@ -268,6 +337,10 @@ class TestigoEnElProductoAdversarialTests(base._EstadoDelServidor):
                     ui_server.monitor_tick(base._config())
                 bot.join(60)
                 total = time.perf_counter() - inicio
+            # Sin este cierre el tempfile no se puede borrar en Windows:
+            # el handle sqlite sigue vivo hasta que el GC recolecta el lease.
+            for lease in abiertos:
+                lease.close()
         self.assertFalse(bot.is_alive(), "el bot no terminó")
         ordenados = sorted(tramos, key=lambda tramo: tramo[1])
         pisadas = [(a, b) for a, b in zip(ordenados, ordenados[1:]) if a[0] != b[0] and b[1] < a[2]]

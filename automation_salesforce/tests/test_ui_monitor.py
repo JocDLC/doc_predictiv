@@ -380,6 +380,16 @@ check('banner visible al asignar',
 es.onmessage({ data: JSON.stringify({ type: 'monitor', status: 'no_verificado', bandeja: 'AR' }) });
 check('sin beep en no_verificado', beepCount() === beforeBeeps + 1);
 
+// 7b) El broadcast real del servidor para una toma viaja con type
+//     'lead_result' (el spread {"type":"monitor",**event} lo pisa): el
+//     banner/beep no puede quedar tras el filtro type==='monitor' — caso
+//     15-dic, el aviso nunca llegó.
+__elements['monitorBanner'].classList.add('hidden');
+es.onmessage({ data: JSON.stringify({ type: 'lead_result', status: 'tomado', bandeja: 'AR', entry: { lead_id: '00Q1' } }) });
+check('beep al asignar (lead_result)', beepCount() === beforeBeeps + 2);
+check('banner visible al asignar (lead_result)',
+  !__elements['monitorBanner']._classes.has('hidden') && __elements['monitorBanner'].textContent.includes('lead'));
+
 // 8) Pérdida del canal: indicador visible y se recupera solo.
 es.onerror();
 check('conexión perdida visible', !__elements['connLost']._classes.has('hidden'));
@@ -571,6 +581,30 @@ check('informe sin métricas devuelve vacío',
   distSummaryMessage(null, 'Distribución', 0) === '' &&
   distSummaryMessage({}, 'Distribución', 0) === '');
 
+// 16d) Distribuir replica la selección masiva de Laboratorio: el reparto
+//      persiste include=false en las filas destildadas y sin estos botones
+//      hay que re-marcar fila por fila (38 leads el 17-dic).
+distPreviewRows.length = 0;
+distPreviewRows.push(
+  { leadId: '00Q000000000001AAA', nombre: 'A', persona: 'P', valid: true, include: false },
+  { leadId: '00Q000000000002AAA', nombre: 'B', persona: 'P', valid: true, include: false },
+  { leadId: '', nombre: 'C', persona: 'P', valid: false, include: false });
+check('distSelectAll conectado',
+  typeof __elements['distSelectAll'].listeners['click'] === 'function');
+check('distSelectNone conectado',
+  typeof __elements['distSelectNone'].listeners['click'] === 'function');
+__elements['distSelectAll'].listeners['click']();
+check('seleccionar todos marca las válidas',
+  distPreviewRows[0].include === true && distPreviewRows[1].include === true);
+check('seleccionar todos respeta las excluidas',
+  distPreviewRows[2].include === false);
+check('contador refleja la selección',
+  __elements['distSelectedCount'].textContent.includes('2'));
+__elements['distSelectNone'].listeners['click']();
+check('quitar selección destilda todas', distPreviewRows.every(r => !r.include));
+check('contador vuelve a cero',
+  __elements['distSelectedCount'].textContent.includes('0'));
+
 // 16b) Laboratorio: informe final por motor + incidentes por motivo de bloqueo.
 const labReport = labSummaryMessage({
   engines: { selenium: { sample_size: 3, statuses: { documentado_enviado: 2, bloqueado: 1 },
@@ -590,6 +624,19 @@ check('informe del lab lista incidentes por motivo',
   labReport.includes('no pidió WhatsApp'));
 check('informe del lab sin métricas devuelve vacío',
   labSummaryMessage(null, []) === '' && labSummaryMessage({}, []) === '');
+
+// 16c) Cada pestaña del detalle explica qué muestra — clave en Apertura
+//      y Lectura, que no son autoexplicativas ("¿por qué está vacío?").
+check('apertura explica el origen de sus leads',
+  dashSectionInfo('apertura').includes('QUALIF') && dashSectionInfo('apertura').includes('nadie cubr'));
+check('apertura indica dónde se corre',
+  dashSectionInfo('apertura').includes('Monitor'));
+check('lectura explica la verificación de intentos',
+  dashSectionInfo('lectura').includes('Verificar intentos') && dashSectionInfo('lectura').includes('solo lectura'));
+check('las secciones productivas tienen su texto',
+  dashSectionInfo('documentar').length > 10 && dashSectionInfo('cierre').length > 10
+  && dashSectionInfo('distribucion').length > 10 && dashSectionInfo('resumen').length > 10);
+check('sección desconocida no tiene texto', dashSectionInfo('xyz') === '');
 
 // 17) Laboratorio: la columna de contacto es obligatoria y la opción de
 //     incluir leads sin preferencia declarada viaja en la cola.

@@ -303,6 +303,113 @@ class UiServerApiTests(unittest.TestCase):
                 time.sleep(0.01)
             restart.assert_called_once()
 
+    def _post_json(self, path, payload, token="token-x"):
+        body = json.dumps(payload).encode()
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}",
+            data=body,
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        if token:
+            request.add_header("X-Bot-Token", token)
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read())
+
+    def test_stop_operation_requires_token(self):
+        status, payload = self._post_json("/api/operations/stop", {"operation": "distribucion"}, token=None)
+        self.assertEqual(status, 403)
+
+    def test_stop_unknown_operation_returns_409(self):
+        status, payload = self._post_json("/api/operations/stop", {"operation": "distribucion"})
+        self.assertEqual(status, 409)
+        self.assertIn("error", payload)
+
+    def test_stop_kills_runner_tree_and_clears_its_queue(self):
+        """El stop mata el árbol del runner, saca sus encoladas y libera el
+        titular '<op>-<pid>' del testigo — el caso que dejaba la app
+        bloqueada en 'corriendo' para siempre."""
+        import ui_server
+        from browser_lease import lease_path
+
+        with TemporaryDirectory() as tmp:
+            config = {"ui_output_directory": str(Path(tmp) / "ui_output")}
+            runner = unittest.mock.Mock()
+            runner.poll.return_value = None
+            runner.pid = 424242
+            ui_server.running_operations["distribucion"] = runner
+            ui_server.pending_operations.append(
+                {"route": "/run-distribucion", "operation": "distribucion"}
+            )
+            ui_server.pending_operations.append(
+                {"route": "monitor_check", "operation": "monitor_check"}
+            )
+            taskkills = []
+            # El runner retiene el turno como "distribucion-<pid>": al
+            # detenerlo el titular debe quedar libre, no esperar el TTL.
+            testigo_previo = ui_server.open_lease(config)
+            self.assertTrue(testigo_previo.try_acquire("distribucion-424242", "bot"))
+            try:
+                with (
+                    patch("ui_server.load_config", return_value=config),
+                    patch(
+                        "ui_server.subprocess.run",
+                        side_effect=lambda cmd, **kw: taskkills.append(cmd),
+                    ),
+                ):
+                    status, payload = self._post_json(
+                        "/api/operations/stop", {"operation": "distribucion"}
+                    )
+                pending_snapshot = list(ui_server.pending_operations)
+                running_snapshot = dict(ui_server.running_operations)
+            finally:
+                ui_server.running_operations.clear()
+                ui_server.pending_operations.clear()
+                testigo_previo.close()
+
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["status"], "detenido")
+            self.assertEqual(running_snapshot, {})
+            # Solo las encoladas de la operación se limpian; las ajenas quedan.
+            self.assertEqual(
+                pending_snapshot,
+                [{"route": "monitor_check", "operation": "monitor_check"}],
+            )
+            kill = next((c for c in taskkills if c and c[0] == "taskkill"), None)
+            self.assertIsNotNone(kill)
+            self.assertIn("424242", kill)
+            self.assertIn("/T", kill)
+            # El titular del runner quedó libre sin esperar el TTL.
+            import sqlite3
+
+            conn = sqlite3.connect(str(lease_path(config)), timeout=5)
+            try:
+                holder = conn.execute("SELECT holder FROM lease WHERE id = 1").fetchone()[0]
+            finally:
+                conn.close()
+            self.assertIsNone(holder)
+
+    def test_stop_queued_only_operation_detaches_without_kill(self):
+        """La operación encolada se descarta sin necesidad de matar nada."""
+        import ui_server
+
+        ui_server.pending_operations.append(
+            {"route": "/run-distribucion", "operation": "distribucion"}
+        )
+        try:
+            with patch("ui_server.subprocess.run") as run:
+                status, payload = self._post_json(
+                    "/api/operations/stop", {"operation": "distribucion"}
+                )
+        finally:
+            ui_server.pending_operations.clear()
+        self.assertEqual(status, 200)
+        self.assertEqual(ui_server.pending_operations, [])
+        run.assert_not_called()
+
     def test_restart_browser_opens_only_the_missing_tabs(self):
         import ui_server
 

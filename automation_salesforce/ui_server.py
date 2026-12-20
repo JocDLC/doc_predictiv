@@ -650,6 +650,11 @@ class AperturaLecturaFallida(RuntimeError):
 
 apertura_previews: dict[str, dict] = {}
 apertura_previews_lock = threading.Lock()
+# Detención cooperativa de la recogida QUALIF: corre en un hilo del
+# servidor (sin proceso que matar), así que el stop levanta el flag y el
+# loop corta entre leads.
+apertura_stop = threading.Event()
+apertura_activa = False
 APERTURA_PREVIEW_TTL_SECONDS = 600
 
 _APERTURA_ESTADO = {
@@ -798,7 +803,9 @@ def apertura_confirm(config: dict, preview_id: object, lead_ids: object) -> dict
     bandeja = _apertura_bandeja(state, preview["bandeja"])
     if not cycle_lock.acquire(blocking=False):
         raise AperturaOcupada("hay un ciclo u operación del monitor en curso; reintenta al finalizar")
-    global monitor_cycle_active
+    global monitor_cycle_active, apertura_activa
+    apertura_stop.clear()
+    apertura_activa = True
     try:
         monitor_cycle_active = True  # PAUSE_RUN_ACTIVO bloquea los runners
         store_dir = _apertura_store_dir(cfg)
@@ -819,6 +826,10 @@ def apertura_confirm(config: dict, preview_id: object, lead_ids: object) -> dict
             # apertura, misma prioridad que un bot pero detrás del monitor).
             testigo = open_lease(cfg) if TURNOS_ACTIVOS else None
             for lead_id in validos:
+                if apertura_stop.is_set():
+                    # Stop del botón global: los leads restantes quedan
+                    # pendientes en el lote para una recogida posterior.
+                    break
                 cortar_latido = acquire_wait(testigo, "apertura", "apertura", ESPERA_TURNO_SEGUNDOS)
                 if testigo is not None and cortar_latido is None:
                     resultados.append({"lead_id": lead_id, "estado": ESTADO_ERROR, "propietario": ""})
@@ -1533,6 +1544,55 @@ def enqueue_operation(route: str) -> int:
         {"type": "operation", "status": "encolado", "operation": operation, "position": len(pending_operations)}
     )
     return len(pending_operations)
+
+
+def stop_operation(operation: str, config: dict) -> tuple[int, dict]:
+    """Detiene una operación viva o encolada: kill del árbol del runner,
+    limpieza de sus encoladas y release del turno del testigo.
+
+    Kill directo, no flag cooperativo: un runner wedgeado nunca llega al
+    chequeo entre leads — el kill funciona siempre. Los resultados por
+    lead ya persistidos sobreviven; el lead en vuelo queda pendiente para
+    la próxima corrida. La "apertura" corre en un hilo del servidor (no
+    hay proceso que matar): se levanta un flag que el loop chequea entre
+    leads.
+    """
+    detuvo = False
+    if operation == "apertura":
+        if apertura_activa:
+            apertura_stop.set()
+            detuvo = True
+    with run_lock:
+        proc = running_operations.pop(operation, None)
+        encoladas = [item for item in pending_operations if item.get("operation") == operation]
+        if encoladas:
+            pending_operations[:] = [
+                item for item in pending_operations if item.get("operation") != operation
+            ]
+            detuvo = True
+    if proc is not None and proc.poll() is None:
+        detuvo = True
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                capture_output=True,
+                timeout=15,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+        # El titular "<op>-<pid>" del runner muerto queda libre al
+        # instante, sin esperar el TTL del testigo. Si el release falla el
+        # TTL termina liberando igual: nunca se rompe el flujo por esto.
+        try:
+            testigo = open_lease(config)
+            testigo.release(f"{operation}-{proc.pid}")
+            testigo.close()
+        except Exception:  # noqa: BLE001 — liberación best-effort
+            pass
+    if not detuvo:
+        return 409, {"error": "no hay operación en curso"}
+    broadcast_event({"type": "operation", "status": "detenido", "operation": operation})
+    return 200, {"status": "detenido", "operation": operation}
 
 
 def _drain_pending_locked() -> None:
@@ -2999,6 +3059,17 @@ def make_handler(token: str, config: dict | None = None):
                 # recargar código recién sincronizado sin taskkill.
                 self._send(200, {"status": "reiniciando el servidor"})
                 threading.Timer(0.4, _force_clean_exit).start()
+                return
+            if route == "/api/operations/stop":
+                payload = self._read_json_body()
+                if payload is None:
+                    return
+                operation = str((payload or {}).get("operation") or "").strip()
+                if not operation:
+                    self._send(400, {"error": "se esperaba {'operation': '<nombre>'}"})
+                    return
+                status, body = stop_operation(operation, config or load_config())
+                self._send(status, body)
                 return
             if route == "/api/restart-browser":
                 live = live_operations()

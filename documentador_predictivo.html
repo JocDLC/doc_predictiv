@@ -480,6 +480,7 @@
   <button class="btn lab-header-btn header-home-btn" id="headerHomeBtn" title="Volver al inicio">Inicio</button>
   <button class="btn lab-header-btn" id="openLaboratorio" title="Área de pruebas: envío de WhatsApp con agent-browser y Selenium">Laboratorio</button>
   <button class="btn lab-header-btn" id="headerMenuBtn" title="Productividad e impacto — informes de corridas del bot">Informes</button>
+  <button class="btn lab-header-btn hidden" id="headerStopBtn" title="Detiene la operación en curso al instante (los resultados parciales se conservan)">⏹ Detener</button>
 </header>
 <div id="connLost" class="hidden">Conexión perdida con el servidor del bot — reintentando…</div>
 <div id="taskQueue" class="hidden"><strong>Tareas encoladas — corre un bot a la vez</strong><ul id="taskQueueList"></ul></div>
@@ -5015,7 +5016,43 @@ const TASK_LABELS = {
   monitor_check: "Revisión manual del monitor",
   restart_browser: "Reiniciar navegador del bot",
   lectura: "Lectura de intentos",
+  apertura: "Recogida de QUALIF",
 };
+
+// Botón global "Detener": kill directo de la operación en curso o encolada.
+let stopTargetOp = null;
+
+function updateStopButton(status) {
+  const btn = $("headerStopBtn");
+  if (!btn) return;
+  const ops = Array.isArray(status.operations)
+    ? status.operations
+    : (status.running && status.operation ? [status.operation] : []);
+  const pend = status.pending_operations || [];
+  stopTargetOp = ops[0] || pend[0] || null;
+  btn.classList.toggle("hidden", !stopTargetOp);
+  if (stopTargetOp) btn.textContent = `⏹ Detener ${TASK_LABELS[stopTargetOp] || stopTargetOp}`;
+}
+
+async function stopRunningOperation() {
+  if (!stopTargetOp) return;
+  const nombre = TASK_LABELS[stopTargetOp] || stopTargetOp;
+  if (!confirm(`¿Detener "${nombre}"? Los leads ya procesados se conservan; el lead en curso queda pendiente para la próxima corrida.`)) return;
+  const btn = $("headerStopBtn");
+  btn.disabled = true;
+  try {
+    await monitorApi("/api/operations/stop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: stopTargetOp }),
+    });
+    refreshTaskQueue();
+  } catch (error) {
+    alert(`No se pudo detener: ${error.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
 
 async function refreshTaskQueue() {
   try {
@@ -5026,6 +5063,7 @@ async function refreshTaskQueue() {
     $("taskQueueList").innerHTML = pending
       .map(op => `<li>${escapeHTML(TASK_LABELS[op] || op)}</li>`)
       .join("");
+    updateStopButton(status);
   } catch { /* sin servidor: el panel queda como estaba */ }
 }
 
@@ -5331,6 +5369,7 @@ function showView(id) {
 $("openPrepare").addEventListener("click", () => showView("viewPrepare"));
 $("openDocument").addEventListener("click", () => showView("viewDocumentar"));
 $("headerHomeBtn").addEventListener("click", () => showView("viewHome"));
+$("headerStopBtn").addEventListener("click", stopRunningOperation);
 $("exportCorrections").addEventListener("click", downloadCorrections);
 $("importSnapshots").addEventListener("click", () => $("snapshotFile").click());
 $("snapshotFile").addEventListener("change", event => {

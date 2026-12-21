@@ -17,6 +17,46 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — Layout: la página se estiraba y cortaba en pantallas angostas
+
+- `.container` declaraba solo `max-width`/`margin: 0 auto`: como flex item
+  del `body` (`display:flex`), el margen `auto` desactiva
+  `align-items: stretch` y el contenedor se medía a `max-content`. La tabla
+  de leads del monitor (~1600px con sus 18 columnas) estiraba toda la
+  página y aparecía scroll horizontal de documento en pantallas <~1600px
+  (la notebook se veía cortada). Se agregó `width: 100%` al `.container`:
+  el ancho vuelve a ser el del viewport y la tabla sigue scrolleando dentro
+  de `.monitor-table-wrap`, como fue diseñado. Verificado con Selenium
+  headless a 900/1366/1920px. Regla permanente:
+  `tests.test_ui_layout`.
+
+### Agregado — Laboratorio: corridas históricas y ejes doc/envío/evidencia separados
+
+- **Selector de corrida** en Resultados del Laboratorio: la lista sale de
+  `/api/laboratorio/status` (`recent_runs`) y cada corrida se consulta con
+  `/api/laboratorio/results?run_id=…` (los resultados históricos nunca se
+  pisan entre corridas).
+- **Ejes separados**: la tabla muestra `Doc.`/`Envío`/`Evidencia` por lead
+  desde el journal (una operación documentada no afirma envío ni entrega).
+- **Intento calculado ≠ documentación escrita**: la línea de intento solo
+  aparece sin marca cuando `doc_status=confirmada` (o `documentado_enviado`
+  legado); en cualquier otro caso se muestra como `Previsto: <línea>`.
+- La API de resultados por corrida viaja con evidencia resumida
+  (`outcome`/`reason`); los eventos crudos del toast no salen del servidor.
+
+### Corregido — Matriz fixture del laboratorio: estímulos que faltaban y flakiness del harness
+
+- **Nuevos casos vivos** (A02/A10/A11): toast efímero que desaparece
+  (`fade`), botón `disabled`/`aria-disabled`, botón cubierto por overlay
+  del documento (`cubierto`, cero clics con `__fixtureClicks`), botón
+  oculto (`sin_boton`) y pestaña del laboratorio cerrada por el usuario
+  (bloquea, sin fallback).
+- **Flakiness del harness corregida**: el daemon agent-browser recordaba
+  labels de corridas previas (sesión única `lab-fixture-<puerto>`);
+  `driver.get` a mismo path con hash distinto no recargaba (query
+  `?r=<ts>`); el primer `armed` salía en falso sobre Edge frío
+  (calentamiento en `setUpClass`); `sleep(1)` → espera de `readyState`.
+
 ### Corregido — El cierre de tabs clickeaba la primera del DOM, no la activa
 
 - **Bug hallado en la prueba in-situ** (Edge real, consola Service Cloud):

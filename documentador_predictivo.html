@@ -32,7 +32,10 @@
   .brand-sub { font-size: 11px; font-weight: 700; letter-spacing: .08em; background: rgba(255,255,255,.18); border-radius: 999px; padding: 2px 9px; }
   header h1 { font-size: 18px; margin: 0; border-left: 1px solid rgba(255,255,255,.45); padding-left: 14px; }
   header .sub { font-size: 12px; opacity: .85; }
-  .container { max-width: 1200px; margin: 0 auto; padding: 16px 24px 60px; }
+  /* width:100% obligatorio: como flex item con margin:auto, align-items:stretch
+     no aplica y sin ancho propio el container se mide a max-content — una tabla
+     ancha (leads del monitor) estiraría toda la página en pantallas chicas. */
+  .container { width: 100%; max-width: 1200px; margin: 0 auto; padding: 16px 24px 60px; }
   .container.monitor-wide { max-width: none; padding-left: 20px; padding-right: 20px; }
   .home { max-width: 900px; margin: 48px auto; text-align: center; }
   .home h2 { font-size: 30px; font-weight: 700; margin: 0 0 10px; color: var(--heading); }

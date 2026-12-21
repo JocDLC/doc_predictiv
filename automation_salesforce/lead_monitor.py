@@ -426,24 +426,35 @@ function isActiveConsoleTab(element) {
 # Cierra la workspace tab activa de la consola: cada ``driver.get`` a la ficha
 # la abre como tab nueva que nadie cierra — con 15+ tabs viejas el panel CTI
 # "Contact Client" puede montarse en una pestaña en segundo plano sin Save
-# (outcome ``panel_otra_tab_sin_save``). Solo se clica la "x" cuyo ancestro es
-# una tab activa: los tabsets internos de la ficha (Detalles/Relacionado) no
-# tienen cierre propio.
+# (outcome ``panel_otra_tab_sin_save``). La tab se elige ANTES de buscar el
+# closer: en in-situ el chequeo por ancestros clickeó el primer closer del
+# DOM (la bandeja "LEADS ARG") porque contenedores compartidos como
+# ``SECTION.tabContent.active`` también matchean ``isActiveConsoleTab``.
+# Solo se cierra la tab marcada activa (clase + aria-selected real),
+# prefiriendo nivel workspace (``context-bar__item``) sobre subtabs.
 CONSOLE_TAB_CLOSE_SCRIPT = (
     _CONSOLE_TAB_HELPERS
     + r"""
-const closers = elements.filter(el => isVisible(el)
+const tabItems = elements.filter(el => isVisible(el)
+    && el.tagName === 'LI'
+    && /oneConsoleTabItem|tabItem/i.test(classOf(el)));
+const active = tabItems.filter(isActiveConsoleTab);
+const workspace = active.filter(el => /context-bar__item/i.test(classOf(el))
+    && !/sub-tabs__item/i.test(classOf(el)));
+const candidates = workspace.length ? workspace : active;
+const selected = candidates.find(el => el.getAttribute('aria-selected') === 'true'
+    || !!el.querySelector('[aria-selected="true"]')) || candidates[0];
+if (!selected) return 'sin_tab_activa';
+const descendants = [];
+collect(selected, new Set(), descendants);
+const closer = descendants.find(el => isVisible(el)
     && el.matches('button, [role="button"], lightning-primitive-icon, lightning-icon, span, a')
     && (/cerrar|close/i.test(normalize((el.getAttribute('title') || '') + ' '
         + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('data-label') || '')))
         || /\bclose\b/i.test(classOf(el))));
-for (const closer of closers) {
-    if (ancestors(closer, 14).some(isActiveConsoleTab)) {
-        closer.click();
-        return 'clicked';
-    }
-}
-return 'sin_tab_activa';
+if (!closer) return 'sin_cierre';
+closer.click();
+return 'clicked';
 """
 )
 

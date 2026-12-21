@@ -480,17 +480,34 @@ class CierreDeTabsAdversarialTests(unittest.TestCase):
     tabset interno, tab inactiva), un diálogo confirmado por error, o una
     acción cosmética matando la corrida desde un ``finally``."""
 
-    def test_ct01_la_x_solo_se_clickea_colgando_de_una_tab_activa(self):
-        """Contrato del selector: un cierre suelto (toast, modal, tabset
-        interno como Detalles/Relacionado) no tiene ancestro tab activa —
-        el clic exige ``ancestors(closer).some(isActiveConsoleTab)``."""
+    def test_ct01_la_x_solo_se_clickea_dentro_de_la_tab_activa(self):
+        """Contrato del selector (bug in-situ 18-dic): buscar closers
+        sueltos y chequear ``ancestors`` clickeó la PRIMERA tab del DOM
+        (la bandeja "LEADS ARG") — contenedores compartidos como
+        ``SECTION.tabContent.active`` también matchean "activo". El orden
+        correcto: elegir el tab-item activo primero, buscar el closer
+        DENTRO de él."""
         import lead_monitor
 
         script = lead_monitor.CONSOLE_TAB_CLOSE_SCRIPT
-        self.assertIn("ancestors(closer, 14).some(isActiveConsoleTab)", script)
-        orden = script.index("ancestors(closer, 14).some(isActiveConsoleTab)")
+        elegir = script.index("tabItems.filter(isActiveConsoleTab)")
+        dentro = script.index("collect(selected, new Set(), descendants)")
         clic = script.index("closer.click()")
-        self.assertLess(orden, clic, "el clic debe exigir la tab activa antes")
+        self.assertLess(elegir, dentro)
+        self.assertLess(dentro, clic, "el clic exige el closer dentro de la tab elegida")
+
+    def test_ct11_la_primera_tab_del_dom_no_es_la_activa(self):
+        """Réplica del bug in-situ: LEADS ARG era el primer item del DOM
+        y su closer ganaba por orden. La selección desempata por
+        ``aria-selected='true'`` (la tab realmente enfocada, propia o en
+        un descendiente) y por nivel workspace sobre subtab."""
+        import lead_monitor
+
+        script = lead_monitor.CONSOLE_TAB_CLOSE_SCRIPT
+        self.assertIn("aria-selected", script)
+        self.assertIn("context-bar__item", script)
+        self.assertIn("sub-tabs__item", script)
+        self.assertLess(script.index("aria-selected"), script.index("closer.click()"))
 
     def test_ct02_una_tab_inactive_no_cuenta_como_activa(self):
         """La clase ``inactive`` contiene "active" de substring: sin el borde

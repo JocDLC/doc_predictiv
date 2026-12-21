@@ -17,6 +17,35 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — El cierre de tabs clickeaba la primera del DOM, no la activa
+
+- **Bug hallado en la prueba in-situ** (Edge real, consola Service Cloud):
+  `CONSOLE_TAB_CLOSE_SCRIPT` buscaba closers sueltos y chequeaba
+  `ancestors(closer).some(isActiveConsoleTab)` — pero contenedores
+  compartidos como `SECTION.tabContent.active` también son "activos",
+  así que el primer closer en orden DOM ganaba: cerró la bandeja
+  "LEADS ARG" y dejó la ficha del lead abierta.
+- **Fix**: la tab se elige antes de buscar el closer — se filtran los
+  `li.oneConsoleTabItem` activos (clase `slds-is-active`/`active` +
+  `aria-selected` propio o descendiente), se prefiere nivel workspace
+  (`context-bar__item`) sobre subtab y el `aria-selected` real; el
+  closer se busca **dentro** de esa tab vía `collect`. Sin closer dentro
+  devuelve `sin_cierre`.
+- Regla permanente: `test_ct01` reescrito al nuevo contrato +
+  `test_ct11_la_primera_tab_del_dom_no_es_la_activa` (réplica del bug).
+- Re-verificación in-situ pendiente: la sesión de Salesforce del bot
+  venció durante la prueba (el target quedó en Login).
+
+### Cambiado — El presupuesto del toast de envío baja de 45s a 15s
+
+- La latencia real medida del toast de Salesforce es 1.8s–11.3s; esperar
+  45s solo se agotaba en fallos reales (~30s quemados por lead). Antes,
+  15s cortaba envíos válidos — hoy la escalera de confirmación
+  (Relacionado → recarga → reintento) revalida lo que el toast no alcance,
+  así que el presupuesto corto es seguro.
+- Regla permanente:
+  `tests.test_run_laboratory_queue.SendRetryLadderTests.test_presupuesto_toast_no_supera_15s`.
+
 ### Corregido — Wedge en cascada: un attach colgado mataba los drivers de las sesiones sanas
 
 - **Causa raíz**: `_kill_orphaned_driver_processes` ejecutaba
@@ -36,6 +65,34 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
   `test_kill_orphaned_mata_todos_los_huerfanos_y_respeta_ajenos`,
   `test_driver_tardio_cierra_su_propia_sesion_al_abandonarla` y
   `test_sin_drivers_nuevos_no_se_invoca_taskkill`.
+
+### Corregido — El cierre de franja garantiza un scan de drenaje aunque la gracia venza
+
+- **Causa raíz del lead huérfano del 17-dic** (`00QbD00000zJsKxUAK`,
+  ingresó 11:55 con franja AR hasta 11:59): la ventana de gracia
+  post-cierre era por tiempo (~`MONITOR_INTERVAL_SECONDS`) y el único
+  ciclo que la cubría se trabó 10 min en una sesión WebDriver muerta
+  (`MaxRetryError`). Al fallar, la gracia ya había vencido →
+  `fuera_de_horario` sin ningún scan posterior → el lead nunca apareció
+  ni como `detectado`.
+- La gracia pasa de ventana por tiempo a **obligación por evento**:
+  `drenajes_pendientes` persistido en `monitor_state.json`
+  (`{code: {franja_end, fecha, hecho}}`). Al cerrar una franja de una
+  bandeja habilitada sin scan posterior, queda marcada y el próximo tick
+  corre un ciclo de drenaje — sobrevive ciclos fallidos y reinicios del
+  servidor. El `bandeja_scan` completado la consume (`hecho`); una franja
+  nueva de la misma bandeja la limpia. Un scan post-cierre en ciclo
+  normal también registra el hecho — no hay drenaje redundante.
+- El drenaje es un `run_cycle` normal (cobertura por ingreso REQ-817,
+  `retry_pending_panel_saves`, `solo_listar` respetado); el evento
+  `cycle` del historial lleva `drenaje: true`.
+- Reglas permanentes: `tests.test_ui_server.DrenajePostCierreTests`
+  (6 casos: corre fuera de gracia, el ciclo trabado no lo consume, corre
+  una sola vez, sobrevive reinicio, franja nueva limpia, lectura en
+  `solo_listar`). `test_tick_pauses_outside_schedule` se reancló a
+  "franja de otra bandeja" — antes forzaba pausa con una franja cerrada
+  hoy, que ahora implica drenaje.
+- Cambio OpenSpec: `drenaje-post-cierre-franja`.
 
 ### Agregado — Botón global "⏹ Detener" para cortar cualquier operación
 

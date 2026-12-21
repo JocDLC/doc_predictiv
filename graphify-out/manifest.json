@@ -24,9 +24,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/browser_factory.py": {
-    "mtime": 1797604947.1354973,
-    "seen": 1797605391.4062686,
-    "ast_hash": "efb12f39c4855a48809c88049066c114",
+    "mtime": 1797788658.2533948,
+    "seen": 1797830102.6863952,
+    "ast_hash": "a6032b5b9a18edfc7259fdb3dcd88050",
     "semantic_hash": ""
   },
   "automation_salesforce/closure_store.py": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/lead_monitor.py": {
-    "mtime": 1797593928.971052,
-    "seen": 1797595197.7479177,
-    "ast_hash": "208ead59178584973c1fbfa9f527bbe5",
+    "mtime": 1797829916.4288206,
+    "seen": 1797830102.7011476,
+    "ast_hash": "ae36ce25506ceb6e431ec3e5a681337a",
     "semantic_hash": ""
   },
   "automation_salesforce/leads_ui.py": {
@@ -228,9 +228,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_browser_factory.py": {
-    "mtime": 1797604920.3499813,
-    "seen": 1797605391.4471235,
-    "ast_hash": "4d8bf326acf0a5f31a69de9a70490ccf",
+    "mtime": 1797788599.6218889,
+    "seen": 1797830102.7789886,
+    "ast_hash": "19f05fbcbf2231752b56fbc89bc6445e",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_closure_store.py": {
@@ -732,9 +732,9 @@
     "semantic_hash": ""
   },
   ".agents/rules/harness.md": {
-    "mtime": 1796840926.7791057,
-    "seen": 1796850723.667091,
-    "ast_hash": "3191228b509684a621ebf356f47cd5c7",
+    "mtime": 1797830051.775816,
+    "seen": 1797830103.0006604,
+    "ast_hash": "cf21453c453e65b1ac467619fd4cbe53",
     "semantic_hash": ""
   },
   ".agents/workflows/harness.md": {
@@ -756,9 +756,9 @@
     "semantic_hash": ""
   },
   ".codex/AGENTS.md": {
-    "mtime": 1796840926.8585975,
-    "seen": 1796850723.6676881,
-    "ast_hash": "977edd6f5b8486210cb4227d522597db",
+    "mtime": 1797830051.7798545,
+    "seen": 1797830103.0039773,
+    "ast_hash": "8e0e8f7b0fc93f6ce549bd3cc606ae96",
     "semantic_hash": ""
   },
   ".codex/skills/openspec-apply-change/SKILL.md": {
@@ -798,27 +798,27 @@
     "semantic_hash": ""
   },
   ".codex/skills/tdd/SKILL.md": {
-    "mtime": 1796840900.2859058,
-    "seen": 1796850723.6692107,
-    "ast_hash": "2790557798d940bd1752fe0c1db900fd",
+    "mtime": 1797788790.1876523,
+    "seen": 1797830103.0135243,
+    "ast_hash": "b822ab124401d5a83366acd597fe4bb6",
     "semantic_hash": ""
   },
   ".cursor/rules/harness.md": {
-    "mtime": 1796840926.6986394,
-    "seen": 1796850723.6692169,
-    "ast_hash": "02a73251f45dd65f1f495f9aee3d8431",
+    "mtime": 1797830051.738282,
+    "seen": 1797830103.0135343,
+    "ast_hash": "18b1b2615eab5da884512130479fb852",
     "semantic_hash": ""
   },
   ".devin/skills/tdd/SKILL.md": {
-    "mtime": 1796840900.205266,
-    "seen": 1796850723.6692204,
-    "ast_hash": "2790557798d940bd1752fe0c1db900fd",
+    "mtime": 1797788790.073454,
+    "seen": 1797830103.0135398,
+    "ast_hash": "b822ab124401d5a83366acd597fe4bb6",
     "semantic_hash": ""
   },
   ".windsurf/rules/harness.md": {
-    "mtime": 1796840926.6207888,
-    "seen": 1796850723.6692243,
-    "ast_hash": "47315cb66eb8c9952af6ec66654a347a",
+    "mtime": 1797830051.689582,
+    "seen": 1797830103.0135458,
+    "ast_hash": "10ffd1febbe95c40f099636a926e2b79",
     "semantic_hash": ""
   },
   ".windsurf/skills/openspec-apply-change/SKILL.md": {
@@ -858,9 +858,9 @@
     "semantic_hash": ""
   },
   ".windsurf/skills/tdd/SKILL.md": {
-    "mtime": 1796840900.246663,
-    "seen": 1796850723.6709065,
-    "ast_hash": "2790557798d940bd1752fe0c1db900fd",
+    "mtime": 1797788790.1309464,
+    "seen": 1797830103.0208952,
+    "ast_hash": "b822ab124401d5a83366acd597fe4bb6",
     "semantic_hash": ""
   },
   ".windsurf/workflows/nuevo-cambio.md": {
@@ -918,15 +918,15 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1796840885.25246,
-    "seen": 1796850723.672539,
-    "ast_hash": "99f9a09d3dc7f58e0a67ed51c7abff5f",
+    "mtime": 1797830051.6085095,
+    "seen": 1797830103.0330794,
+    "ast_hash": "bb6eff35b33d25b0e825f57f91487fe9",
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797605329.6812963,
-    "seen": 1797605391.585052,
-    "ast_hash": "3f9647a21f1387f1ad3298913b9177f6",
+    "mtime": 1797830467.9067667,
+    "seen": 1797830533.3763084,
+    "ast_hash": "0aba3568baa33c3790117ad73af0af13",
     "semantic_hash": ""
   },
   "MEMORY.md": {
@@ -1848,9 +1848,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/run_laboratory_queue.py": {
-    "mtime": 1797595013.184159,
-    "seen": 1797595197.7600622,
-    "ast_hash": "d2fc8b0c1810b9db48fc2b0ca69f659f",
+    "mtime": 1797829651.091102,
+    "seen": 1797830102.7490501,
+    "ast_hash": "a7ef773ef643a345d9ffbe6deb3360b4",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_agent_browser.py": {
@@ -1878,9 +1878,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_run_laboratory_queue.py": {
-    "mtime": 1797595013.2077935,
-    "seen": 1797595197.7946453,
-    "ast_hash": "50485113adf3bbb483a1993a70640700",
+    "mtime": 1797829592.9605303,
+    "seen": 1797830102.862816,
+    "ast_hash": "9378b4c9ae85f4bf36f466c629227f90",
     "semantic_hash": ""
   },
   "openspec/changes/endurecer-confirmacion-whatsapp-laboratorio/.openspec.yaml": {
@@ -1932,15 +1932,15 @@
     "semantic_hash": ""
   },
   "openspec/changes/endurecer-confirmacion-whatsapp-laboratorio/tasks.md": {
-    "mtime": 1795004013.841156,
-    "seen": 1795024808.5961344,
-    "ast_hash": "796dbf6060610e82cbbaf64a67fd1471",
+    "mtime": 1797830237.007466,
+    "seen": 1797830533.4024215,
+    "ast_hash": "4782338889f8bf14f3c9e1a71e749468",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_lab_fixture_live.py": {
-    "mtime": 1795008628.3072317,
-    "seen": 1795024808.4383302,
-    "ast_hash": "30b5331f580e435dbc46bf4bbae6cea6",
+    "mtime": 1797830003.3800673,
+    "seen": 1797830102.8236132,
+    "ast_hash": "b0807acf6b489ccbbed510447aaeeb2b",
     "semantic_hash": ""
   },
   "openspec/changes/endurecer-confirmacion-whatsapp-laboratorio/lab_debug_eval.py": {
@@ -1950,9 +1950,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/fixtures/laboratorio_whatsapp.html": {
-    "mtime": 1795005051.8362007,
-    "seen": 1795024808.5323496,
-    "ast_hash": "acce308d28c1ceb9c8f6986fcd602b75",
+    "mtime": 1797791600.915229,
+    "seen": 1797830103.0473356,
+    "ast_hash": "a8c9a723b048d5095fab572b1d326ece",
     "semantic_hash": ""
   },
   "automation_salesforce/apertura.py": {
@@ -2490,9 +2490,9 @@
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_adversarial_navegador.py": {
-    "mtime": 1797593878.252421,
-    "seen": 1797595197.7667618,
-    "ast_hash": "2ea760df1d64da42059ce35696e1e6f6",
+    "mtime": 1797829932.4533355,
+    "seen": 1797830102.774601,
+    "ast_hash": "a4b7fde6195be289699c56f3d99b447c",
     "semantic_hash": ""
   },
   "automation_salesforce/tests/test_adversarial_turnos.py": {
@@ -2634,9 +2634,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/resiliencia-navegador-turnos/PRUEBAS_ADVERSARIALES.md": {
-    "mtime": 1796840935.608728,
-    "seen": 1796850723.7144217,
-    "ast_hash": "97776c030950f46248210c6fc351a9ae",
+    "mtime": 1797788800.6356564,
+    "seen": 1797830103.2985435,
+    "ast_hash": "de1bf0c7e867cf1ecb93e6cce33191d3",
     "semantic_hash": ""
   },
   "openspec/changes/resiliencia-navegador-turnos/REGISTRO_ADVERSARIAL.md": {
@@ -2687,36 +2687,6 @@
     "ast_hash": "262ae5d4a3f2f741ea906d3bd6628141",
     "semantic_hash": ""
   },
-  "openspec/changes/boton-detener-operaciones/.openspec.yaml": {
-    "mtime": 1797595013.699125,
-    "seen": 1797595197.8287196,
-    "ast_hash": "3ed03469d892d3b7d493f154430e78f2",
-    "semantic_hash": ""
-  },
-  "openspec/changes/boton-detener-operaciones/design.md": {
-    "mtime": 1797595013.7011125,
-    "seen": 1797595197.9673042,
-    "ast_hash": "8a64b69eae889d7b8dafcb0e4c9812d3",
-    "semantic_hash": ""
-  },
-  "openspec/changes/boton-detener-operaciones/proposal.md": {
-    "mtime": 1797595013.7051265,
-    "seen": 1797595197.9673107,
-    "ast_hash": "b4159f0b03c63a0bf0bdb68d4268c877",
-    "semantic_hash": ""
-  },
-  "openspec/changes/boton-detener-operaciones/specs/detener-operaciones/spec.md": {
-    "mtime": 1797595013.7091784,
-    "seen": 1797595197.9673157,
-    "ast_hash": "6bdc5f2c389f6b2fd01ad9b36fa9c9f8",
-    "semantic_hash": ""
-  },
-  "openspec/changes/boton-detener-operaciones/tasks.md": {
-    "mtime": 1797595013.7127779,
-    "seen": 1797595197.9673202,
-    "ast_hash": "1d99e48d44035525c773ead3f4aaea08",
-    "semantic_hash": ""
-  },
   "openspec/changes/drenaje-post-cierre-franja/.openspec.yaml": {
     "mtime": 1797595013.716659,
     "seen": 1797595197.8324943,
@@ -2745,6 +2715,48 @@
     "mtime": 1797595114.5878887,
     "seen": 1797595198.0093026,
     "ast_hash": "dd724645ed21d097e751351d9d35631b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2025-12-20-boton-detener-operaciones/.openspec.yaml": {
+    "mtime": 1797595013.699125,
+    "seen": 1797830102.8957536,
+    "ast_hash": "3ed03469d892d3b7d493f154430e78f2",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2025-12-20-boton-detener-operaciones/design.md": {
+    "mtime": 1797595013.7011125,
+    "seen": 1797830103.060552,
+    "ast_hash": "8a64b69eae889d7b8dafcb0e4c9812d3",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2025-12-20-boton-detener-operaciones/proposal.md": {
+    "mtime": 1797595013.7051265,
+    "seen": 1797830103.0605593,
+    "ast_hash": "b4159f0b03c63a0bf0bdb68d4268c877",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2025-12-20-boton-detener-operaciones/specs/detener-operaciones/spec.md": {
+    "mtime": 1797595013.7091784,
+    "seen": 1797830103.0605648,
+    "ast_hash": "6bdc5f2c389f6b2fd01ad9b36fa9c9f8",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2025-12-20-boton-detener-operaciones/tasks.md": {
+    "mtime": 1797595013.7127779,
+    "seen": 1797830103.0605686,
+    "ast_hash": "1d99e48d44035525c773ead3f4aaea08",
+    "semantic_hash": ""
+  },
+  "openspec/specs/detener-operaciones/spec.md": {
+    "mtime": 1797790415.7124407,
+    "seen": 1797830103.3190818,
+    "ast_hash": "ad5022bc7f265f943703bcf75471a29d",
+    "semantic_hash": ""
+  },
+  "openspec/changes/endurecer-confirmacion-whatsapp-laboratorio/MATRIZ_RESULTADOS.md": {
+    "mtime": 1797830236.9064715,
+    "seen": 1797830533.40151,
+    "ast_hash": "a65ae6fc05bc29afbcdc4a6f208aafdd",
     "semantic_hash": ""
   }
 }

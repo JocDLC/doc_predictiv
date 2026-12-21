@@ -292,9 +292,7 @@ class UiServerApiTests(unittest.TestCase):
         import ui_server
 
         with patch("ui_server.restart_browser") as restart:
-            ui_server.pending_operations.append(
-                {"route": "restart_browser", "operation": "restart_browser"}
-            )
+            ui_server.pending_operations.append({"route": "restart_browser", "operation": "restart_browser"})
             with ui_server.run_lock:
                 ui_server._drain_pending_locked()
             self.assertEqual(ui_server.pending_operations, [])
@@ -341,12 +339,8 @@ class UiServerApiTests(unittest.TestCase):
             runner.poll.return_value = None
             runner.pid = 424242
             ui_server.running_operations["distribucion"] = runner
-            ui_server.pending_operations.append(
-                {"route": "/run-distribucion", "operation": "distribucion"}
-            )
-            ui_server.pending_operations.append(
-                {"route": "monitor_check", "operation": "monitor_check"}
-            )
+            ui_server.pending_operations.append({"route": "/run-distribucion", "operation": "distribucion"})
+            ui_server.pending_operations.append({"route": "monitor_check", "operation": "monitor_check"})
             taskkills = []
             # El runner retiene el turno como "distribucion-<pid>": al
             # detenerlo el titular debe quedar libre, no esperar el TTL.
@@ -360,9 +354,7 @@ class UiServerApiTests(unittest.TestCase):
                         side_effect=lambda cmd, **kw: taskkills.append(cmd),
                     ),
                 ):
-                    status, payload = self._post_json(
-                        "/api/operations/stop", {"operation": "distribucion"}
-                    )
+                    status, payload = self._post_json("/api/operations/stop", {"operation": "distribucion"})
                 pending_snapshot = list(ui_server.pending_operations)
                 running_snapshot = dict(ui_server.running_operations)
             finally:
@@ -396,14 +388,10 @@ class UiServerApiTests(unittest.TestCase):
         """La operación encolada se descarta sin necesidad de matar nada."""
         import ui_server
 
-        ui_server.pending_operations.append(
-            {"route": "/run-distribucion", "operation": "distribucion"}
-        )
+        ui_server.pending_operations.append({"route": "/run-distribucion", "operation": "distribucion"})
         try:
             with patch("ui_server.subprocess.run") as run:
-                status, payload = self._post_json(
-                    "/api/operations/stop", {"operation": "distribucion"}
-                )
+                status, payload = self._post_json("/api/operations/stop", {"operation": "distribucion"})
         finally:
             ui_server.pending_operations.clear()
         self.assertEqual(status, 200)
@@ -1586,9 +1574,7 @@ class UiServerMonitorTests(unittest.TestCase):
         ui_server.running_operations["documentacion"] = runner
         try:
             with patch("ui_server.start_manual_check") as check, patch("ui_server.TURNOS_ACTIVOS", False):
-                ui_server.pending_operations.append(
-                    {"route": "monitor_check", "operation": "monitor_check"}
-                )
+                ui_server.pending_operations.append({"route": "monitor_check", "operation": "monitor_check"})
                 with ui_server.run_lock:
                     ui_server._drain_pending_locked()
                 self.assertEqual(len(ui_server.pending_operations), 1)
@@ -1622,7 +1608,12 @@ class UiServerMonitorTests(unittest.TestCase):
                                 {
                                     "lead_id": "00Q000000000001AAA",
                                     "attempts": [
-                                        {"result": "No contesta", "date": "1/10/2026", "time": "10:00", "call_id": "MX-001"}
+                                        {
+                                            "result": "No contesta",
+                                            "date": "1/10/2026",
+                                            "time": "10:00",
+                                            "call_id": "MX-001",
+                                        }
                                     ],
                                 }
                             ],
@@ -1734,7 +1725,12 @@ class MonitorTickTests(unittest.TestCase):
         runner.poll.return_value = None
         ui_server.running_operations["documentacion"] = runner
         try:
-            with TemporaryDirectory() as tmp, self._enabled_state(tmp), patch("ui_server.detect_browser") as detect, patch("ui_server.TURNOS_ACTIVOS", False):
+            with (
+                TemporaryDirectory() as tmp,
+                self._enabled_state(tmp),
+                patch("ui_server.detect_browser") as detect,
+                patch("ui_server.TURNOS_ACTIVOS", False),
+            ):
                 events = ui_server.monitor_tick(self._config(tmp))
                 self.assertEqual(events, [])
                 detect.assert_not_called()
@@ -1950,9 +1946,7 @@ class MonitorTickTests(unittest.TestCase):
                     patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
                     patch(
                         "ui_server.create_driver",
-                        side_effect=BrowserAttachError(
-                            "El puerto de depuración parece trabado", wedged=True
-                        ),
+                        side_effect=BrowserAttachError("El puerto de depuración parece trabado", wedged=True),
                     ),
                     patch("ui_server.restart_browser") as restart,
                 ):
@@ -1978,9 +1972,7 @@ class MonitorTickTests(unittest.TestCase):
                     patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
                     patch(
                         "ui_server.create_driver",
-                        side_effect=BrowserAttachError(
-                            "El puerto de depuración parece trabado", wedged=True
-                        ),
+                        side_effect=BrowserAttachError("El puerto de depuración parece trabado", wedged=True),
                     ),
                     patch("ui_server.restart_browser") as restart,
                 ):
@@ -2006,9 +1998,7 @@ class MonitorTickTests(unittest.TestCase):
         from browser_lease import lease_path
 
         ui_server.consecutive_browser_failures = ui_server.AUTO_RESTART_AFTER_FAILURES - 1
-        ui_server.browser_started_monotonic = (
-            time.monotonic() - ui_server.AUTO_RESTART_COOLDOWN_SECONDS - 1
-        )
+        ui_server.browser_started_monotonic = time.monotonic() - ui_server.AUTO_RESTART_COOLDOWN_SECONDS - 1
         try:
             with TemporaryDirectory() as tmp, self._enabled_state(tmp):
                 config = self._config(tmp)
@@ -2027,9 +2017,7 @@ class MonitorTickTests(unittest.TestCase):
                     patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
                     patch(
                         "ui_server.create_driver",
-                        side_effect=BrowserAttachError(
-                            "El puerto de depuración parece trabado", wedged=True
-                        ),
+                        side_effect=BrowserAttachError("El puerto de depuración parece trabado", wedged=True),
                     ),
                     patch("ui_server.restart_browser", side_effect=spy),
                 ):
@@ -2055,9 +2043,7 @@ class MonitorTickTests(unittest.TestCase):
                     patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
                     patch(
                         "ui_server.create_driver",
-                        side_effect=BrowserAttachError(
-                            "El puerto de depuración parece trabado", wedged=True
-                        ),
+                        side_effect=BrowserAttachError("El puerto de depuración parece trabado", wedged=True),
                     ),
                     patch("ui_server.restart_browser") as restart,
                 ):
@@ -2995,9 +2981,7 @@ class DrenajePostCierreTests(unittest.TestCase):
         with TemporaryDirectory() as tmp, self._cerrada_state(tmp):
             state_path = self._state_path(tmp)
             state = self._saved(tmp)
-            state["drenajes_pendientes"] = {
-                "AR": {"franja_end": "10:00", "fecha": "2026-12-17", "hecho": False}
-            }
+            state["drenajes_pendientes"] = {"AR": {"franja_end": "10:00", "fecha": "2026-12-17", "hecho": False}}
             state_path.write_text(json.dumps(state), encoding="utf-8")
             scan = {"type": "bandeja_scan", "bandeja": "AR", "rows": 1, "unassigned": 0}
             with (
@@ -3024,9 +3008,7 @@ class DrenajePostCierreTests(unittest.TestCase):
                 {"start": "09:00", "end": "10:00", "bandejas": ["AR"]},
                 {"start": "14:00", "end": "18:00", "bandejas": ["AR"]},
             ]
-            state["drenajes_pendientes"] = {
-                "AR": {"franja_end": "10:00", "fecha": "2026-12-17", "hecho": False}
-            }
+            state["drenajes_pendientes"] = {"AR": {"franja_end": "10:00", "fecha": "2026-12-17", "hecho": False}}
             state_path.write_text(json.dumps(state), encoding="utf-8")
             with (
                 self._clock(14, 5),
@@ -3688,9 +3670,26 @@ class HistorialApiTests(unittest.TestCase):
                 [
                     json.dumps({"tipo": "power", "at": "2026-11-30T10:00:00+00:00", "estado": "on"}),
                     json.dumps({"tipo": "power", "at": "2026-11-30T11:00:00+00:00", "estado": "off"}),
-                    json.dumps({"tipo": "cycle", "at": "2026-11-30T10:02:00+00:00", "ok": True, "en_franja": True, "dur_s": 10}),
-                    json.dumps({"tipo": "lead", "at": "2026-11-30T10:03:00+00:00", "status": "tomado", "bandeja": "AR", "latencia_s": 600}),
-                    json.dumps({"tipo": "error", "at": "2026-11-30T10:06:00+00:00", "clase": "TimeoutException", "bandeja": "AR"}),
+                    json.dumps(
+                        {"tipo": "cycle", "at": "2026-11-30T10:02:00+00:00", "ok": True, "en_franja": True, "dur_s": 10}
+                    ),
+                    json.dumps(
+                        {
+                            "tipo": "lead",
+                            "at": "2026-11-30T10:03:00+00:00",
+                            "status": "tomado",
+                            "bandeja": "AR",
+                            "latencia_s": 600,
+                        }
+                    ),
+                    json.dumps(
+                        {
+                            "tipo": "error",
+                            "at": "2026-11-30T10:06:00+00:00",
+                            "clase": "TimeoutException",
+                            "bandeja": "AR",
+                        }
+                    ),
                     "{linea rota",
                 ]
             ),
@@ -3715,9 +3714,7 @@ class HistorialApiTests(unittest.TestCase):
 
     def test_monitor_historial_export_ndjson(self):
         self._seed_monitor_history()
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{self.port}/api/monitor/historial/export?hasta=2026-11-30"
-        )
+        request = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/monitor/historial/export?hasta=2026-11-30")
         request.add_header("X-Bot-Token", "token-x")
         with urllib.request.urlopen(request) as response:
             self.assertEqual(response.status, 200)
@@ -3799,6 +3796,95 @@ class HistorialApiTests(unittest.TestCase):
         )
         _, body = self._get("/api/historial")
         self.assertEqual(body["entries"][0]["run_id"], "sin_run")
+
+
+class LaboratorioResultsApiTests(unittest.TestCase):
+    """GET /api/laboratorio/results?run_id=…: resultados históricos por
+    corrida con los ejes del journal (doc/send/evidencia) en cada lead."""
+
+    def setUp(self):
+        self._tmp = TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.queue_dir = Path(self._tmp.name) / "queues"
+        self.queue_dir.mkdir()
+        self.ui_output = Path(self._tmp.name) / "ui_output"
+        self.config = {
+            "ui_output_directory": str(self.ui_output),
+            "queue_directory": str(self.queue_dir),
+            "timeouts": {"page_load_seconds": 1},
+            "lead_list_fields": {},
+            "browser": {},
+        }
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler("token-x", self.config))
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.server.shutdown)
+        self.addCleanup(self.server.server_close)
+
+    def _get(self, path, token="token-x"):
+        request = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}")
+        if token:
+            request.add_header("X-Bot-Token", token)
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read())
+
+    def _seed_run(self):
+        from laboratory_store import LaboratoryStore, store_path_for
+
+        store = LaboratoryStore(store_path_for(self.ui_output))
+        store.ensure_campaign("camp_ejes")
+        store.register_run("run_ejes", "camp_ejes", "real", "selenium")
+        store.begin_operation("camp_ejes", "00Q1", "selenium", 2, "2 INT Se envía WhatsApp")
+        store.advance(
+            "camp_ejes",
+            "00Q1",
+            "terminal",
+            doc_status="confirmada",
+            send_status="confirmado",
+            evidence={"outcome": "confirmado", "reason": "toast_positivo", "events": []},
+        )
+        store.begin_operation("camp_ejes", "00Q2", "selenium", 1, "1 INT Se envía WhatsApp")
+        store.finish_run("run_ejes", "finalizado")
+        (self.queue_dir / "laboratorio_run_ejes.resultado.jsonl").write_text(
+            "\n".join(
+                [
+                    json.dumps({"lead_id": "00Q1", "run_id": "run_ejes", "status": "documentado_enviado"}),
+                    json.dumps({"lead_id": "00Q2", "run_id": "run_ejes", "status": "bloqueado"}),
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+    def test_resultados_por_corrida_traen_los_ejes_del_journal(self):
+        self._seed_run()
+        status, body = self._get("/api/laboratorio/results?run_id=run_ejes")
+        self.assertEqual(status, 200)
+        por_lead = {e["lead_id"]: e for e in body["results"]}
+        j1 = por_lead["00Q1"]["journal"]
+        self.assertEqual(j1["doc_status"], "confirmada")
+        self.assertEqual(j1["send_status"], "confirmado")
+        self.assertEqual(j1["evidence"]["outcome"], "confirmado")
+        self.assertEqual(j1["evidence"]["reason"], "toast_positivo")
+        # La evidencia cruda (eventos/toasts) no sale por la API.
+        self.assertNotIn("events", j1["evidence"])
+        j2 = por_lead["00Q2"]["journal"]
+        self.assertEqual(j2["doc_status"], "pendiente")
+        self.assertEqual(j2["send_status"], "pendiente")
+
+    def test_run_id_invalido_no_sale_del_directorio(self):
+        status, _ = self._get("/api/laboratorio/results?run_id=../x")
+        self.assertEqual(status, 400)
+
+    def test_resultados_sin_run_id_no_llevan_journal(self):
+        # Sin run_id el endpoint sirve el activo del repositorio y no
+        # enriquece: ninguna entrada puede traer journal.
+        status, body = self._get("/api/laboratorio/results")
+        self.assertEqual(status, 200)
+        self.assertTrue(all("journal" not in e for e in body["results"]))
 
 
 if __name__ == "__main__":

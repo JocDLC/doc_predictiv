@@ -32,7 +32,7 @@
 
 - [x] Conservar JSONL/métricas por run y alias activo compatible; probar iniciar otra corrida/reanudar/reiniciar sin borrar resultados históricos.
 - [x] Extender APIs existentes con run_id validado y doc/send/evidence; probar token, traversal y aislamiento entre corridas.
-- [ ] 5.3 Mostrar selección de corrida y ejes separados en UI; no representar intento calculado como documentación escrita.
+- [x] 5.3 Mostrar selección de corrida y ejes separados en UI; no representar intento calculado como documentación escrita. **(selector de corrida con `?run_id=`; columnas Doc./Envío/Evidencia desde `journal`; `Previsto:` cuando la línea no quedó escrita; evidencia viaja por la API sin eventos crudos; tests JS + API en verde)**
 - [x] Agregar auditoría de solo lectura de línea reservada (exactamente una ocurrencia), guardando resultados por motor sin alterar envíos.
 - [x] Calcular métricas pareadas por modo/estado; separar cold start, descartados y button_check; registrar orden A/B y B/A.
 

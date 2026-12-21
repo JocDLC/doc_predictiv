@@ -242,9 +242,7 @@ def persist_and_verify(
     preserved_labels = preserved_labels or motive_labels
 
     def fields_saved() -> bool:
-        return verify_persisted_fields(
-            driver, contract, motive_labels, motive_check, extra_fields=extra_field_checks
-        )
+        return verify_persisted_fields(driver, contract, motive_labels, motive_check, extra_fields=extra_field_checks)
 
     try:
         save_edit_form(driver, timeout_seconds)
@@ -376,9 +374,7 @@ def close_one_lead(
 
     # (labels, check) de los campos de motivo adicionales que el guardado
     # debe cumplir: en Colombia/México, Descripción con el mismo literal.
-    motive_extra_checks = (
-        ((DESCRIPTION_FIELD_LABELS, motive_line_check),) if country != ARGENTINA else ()
-    )
+    motive_extra_checks = ((DESCRIPTION_FIELD_LABELS, motive_line_check),) if country != ARGENTINA else ()
 
     def motive_satisfied(field_text: str, description_text: str = "") -> bool:
         """Argentina exige el literal exacto; Colombia/México lo acepta como
@@ -446,9 +442,7 @@ def close_one_lead(
     # Cerrado con el motivo vacío (cierre a medias: picklists guardados pero
     # el comentario no viajó) sigue a la escritura, protegida por
     # ``closure_targets_safe``.
-    fields_saved = normalized_value(state["estado"]) == CLOSED_STATE and motive_satisfied(
-        motive_text, description_text
-    )
+    fields_saved = normalized_value(state["estado"]) == CLOSED_STATE and motive_satisfied(motive_text, description_text)
     if normalized_value(state["estado"]) == CLOSED_STATE and not fields_saved and normalized_value(motive_text):
         # Legado Colombia/México: motivo ya en Otra información pero falta en
         # Descripción. Ya convertido → campo no editable → revisión manual;

@@ -399,9 +399,7 @@ class LaboratorioEnvioAdversarialTests(unittest.TestCase):
             store = lab_tests.tmp_store(tmp)
             browser = CrashaEnReintento(lab_tests.ar_fields(), toast=False)
             with self.assertRaises(RuntimeError):
-                lab.send_for_lead(
-                    browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv"
-                )
+                lab.send_for_lead(browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv")
             blocked, reason = store.is_blocked("camp-adv", lab_tests.LEAD["lead_id"])
         self.assertTrue(blocked)
         self.assertIn("reserva", reason, "la reserva del clic debe seguir bloqueando")
@@ -420,9 +418,7 @@ class LaboratorioEnvioAdversarialTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             store = lab_tests.tmp_store(tmp)
             browser = RecargaRota(lab_tests.ar_fields(), toast=False)
-            outcome = lab.send_for_lead(
-                browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv"
-            )
+            outcome = lab.send_for_lead(browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv")
             op = store.get_operation("camp-adv", lab_tests.LEAD["lead_id"])
         self.assertEqual(browser.wa_clicks, 1, "reenvió sin haber probado la ausencia")
         self.assertEqual(outcome["status"], "documentado_wa_no_confirmado")
@@ -439,9 +435,7 @@ class LaboratorioEnvioAdversarialTests(unittest.TestCase):
             store = lab_tests.tmp_store(tmp)
             browser = lab_tests.FakeBrowser(lab_tests.ar_fields(), toast=False)
             browser.related = [{"state": "sin_lista"}, {"state": "sin_tab"}]
-            outcome = lab.send_for_lead(
-                browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv"
-            )
+            outcome = lab.send_for_lead(browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv")
         self.assertEqual(browser.wa_clicks, 1, "sin_tab habilitó un reenvío a ciegas")
         self.assertEqual(outcome["status"], "documentado_wa_no_confirmado")
 
@@ -454,9 +448,7 @@ class LaboratorioEnvioAdversarialTests(unittest.TestCase):
             store = lab_tests.tmp_store(tmp)
             browser = lab_tests.FakeBrowser(
                 lab_tests.ar_fields(),
-                evidences=[
-                    {"outcome": "indeterminado", "reason": "senales_contradictorias", "events": []}
-                ],
+                evidences=[{"outcome": "indeterminado", "reason": "senales_contradictorias", "events": []}],
             )
             browser.related = [
                 {"state": "sin_lista"},
@@ -465,9 +457,7 @@ class LaboratorioEnvioAdversarialTests(unittest.TestCase):
                     "row": ["a4n", "Jose", "17/12/2026 12:00", "Waiting Whatsapp Confirmation"],
                 },
             ]
-            outcome = lab.send_for_lead(
-                browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv"
-            )
+            outcome = lab.send_for_lead(browser, lab_tests.LEAD, lab_tests.CONFIG, store, "camp-adv")
         self.assertEqual(outcome["status"], "documentado_enviado")
         self.assertEqual(browser.wa_clicks, 1, "confirmado por re-chequeo no debe reenviar")
 
@@ -596,9 +586,7 @@ class CierreDeTabsAdversarialTests(unittest.TestCase):
                     "run_adv",
                 )
             self.assertEqual(entry["status"], "ya_asignado")
-            self.assertEqual(
-                json.loads(results.read_text(encoding="utf-8"))[0]["status"], "ya_asignado"
-            )
+            self.assertEqual(json.loads(results.read_text(encoding="utf-8"))[0]["status"], "ya_asignado")
 
     def test_ct09_si_la_ficha_no_abre_la_tab_activa_es_ajena_y_no_se_cierra(self):
         """``open_record`` que explota deja activa cualquier tab (la cola,

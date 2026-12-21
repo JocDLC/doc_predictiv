@@ -574,9 +574,7 @@ def main(argv: list[str] | None = None) -> int:
         # lead sin panel y el Save tardío del adaptador CTI igual se aprieta.
         if modo != "prueba" and not run_aborted:
             timeout_seconds = config["timeouts"]["page_load_seconds"]
-            pendientes = [
-                r for r in batch_results if str(r.get("detalle") or "").startswith("panel:")
-            ]
+            pendientes = [r for r in batch_results if str(r.get("detalle") or "").startswith("panel:")]
             if pendientes:
                 print(f"\n=== Panel diferido: {len(pendientes)} pendiente(s) ===")
             for r in pendientes:

@@ -53,9 +53,7 @@ class RelatedRowConfirmsTests(unittest.TestCase):
         # Adversarial: la fila es de un envío anterior (>30 min) — no puede
         # confirmar el clic de ahora aunque el estado diga espera.
         yesterday = (datetime.now() - timedelta(days=1)).strftime("%d/%m/%Y %H:%M")
-        self.assertFalse(
-            related_row_confirms(["a4n000001", "Jose", yesterday, "Waiting Whatsapp Confirmation"])
-        )
+        self.assertFalse(related_row_confirms(["a4n000001", "Jose", yesterday, "Waiting Whatsapp Confirmation"]))
 
     def test_empty_cells_do_not_crash_or_confirm(self):
         self.assertFalse(related_row_confirms(["", " ", None]))

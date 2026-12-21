@@ -57,9 +57,7 @@ class BrowserLease:
             # (heartbeat_forever) — sin esto sqlite rechaza la conexión
             # creada en otro hilo y el testigo caía a modo solitario. La
             # serialización la da self._lock en cada operación.
-            self._conn = sqlite3.connect(
-                str(self._path), timeout=30, isolation_level=None, check_same_thread=False
-            )
+            self._conn = sqlite3.connect(str(self._path), timeout=30, isolation_level=None, check_same_thread=False)
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA busy_timeout=30000")
             self._conn.executescript(_SCHEMA)
@@ -135,6 +133,7 @@ class BrowserLease:
         prioridad = PRIORIDAD.get(kind, 1)
         with self._lock:
             try:
+
                 def _pasos(conn):
                     self._depurar(conn, ahora)
                     actual = conn.execute("SELECT holder FROM lease WHERE id = 1").fetchone()[0]
@@ -148,9 +147,7 @@ class BrowserLease:
                     )
                     if actual is not None:
                         return False
-                    primero = conn.execute(
-                        "SELECT holder FROM waiters ORDER BY prioridad, desde LIMIT 1"
-                    ).fetchone()
+                    primero = conn.execute("SELECT holder FROM waiters ORDER BY prioridad, desde LIMIT 1").fetchone()
                     if not primero or primero[0] != holder:
                         return False
                     conn.execute("DELETE FROM waiters WHERE holder = ?", (holder,))
@@ -164,15 +161,11 @@ class BrowserLease:
 
     def release(self, holder: str) -> None:
         """Libera solo si ``holder`` es el titular; ignorar a intrusos."""
-        self._una_sentencia(
-            "UPDATE lease SET holder = NULL WHERE holder = ?", (holder,)
-        )
+        self._una_sentencia("UPDATE lease SET holder = NULL WHERE holder = ?", (holder,))
 
     def heartbeat(self, holder: str) -> None:
         """Renueva el latido del titular (los ajenos se ignoran)."""
-        self._una_sentencia(
-            "UPDATE lease SET heartbeat = ? WHERE holder = ?", (self._clock(), holder)
-        )
+        self._una_sentencia("UPDATE lease SET heartbeat = ? WHERE holder = ?", (self._clock(), holder))
 
     def cancel(self, holder: str) -> None:
         """Saca a ``holder`` de la fila de espera."""
@@ -194,6 +187,7 @@ class BrowserLease:
         ahora = self._clock()
         with self._lock:
             try:
+
                 def _pasos(conn):
                     self._depurar(conn, ahora)
                     return conn.execute("SELECT holder FROM lease WHERE id = 1").fetchone()[0]
@@ -220,6 +214,7 @@ class BrowserLease:
             return 0
         with self._lock:
             try:
+
                 def _pasos(conn):
                     conn.execute("UPDATE lease SET epoch = epoch + 1 WHERE id = 1")
                     return conn.execute("SELECT epoch FROM lease WHERE id = 1").fetchone()[0]

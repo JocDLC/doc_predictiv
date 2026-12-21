@@ -368,9 +368,7 @@ class LabFixtureLiveTests(unittest.TestCase):
                     # Esperar a que el nodo ya no exista antes de drenar.
                     time.sleep(0.5)
                     evidence = browser.collect_whatsapp_evidence(4.0)
-                    self.assertEqual(
-                        evidence.get("outcome"), "confirmado", f"{engine}/ephemeral: {evidence}"
-                    )
+                    self.assertEqual(evidence.get("outcome"), "confirmado", f"{engine}/ephemeral: {evidence}")
                 finally:
                     try:
                         browser.dispose_whatsapp_observation()

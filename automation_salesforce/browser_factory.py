@@ -310,7 +310,7 @@ def _driver_child_pids() -> set[int]:
                 "-Command",
                 '(Get-CimInstance Win32_Process -Filter "ParentProcessId='
                 + str(os.getpid())
-                + '" | Where-Object { $_.Name -in \'msedgedriver.exe\',\'chromedriver.exe\' }).ProcessId',
+                + "\" | Where-Object { $_.Name -in 'msedgedriver.exe','chromedriver.exe' }).ProcessId",
             ],
             capture_output=True,
             text=True,

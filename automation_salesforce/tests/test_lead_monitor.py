@@ -2612,9 +2612,9 @@ class RetryPendingPanelSavesTests(unittest.TestCase):
     def test_cota_por_tiempo_limpia_pendiente(self):
         from datetime import datetime, timedelta, timezone
 
-        vieja = (
-            datetime.now(timezone.utc) - timedelta(seconds=PANEL_RETRY_WINDOW_SECONDS + 60)
-        ).isoformat(timespec="seconds")
+        vieja = (datetime.now(timezone.utc) - timedelta(seconds=PANEL_RETRY_WINDOW_SECONDS + 60)).isoformat(
+            timespec="seconds"
+        )
         state = default_state()
         state["results"] = [self._pending(at=vieja)]
         with patch("lead_monitor.open_record") as open_rec:
@@ -2658,8 +2658,6 @@ class RetryPendingPanelSavesTests(unittest.TestCase):
         ):
             run_cycle(object(), CONFIG, state, 5)
         self.assertEqual(calls, ["retry", "scan"])
-
-
 
 
 class ReassignOwnerDialogTests(unittest.TestCase):
@@ -2722,9 +2720,10 @@ class ReassignOwnerDialogTests(unittest.TestCase):
         driver = unittest.mock.Mock()
         owners = iter(["Cola AR", "Jose Manuel de la Colina"])
         with (
-            patch("lead_monitor.execute_in_any_frame", side_effect=self._fake_exec(
-                calls, owner_error="Jose Manuel de la Colina ya posee este registro."
-            )),
+            patch(
+                "lead_monitor.execute_in_any_frame",
+                side_effect=self._fake_exec(calls, owner_error="Jose Manuel de la Colina ya posee este registro."),
+            ),
             patch("lead_monitor.read_record_owner", side_effect=lambda *_: next(owners)),
             patch("lead_monitor.time.sleep"),
         ):
@@ -2746,9 +2745,10 @@ class ReassignOwnerDialogTests(unittest.TestCase):
         driver = unittest.mock.Mock()
         owners = iter(["Cola AR", "Otra Persona", "Otra Persona"])
         with (
-            patch("lead_monitor.execute_in_any_frame", side_effect=self._fake_exec(
-                calls, owner_error="El usuario no tiene acceso al registro."
-            )),
+            patch(
+                "lead_monitor.execute_in_any_frame",
+                side_effect=self._fake_exec(calls, owner_error="El usuario no tiene acceso al registro."),
+            ),
             patch("lead_monitor.read_record_owner", side_effect=lambda *_: next(owners)),
             patch("lead_monitor._reread_owner_after_refresh", return_value="Otra Persona"),
             patch("lead_monitor.time.sleep"),
@@ -2788,26 +2788,20 @@ class ConsoleTabCloseTests(unittest.TestCase):
     def test_clic_sin_dialogo_devuelve_cerrada(self):
         from lead_monitor import close_console_tab
 
-        with patch(
-            "lead_monitor.execute_in_any_frame", side_effect=["clicked", "sin_dialogo"]
-        ) as ejec:
+        with patch("lead_monitor.execute_in_any_frame", side_effect=["clicked", "sin_dialogo"]) as ejec:
             self.assertEqual(close_console_tab(unittest.mock.Mock()), "cerrada")
         self.assertEqual(ejec.call_count, 2)
 
     def test_dialogo_de_cambios_sin_guardar_se_confirma(self):
         from lead_monitor import close_console_tab
 
-        with patch(
-            "lead_monitor.execute_in_any_frame", side_effect=["clicked", "confirmado"]
-        ):
+        with patch("lead_monitor.execute_in_any_frame", side_effect=["clicked", "confirmado"]):
             self.assertEqual(close_console_tab(unittest.mock.Mock()), "cerrada_confirmada")
 
     def test_sin_tab_activa_no_busca_dialogo(self):
         from lead_monitor import close_console_tab
 
-        with patch(
-            "lead_monitor.execute_in_any_frame", return_value="sin_tab_activa"
-        ) as ejec:
+        with patch("lead_monitor.execute_in_any_frame", return_value="sin_tab_activa") as ejec:
             self.assertEqual(close_console_tab(unittest.mock.Mock()), "sin_tab_activa")
         self.assertEqual(ejec.call_count, 1)
 
@@ -2816,12 +2810,9 @@ class ConsoleTabCloseTests(unittest.TestCase):
 
         from lead_monitor import close_console_tab
 
-        with patch(
-            "lead_monitor.execute_in_any_frame", side_effect=WebDriverException("wedged")
-        ):
+        with patch("lead_monitor.execute_in_any_frame", side_effect=WebDriverException("wedged")):
             self.assertEqual(close_console_tab(unittest.mock.Mock()), "error")
 
 
 if __name__ == "__main__":
-
     unittest.main()

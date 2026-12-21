@@ -250,8 +250,7 @@ function panelDiagnostics() {
 )
 
 PANEL_PRESENT_SCRIPT = (
-    _CONTACT_PANEL_HELPERS
-    + "if (contactPanel()) return 'found'; return panelShell() ? 'shell' : 'missing';"
+    _CONTACT_PANEL_HELPERS + "if (contactPanel()) return 'found'; return panelShell() ? 'shell' : 'missing';"
 )
 PANEL_SAVE_CLICK_SCRIPT = (
     _CONTACT_PANEL_HELPERS + "const p = contactPanel(); if (!p) return 'no_panel'; "
@@ -1298,9 +1297,7 @@ def send_whatsapp(driver) -> str:
         # Details" de la pestaña Relacionado prueba que el envío salió
         # (el toast puede perderse: shadow DOM, contexto no observado).
         related = confirm_whatsapp_by_related(
-            lambda body: execute_in_any_frame(
-                driver, _SEND_WHATSAPP_HELPERS + WA_RELATED_HELPERS + body
-            ),
+            lambda body: execute_in_any_frame(driver, _SEND_WHATSAPP_HELPERS + WA_RELATED_HELPERS + body),
             WA_RELATED_WAIT_SECONDS,
             poll_seconds=POLL_SECONDS,
         )
@@ -1330,9 +1327,7 @@ def _save_panel_in_other_handles(driver) -> str | None:
     debugger_address = getattr(driver, "bot_debugger_address", None)
     if not isinstance(debugger_address, str) or not debugger_address.strip():
         return None
-    found = background_eval.eval_in_page_targets(
-        debugger_address, PANEL_PRESENT_SCRIPT, url_re=_SALESFORCE_TARGET_RE
-    )
+    found = background_eval.eval_in_page_targets(debugger_address, PANEL_PRESENT_SCRIPT, url_re=_SALESFORCE_TARGET_RE)
     for target_id, value in found.items():
         if value != "found":
             continue

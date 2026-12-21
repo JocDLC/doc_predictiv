@@ -155,11 +155,7 @@ def _power_spans(powers: list[dict], now: datetime) -> list[tuple[datetime, date
 def _franja_uptime_seconds(cycles: list[dict], interval_seconds: float) -> float:
     """Tramos de ciclos reales consecutivos (gap ≤ 2×intervalo) con
     ``en_franja``: primera→última marca + un intervalo por tramo."""
-    real_marks = sorted(
-        at
-        for at in (_parse_at(c) for c in cycles if c.get("en_franja"))
-        if at is not None
-    )
+    real_marks = sorted(at for at in (_parse_at(c) for c in cycles if c.get("en_franja")) if at is not None)
     total = 0.0
     stretch_start: datetime | None = None
     last: datetime | None = None
@@ -255,18 +251,14 @@ def aggregate(
     dias: dict[str, dict] = {}
 
     def _day(day: str) -> dict:
-        return dias.setdefault(
-            day, {"uptime_s": 0.0, "ciclos_ok": 0, "ciclos_error": 0, "tomados": 0, "errores": 0}
-        )
+        return dias.setdefault(day, {"uptime_s": 0.0, "ciclos_ok": 0, "ciclos_error": 0, "tomados": 0, "errores": 0})
 
     for ini, fin in spans:
         cursor = ini
         while cursor < fin:
             day_end = cursor.replace(hour=23, minute=59, second=59, microsecond=999999)
             chunk_end = min(day_end, fin)
-            _day(cursor.date().isoformat())["uptime_s"] += max(
-                0.0, (chunk_end - cursor).total_seconds()
-            )
+            _day(cursor.date().isoformat())["uptime_s"] += max(0.0, (chunk_end - cursor).total_seconds())
             cursor = chunk_end.replace(microsecond=0) + timedelta(seconds=1)
     for c in cycles:
         at = _parse_at(c)

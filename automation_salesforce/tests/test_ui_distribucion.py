@@ -496,9 +496,7 @@ class UiDistribucionRunTests(unittest.TestCase):
                 self.assertTrue(stale.exists())
                 congelados = list(queues.glob("distribucion_*.resultado.json"))
                 self.assertEqual(len(congelados), 1)
-                self.assertEqual(
-                    json.loads(congelados[0].read_text(encoding="utf-8")), previas
-                )
+                self.assertEqual(json.loads(congelados[0].read_text(encoding="utf-8")), previas)
             finally:
                 self.server.shutdown()
                 self.server.server_close()

@@ -166,9 +166,7 @@ class VerifyLeadTests(unittest.TestCase):
     def test_preferencia_vacia_elegible_solo_con_opcion(self):
         lead_vacio = {**LEAD, "preferencia": ""}
         browser = FakeBrowser(ar_fields())
-        outcome = lab.verify_lead(
-            browser, lead_vacio, CONFIG, permitir_sin_preferencia=True
-        )
+        outcome = lab.verify_lead(browser, lead_vacio, CONFIG, permitir_sin_preferencia=True)
         self.assertEqual(outcome["status"], STATUS_APTO)
         # Sin la opción el vacío sigue bloqueado y ni abre la ficha.
         browser_sin_opcion = FakeBrowser(ar_fields())
@@ -180,9 +178,7 @@ class VerifyLeadTests(unittest.TestCase):
         # La opción solo habilita el campo vacío: "Llamada" sigue fuera.
         lead_llamada = {**LEAD, "preferencia": "Llamada"}
         browser = FakeBrowser(ar_fields())
-        outcome = lab.verify_lead(
-            browser, lead_llamada, CONFIG, permitir_sin_preferencia=True
-        )
+        outcome = lab.verify_lead(browser, lead_llamada, CONFIG, permitir_sin_preferencia=True)
         self.assertEqual(outcome["status"], STATUS_NO_ELEGIBLE)
         self.assertFalse(hasattr(browser, "lead_id"))
 
@@ -192,15 +188,11 @@ class VerifyLeadTests(unittest.TestCase):
         for placeholder in ("-", "--", " - ", ""):
             lead_vacio = {**LEAD, "preferencia": placeholder}
             browser = FakeBrowser(ar_fields())
-            outcome = lab.verify_lead(
-                browser, lead_vacio, CONFIG, permitir_sin_preferencia=True
-            )
+            outcome = lab.verify_lead(browser, lead_vacio, CONFIG, permitir_sin_preferencia=True)
             self.assertEqual(outcome["status"], STATUS_APTO, placeholder)
         # Sin la opción el placeholder sigue bloqueado.
         browser_sin_opcion = FakeBrowser(ar_fields())
-        outcome = lab.verify_lead(
-            browser_sin_opcion, {**LEAD, "preferencia": "-"}, CONFIG
-        )
+        outcome = lab.verify_lead(browser_sin_opcion, {**LEAD, "preferencia": "-"}, CONFIG)
         self.assertEqual(outcome["status"], STATUS_NO_ELEGIBLE)
 
 
@@ -438,9 +430,7 @@ class SendRetryLadderTests(unittest.TestCase):
             store = tmp_store(tmp)
             browser = FakeBrowser(
                 ar_fields(),
-                evidences=[
-                    {"outcome": "indeterminado", "reason": "senales_contradictorias", "events": []}
-                ],
+                evidences=[{"outcome": "indeterminado", "reason": "senales_contradictorias", "events": []}],
             )
             outcome = lab.send_for_lead(browser, LEAD, CONFIG, store, "camp")
             self.assertEqual(outcome["status"], "documentado_wa_no_confirmado")

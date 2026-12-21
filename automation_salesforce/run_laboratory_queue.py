@@ -382,9 +382,7 @@ def send_for_lead(
         )
         return {"status": STATUS_DOC_ERROR, "detail": BLOCK_SIN_BOTON, "stages": stages}
 
-    outcome, reason, journal_evidence = _send_click_attempt(
-        browser, store, campaign_id, lead_id, mark
-    )
+    outcome, reason, journal_evidence = _send_click_attempt(browser, store, campaign_id, lead_id, mark)
     journal_evidence["expected_lead_id"] = lead_id
     if outcome == "bloqueado":
         store.advance(
@@ -430,9 +428,7 @@ def send_for_lead(
             evidence=journal_evidence,
         )
         return {"status": STATUS_ENVIADO, "stages": stages, "attempt_line": attempt_line}
-    send_status = (
-        SEND_INDETERMINADO if outcome in ("indeterminado", "bloqueado") else SEND_NO_CONFIRMADO
-    )
+    send_status = SEND_INDETERMINADO if outcome in ("indeterminado", "bloqueado") else SEND_NO_CONFIRMADO
     store.advance(
         campaign_id,
         lead_id,

@@ -122,9 +122,7 @@ class BrowserFactoryTests(unittest.TestCase):
             except RuntimeError:
                 pass
         matados = {
-            str(call.args[0][call.args[0].index("/PID") + 1])
-            for call in run.call_args_list
-            if "/PID" in call.args[0]
+            str(call.args[0][call.args[0].index("/PID") + 1]) for call in run.call_args_list if "/PID" in call.args[0]
         }
         self.assertEqual(matados, {"200", "300"})
 
@@ -210,9 +208,7 @@ class BrowserFactoryTests(unittest.TestCase):
             patch("browser_factory.close_stuck_debugger_targets"),
             patch("selenium.webdriver.Edge", return_value=driver),
         ):
-            create_driver(
-                "edge", Path("msedge.exe"), Path("perfil"), "127.0.0.1:9222", page_load_seconds=30
-            )
+            create_driver("edge", Path("msedge.exe"), Path("perfil"), "127.0.0.1:9222", page_load_seconds=30)
         driver.set_page_load_timeout.assert_called_once_with(30)
 
     def test_attached_driver_failure_raises_clear_error(self):

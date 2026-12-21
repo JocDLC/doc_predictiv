@@ -548,6 +548,7 @@ class MainCycleMetricsTests(unittest.TestCase):
         # Presupuesto de 3 sesiones de repuesto: 1 inicial + 3 reattach.
         self.assertEqual(mocks["create_driver"].call_count, 4)
 
+
 class RunMainGuardTests(unittest.TestCase):
     """main() solo limpia el resultado activo una vez que la corrida
     arrancó de verdad (navegador + sesión) — regresión 14-dic: ui_server
@@ -579,9 +580,7 @@ class RunMainGuardTests(unittest.TestCase):
         base = {
             "load_config": Mock(return_value=self.config),
             "queue_directory_from_config": Mock(return_value=self.tmp),
-            "load_distribucion_queue": Mock(
-                return_value={"leads": [LEAD], "modo": "real", "run_id": "r1"}
-            ),
+            "load_distribucion_queue": Mock(return_value={"leads": [LEAD], "modo": "real", "run_id": "r1"}),
             "create_logger": Mock(),
             "detect_browser": Mock(return_value=("edge", "edge.exe")),
             "local_path": Mock(side_effect=lambda p: p),

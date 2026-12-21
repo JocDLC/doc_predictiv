@@ -876,9 +876,19 @@ class UiMonitorViewTests(unittest.TestCase):
         self.assertIn('id="viewDashboard"', html)
         self.assertIn('"viewDashboard"', html)  # en VIEW_IDS
         for element in (
-            "dashKpis", "dashBars", "dashDonut", "dashTrend", "dashTabs", "dashRuns",
-            "dashStatus", "dashExport", "dashResumen", "dashReload",
-            "dashDesde", "dashHasta", "dashResumenPrint",
+            "dashKpis",
+            "dashBars",
+            "dashDonut",
+            "dashTrend",
+            "dashTabs",
+            "dashRuns",
+            "dashStatus",
+            "dashExport",
+            "dashResumen",
+            "dashReload",
+            "dashDesde",
+            "dashHasta",
+            "dashResumenPrint",
         ):
             self.assertIn(f'id="{element}"', html)
         self.assertIn("/api/historial", html)
@@ -920,7 +930,7 @@ class UiMonitorViewTests(unittest.TestCase):
         self.assertIn("linear-gradient(90deg, #1d4ed8, #6d28d9)", footer_css)
         self.assertIn("color: #fff", footer_css)
         # Laboratorio queda fuera de producción.
-        self.assertIn('prod: false', html)
+        self.assertIn("prod: false", html)
 
     def test_dashboard_bar_rows_are_closed(self):
         """Cada fila de barra cierra su div: si no, las filas se anidan y
@@ -947,8 +957,15 @@ class UiMonitorViewTests(unittest.TestCase):
         self.assertIn('code: "monitor"', html)
         self.assertIn("/api/monitor/historial", html)
         self.assertIn("dashRenderMonitor", html)
-        for fragment in ("heat-grid", "heat-cell", "tl-strip", "uptime_franja_seconds",
-                         "por_tipo", "MON_DIAS", "Disponibilidad por día"):
+        for fragment in (
+            "heat-grid",
+            "heat-cell",
+            "tl-strip",
+            "uptime_franja_seconds",
+            "por_tipo",
+            "MON_DIAS",
+            "Disponibilidad por día",
+        ):
             self.assertIn(fragment, html)
         # Apertura también entra como tarea del ranking/informes.
         self.assertIn('code: "apertura"', html)

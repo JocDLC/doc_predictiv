@@ -838,9 +838,7 @@ def apertura_confirm(config: dict, preview_id: object, lead_ids: object) -> dict
                 cortar_latido = acquire_wait(testigo, "apertura", "apertura", ESPERA_TURNO_SEGUNDOS)
                 if testigo is not None and cortar_latido is None:
                     resultados.append({"lead_id": lead_id, "estado": ESTADO_ERROR, "propietario": ""})
-                    apertura_store.update_lead(
-                        store_dir, lote["lote_id"], lead_id, ESTADO_ERROR, propietario=""
-                    )
+                    apertura_store.update_lead(store_dir, lote["lote_id"], lead_id, ESTADO_ERROR, propietario="")
                     continue
                 try:
                     status, owner, _finalize, _diag = take_lead(
@@ -1262,9 +1260,7 @@ def _evaluar_alertas(config: dict, state: dict) -> None:
         resuelta = resolver_alerta(state, codigo, ahora)
         if resuelta is not None:
             cambios = True
-            monitor_history.registrar_alerta(
-                hdir, codigo, "resuelta", origen=origen, duracion_s=resuelta["duracion_s"]
-            )
+            monitor_history.registrar_alerta(hdir, codigo, "resuelta", origen=origen, duracion_s=resuelta["duracion_s"])
 
     encendido = bool(state.get("enabled"))
     en_franja = bool(_any_turno_activo(state))
@@ -1292,9 +1288,7 @@ def _evaluar_alertas(config: dict, state: dict) -> None:
 
     if cambios:
         monitor_write_state(config, state)
-        broadcast_event(
-            {"type": "monitor_state", "alertas": alertas_activas(state)}
-        )
+        broadcast_event({"type": "monitor_state", "alertas": alertas_activas(state)})
 
 
 def _record_cycle_history(
@@ -1648,9 +1642,7 @@ def stop_operation(operation: str, config: dict) -> tuple[int, dict]:
         proc = running_operations.pop(operation, None)
         encoladas = [item for item in pending_operations if item.get("operation") == operation]
         if encoladas:
-            pending_operations[:] = [
-                item for item in pending_operations if item.get("operation") != operation
-            ]
+            pending_operations[:] = [item for item in pending_operations if item.get("operation") != operation]
             detuvo = True
     if proc is not None and proc.poll() is None:
         detuvo = True
@@ -2023,7 +2015,11 @@ def freeze_resultados_por_run(results_path: Path, queue_directory: Path, prefix:
             por_run.setdefault(str(item.get("run_id") or "sin_run"), []).append(item)
     for run_id, items in por_run.items():
         safe = re.sub(r"[^A-Za-z0-9_-]", "_", run_id)[:80] or "sin_run"
-        target = queue_directory / f"{prefix}_{safe}.resultado.jsonl" if jsonl else queue_directory / f"{prefix}_{safe}.resultado.json"
+        target = (
+            queue_directory / f"{prefix}_{safe}.resultado.jsonl"
+            if jsonl
+            else queue_directory / f"{prefix}_{safe}.resultado.json"
+        )
         existing: list = []
         if jsonl:
             try:
@@ -2373,11 +2369,7 @@ def make_handler(token: str, config: dict | None = None):
             # Entorno: el repo tiene .git junto al HTML; el paquete instalado
             # no. La marca "DEV" del pie distingue qué instalación se está viendo.
             env = "dev" if (UI_PAGE.parent / ".git").is_dir() else "prod"
-            html = (
-                UI_PAGE.read_text(encoding="utf-8")
-                .replace(TOKEN_PLACEHOLDER, token)
-                .replace("__BOT_ENV__", env)
-            )
+            html = UI_PAGE.read_text(encoding="utf-8").replace(TOKEN_PLACEHOLDER, token).replace("__BOT_ENV__", env)
             body = html.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")

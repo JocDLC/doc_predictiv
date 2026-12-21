@@ -112,7 +112,13 @@ class AggregateTests(unittest.TestCase):
                 "status": "detectado",
                 "created_at": "2026-11-30T10:04:00",
             },
-            {"tipo": "error", "at": "2026-11-30T10:06:00+00:00", "clase": "TimeoutException", "bandeja": "AR", "mensaje": "x"},
+            {
+                "tipo": "error",
+                "at": "2026-11-30T10:06:00+00:00",
+                "clase": "TimeoutException",
+                "bandeja": "AR",
+                "mensaje": "x",
+            },
         ]
         _write(self.dir / "monitor_20261130.jsonl", [json.dumps(e) for e in lines])
 

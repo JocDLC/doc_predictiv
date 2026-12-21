@@ -666,6 +666,24 @@ check('resultado de prueba no cuenta como escrito',
   labDetalleCell({ status: 'apto', attempt_line: '1 INT x' }) === 'Previsto: 1 INT x');
 check('selector de corrida tiene listener', !!__elements['labRunSelect'].listeners.change);
 
+// 16e) La tabla de resultados no depende de la campaña en memoria: tras
+//      F5 labRows queda en [] y la tabla dibujaba 0 filas aunque el
+//      servidor tuviera los leads procesados (bug in-situ 21-dic).
+labRows = [];
+check('sin campaña las líneas salen de los resultados',
+  labResultLines([{ lead_id: '00Q1', engine: 'selenium', nombre: 'Ana' }]).length === 1
+  && labResultLines([{ lead_id: '00Q1', engine: 'selenium', nombre: 'Ana' }])[0].leadId === '00Q1'
+  && labResultLines([{ lead_id: '00Q1', engine: 'selenium' }])[0].engine === 'selenium');
+labRows = [{ leadId: '00Q2', nombre: 'Beto', valid: true, include: true }];
+check('con campaña manda el orden del Excel',
+  labResultLines([]).length === 1 && labResultLines([])[0].leadId === '00Q2');
+check('campaña + varios motores = una línea por motor',
+  labResultLines([{ lead_id: 'x', engine: 'a' }, { lead_id: 'y', engine: 'b' }]).length === 2);
+check('fila excluida de la campaña no dibuja',
+  (labRows = [{ leadId: '00Q3', valid: true, include: false }],
+   labResultLines([]).length === 0));
+labRows = [];
+
 // 17) Laboratorio: la columna de contacto es obligatoria y la opción de
 //     incluir leads sin preferencia declarada viaja en la cola.
 labSheets = [{ name: 's', headers: ['Lead ID', 'Contacto'], rows: [{ 'Lead ID': '00Q000000000001AAA', 'Contacto': '' }] }];

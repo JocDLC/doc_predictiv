@@ -17,6 +17,67 @@ queda como regla permanente (no se borra ni se debilita sin autorización).
 
 ## [Sin publicar]
 
+### Corregido — Laboratorio: la tabla de resultados quedaba vacía tras F5 y la vista decía "finalizada" con la corrida viva
+
+- **Bug hallado en la verificación in-situ** (21-dic): la tabla iteraba
+  `labRows` — la campaña Excel que vive solo en memoria/localStorage del
+  cliente. Tras F5 (o en otro perfil) quedaba en `[]` y la tabla dibujaba
+  0 filas aunque el servidor tuviera 100+ leads procesados.
+- `labResultLines(entries)` nuevo: con campaña conserva el orden del
+  Excel y una línea por motor; sin campaña cada resultado es una línea —
+  el selector de corridas históricas también queda usable sin la BD.
+- `labRunning` solo se encendía por el evento SSE `iniciado` — sin replay
+  tras F5 quedaba `false`: la vista decía "Ejecución finalizada" con la
+  corrida en curso y el botón Detener muerto. `loadLabResults` ahora
+  sincroniza con `bot_running` del servidor: re-arma flag, polling y
+  botones; solo apaga si tampoco hay `latest_run` en curso (una corrida
+  zombie con registro `en_curso` se muestra como trabada, no como
+  finalizada).
+- Reglas permanentes: `test_ui_monitor` sección 16e (`labResultLines`:
+  líneas desde resultados sin campaña, orden Excel con campaña, una
+  línea por motor, excluidas no dibujan).
+- Dist sincronizado en caliente: el fix sirve en prod con F5.
+
+### Corregido — Monitor/apertura: "no se pudo conectar al navegador" por pestañas congeladas (resiliencia-navegador-bandeja)
+
+- El preview de "Recoger QUALIF fuera de horario" y las lecturas del monitor
+  fallaban intermitentes con 502 "no se pudo conectar al navegador
+  persistente (60 s)". Causa raíz reproducida en vivo: el navegador
+  dedicado congela o descarta el renderer de pestañas en segundo plano
+  (presión de RAM, Edge 159) y una pestaña así cuelga cualquier comando
+  CDP — el `Runtime.enable` de NEW_SESSION incluido. La cadena completa:
+  attach OK → reporte carga → lectura muere en `execute_script` (120 s) →
+  el reintento de attach espera a la sesión moribunda → 502, y el error
+  real del primer intento se tragaba sin loguear.
+- `browser_factory.probe_debugger_targets` + `close_unresponsive_debugger_targets`:
+  antes de cada attach se sondea cada pestaña con `Runtime.evaluate` vía
+  sesión CDP plana (sin robar foco) y se cierran las que no responden en
+  8 s. Con cero pestañas `page` se abre `about:blank` (NEW_SESSION también
+  esperaba indefinido ahí).
+- `report_reader.ensure_report_tab_responsive`: antes del barrido del
+  reporte activa la pestaña (`Page.bringToFront` sobre el target de la
+  sesión — solo la ventana del monitor) y la sondea con el timeout del
+  transporte bajado a 10 s; si no responde recarga una vez y si tampoco,
+  aborta con `ReportTabFrozenError` (clasifica `navegador_trabado` en el
+  ciclo). Corre dentro de `read_bandeja_leads`: cubre monitor y apertura.
+- `browser_factory.kill_driver_process`: el descarte de sesión wedgeada
+  mata el PID de `msedgedriver` de forma sincrónica — `quit()` sobre la
+  sesión muerta tardaba el timeout entero y el driver huérfano bloqueaba
+  attaches posteriores. `_drop_monitor_driver_async` lo usa; el restart
+  ya mataba todos con `taskkill /IM`.
+- `apertura_preview`: el error del intento 1 ahora se loguea (`[apertura]
+  preview intento 1 falló`) y viaja en el mensaje del 502
+  (`... (intento 1: ReadTimeoutError ...)`), en vez del engañoso
+  "navegador trabado" a secas.
+- Flags anti-freeze: `msSleepingTabs`/`msEfficiencyMode` ya estaban
+  deshabilitados; no existe flag estable en Edge 159 para el descarte por
+  presión de RAM — la mitigación es sonda + activación + cierre.
+- `requirements.txt`: `websocket-client==1.9.2` declarado (era dependencia
+  implícita de `background_eval`).
+- Tests: `tests/test_resiliencia_navegador.py` (13 casos: sonda, cierre
+  selectivo, página mínima, kill por PID, activación/recarga/aborto,
+  descarte sincrónico). Suite completa: 1177 tests en verde.
+
 ### Corregido — Layout: la página se estiraba y cortaba en pantallas angostas
 
 - `.container` declaraba solo `max-width`/`margin: 0 auto`: como flex item

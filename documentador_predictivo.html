@@ -7265,27 +7265,37 @@ function labDetalleCell(entry) {
   return escrita ? attempt : `Previsto: ${attempt}`;
 }
 
+// Las filas a dibujar: con campaña cargada conserva el orden del Excel y
+// una línea por motor posible; sin campaña en memoria (F5, otro perfil o
+// corrida histórica de otra BD) cada resultado es una línea — antes la
+// tabla iteraba solo labRows y quedaba vacía con resultados en servidor.
+function labResultLines(entries) {
+  const rows = labRows.filter(r => r.include && r.valid);
+  const engines = [...new Set(entries.map(e => e.engine))];
+  return rows.length
+    ? rows.flatMap(row =>
+        (engines.length ? engines : [labQueuePayload("prueba").engine])
+          .map(engine => ({ leadId: row.leadId, nombre: row.nombre, engine })))
+    : entries.map(entry => ({ leadId: entry.lead_id, nombre: entry.nombre, engine: entry.engine }));
+}
+
 function renderLabResults(entries) {
   const byKey = {};
   entries.forEach(e => { byKey[`${e.lead_id}|${e.engine}`] = e; });
-  const rows = labRows.filter(r => r.include && r.valid);
-  const engines = [...new Set(entries.map(e => e.engine))];
+  const lineas = labResultLines(entries);
   $("labResultsTable").innerHTML = `<thead><tr><th>Lead ID</th><th>Lead</th><th>Motor</th><th>Resultado</th><th>Doc.</th><th>Envío</th><th>Evidencia</th><th>Tiempo</th><th>Detalle</th></tr></thead><tbody>` +
-    rows.map(row => {
-      const leadEngines = engines.length ? engines : [labQueuePayload("prueba").engine];
-      return leadEngines.map(engine => {
-        const entry = byKey[`${row.leadId}|${engine}`];
-        const nombre = row.nombre || entry?.nombre || "";
-        const nombreCell = nombre && row.leadId
-          ? `<a class="lead-link" target="_blank" rel="noopener" href="${escapeHTML(sfBase.replace(/\/+$/, "") + "/" + row.leadId)}">${escapeHTML(nombre)}</a>`
-          : escapeHTML(nombre);
-        const axes = labAxisCells(entry);
-        return `<tr><td>${escapeHTML(row.leadId)}</td><td>${nombreCell}</td><td>${escapeHTML(engine)}</td>` +
-          `<td class="${labStatusClass(entry)}">${escapeHTML(labStatusLabel(entry))}</td>` +
-          `<td>${escapeHTML(axes.doc)}</td><td>${escapeHTML(axes.send)}</td><td>${escapeHTML(axes.evid)}</td>` +
-          `<td>${entry && entry.elapsed_seconds != null ? escapeHTML(String(entry.elapsed_seconds) + "s") : ""}</td>` +
-          `<td class="lab-cell-detail">${escapeHTML(labDetalleCell(entry))}</td></tr>`;
-      }).join("");
+    lineas.map(({ leadId, nombre, engine }) => {
+      const entry = byKey[`${leadId}|${engine}`];
+      const nombreFinal = nombre || (entry && entry.nombre) || "";
+      const nombreCell = nombreFinal && leadId
+        ? `<a class="lead-link" target="_blank" rel="noopener" href="${escapeHTML(sfBase.replace(/\/+$/, "") + "/" + leadId)}">${escapeHTML(nombreFinal)}</a>`
+        : escapeHTML(nombreFinal);
+      const axes = labAxisCells(entry);
+      return `<tr><td>${escapeHTML(leadId)}</td><td>${nombreCell}</td><td>${escapeHTML(engine)}</td>` +
+        `<td class="${labStatusClass(entry)}">${escapeHTML(labStatusLabel(entry))}</td>` +
+        `<td>${escapeHTML(axes.doc)}</td><td>${escapeHTML(axes.send)}</td><td>${escapeHTML(axes.evid)}</td>` +
+        `<td>${entry && entry.elapsed_seconds != null ? escapeHTML(String(entry.elapsed_seconds) + "s") : ""}</td>` +
+        `<td class="lab-cell-detail">${escapeHTML(labDetalleCell(entry))}</td></tr>`;
     }).join("") + `</tbody>`;
 }
 
@@ -7311,6 +7321,19 @@ function renderLabRunSelect(runs) {
 async function loadLabResults() {
   let labStatus = null;
   try { labStatus = await monitorApi("/api/laboratorio/status"); } catch { /* status opcional */ }
+  // bot_running es la verdad del servidor: tras F5 el flag local quedaba
+  // en false con la corrida viva — la vista decía "finalizada" y el botón
+  // Detener quedaba muerto. Se re-arma el estado y el polling.
+  const runViva = labStatus && labStatus.latest_run && labStatus.latest_run.status === "en_curso";
+  if (labStatus && labStatus.bot_running && !labRunning) {
+    labRunning = true;
+    $("labStop").disabled = false;
+    $("labResume").disabled = true;
+    clearInterval(labPollTimer);
+    labPollTimer = setInterval(() => { if (labRunning) loadLabResults(); else clearInterval(labPollTimer); }, 4000);
+  } else if (labStatus && !labStatus.bot_running && !runViva && labRunning) {
+    labRunning = false;  // terminó sin que el evento SSE llegara a esta pestaña
+  }
   renderLabRunSelect(labStatus && labStatus.runs);
   let payload;
   const resultsUrl = "/api/laboratorio/results" +

@@ -74,9 +74,30 @@ class LabFixtureLiveTests(unittest.TestCase):
             cls.agent_command = None
         cls.http_port = _free_port()
         cls.cdp_port = _free_port()
+        # Sesión única por corrida: el daemon recuerda labels de corridas
+        # previas y un `tab new` sobre un browser muerto queda colgado.
+        cls.session = f"lab-fixture-{cls.cdp_port}"
         cls.server = socketserver.TCPServer(("127.0.0.1", cls.http_port), _FixtureHandler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.edge_process = cls._launch_edge_class()
+        cls._warm_agent_browser()
+
+    @classmethod
+    def _warm_agent_browser(cls):
+        """Un ciclo conectar/abrir/eval/cerrar antes del primer caso: el daemon
+        de agent-browser y la sesión CDP tardan en quedar listos sobre un Edge
+        recién lanzado, y el primer ``armed`` salía en falso negativo."""
+        if not cls.agent_command:
+            return
+        transport = ab.AgentBrowserTransport(
+            cls.agent_command, f"127.0.0.1:{cls.cdp_port}", session=cls.session, tab_label="labfix"
+        )
+        try:
+            transport.connect()
+            transport.open_url("about:blank")
+            transport.eval("return 1")
+        finally:
+            transport.close_session()
 
     @classmethod
     def tearDownClass(cls):
@@ -129,11 +150,30 @@ class LabFixtureLiveTests(unittest.TestCase):
         raise unittest.SkipTest("Edge descartable no levantó el endpoint CDP")
 
     def _fixture_url(self, scenario: str, hist: str = "", delay: int = 100) -> str:
-        path = f"http://127.0.0.1:{self.http_port}/r/Lead/{FIXTURE_LEAD_ID}/view"
+        # La query rompe la navegación same-document: con path idéntico y solo
+        # hash distinto el driver no recarga y los params nuevos no aplican.
+        path = f"http://127.0.0.1:{self.http_port}/r/Lead/{FIXTURE_LEAD_ID}/view?r={time.time_ns()}"
         parts = [f"toast={scenario}", f"delay={delay}"]
         if hist:
             parts.append(f"hist={hist}")
         return path + "#" + "&".join(parts)
+
+    def _wait_ready(self, browser, engine: str, timeout: float = 10.0):
+        """Espera activa a que la ficha del fixture quede evaluable; un
+        ``sleep`` fijo deja carreras según la carga del Edge descartable."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                if engine == "agent_browser":
+                    state = browser.transport.eval("return document.readyState")
+                else:
+                    state = browser.driver.execute_script("return document.readyState")
+                if state == "complete":
+                    return
+            except Exception:  # noqa: BLE001 — la página todavía no acepta eval
+                pass
+            time.sleep(0.3)
+        self.fail("la página del fixture no quedó lista")
 
     # --- motores -----------------------------------------------------------
 
@@ -141,7 +181,7 @@ class LabFixtureLiveTests(unittest.TestCase):
         if not self.agent_command:
             self.skipTest("CLI agent-browser no disponible")
         transport = ab.AgentBrowserTransport(
-            self.agent_command, f"127.0.0.1:{self.cdp_port}", session="lab-fixture", tab_label="labfix"
+            self.agent_command, f"127.0.0.1:{self.cdp_port}", session=self.session, tab_label="labfix"
         )
         config = {
             "salesforce_url": f"http://127.0.0.1:{self.http_port}",
@@ -175,10 +215,9 @@ class LabFixtureLiveTests(unittest.TestCase):
             url = self._fixture_url(scenario)
             if engine == "agent_browser":
                 browser.transport.open_url(url)
-                time.sleep(1.0)
             else:
                 browser.driver.get(url)
-                time.sleep(1.0)
+            self._wait_ready(browser, engine)
             armed = browser.arm_whatsapp_observation()
             self.assertTrue(armed.get("armed"))
             click = browser.guarded_click_whatsapp(FIXTURE_LEAD_ID)
@@ -195,6 +234,30 @@ class LabFixtureLiveTests(unittest.TestCase):
                 browser.dispose_whatsapp_observation()
             except Exception:  # noqa: BLE001
                 pass
+            try:
+                browser.release()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _guarded_reason_case(self, engine: str, btn_mode: str, expected_reason: str):
+        """A10: estado del botón → motivo verificable y cero clics efectivos."""
+        browser = self._agent_lab_browser() if engine == "agent_browser" else self._selenium_lab_browser()
+        try:
+            url = self._fixture_url("positive") + f"&btn={btn_mode}"
+            if engine == "agent_browser":
+                browser.transport.open_url(url)
+            else:
+                browser.driver.get(url)
+            self._wait_ready(browser, engine)
+            reason = browser.guarded_click_whatsapp(FIXTURE_LEAD_ID)
+            self.assertEqual(reason, expected_reason, f"{engine}/{btn_mode}")
+            clicks = (
+                browser.transport.eval("return window.__fixtureClicks")
+                if engine == "agent_browser"
+                else browser.driver.execute_script("return window.__fixtureClicks")
+            )
+            self.assertEqual(clicks, 0, f"{engine}/{btn_mode}: el botón recibió un clic")
+        finally:
             try:
                 browser.release()
             except Exception:  # noqa: BLE001
@@ -231,7 +294,7 @@ class LabFixtureLiveTests(unittest.TestCase):
         browser = self._agent_lab_browser()
         try:
             browser.transport.open_url(self._fixture_url("none", hist="Modificar+Otra+información||1+INT+previo"))
-            time.sleep(1.0)
+            self._wait_ready(browser, "agent_browser")
             text = browser.field_text(("Otra información",))
             self.assertIn("Modificar Otra información", text or "")
             self.assertIn("1 INT previo", text or "")
@@ -250,7 +313,7 @@ class LabFixtureLiveTests(unittest.TestCase):
         browser = self._selenium_lab_browser()
         try:
             browser.driver.get(self._fixture_url("none", hist="Modificar+Otra+información||1+INT+previo"))
-            time.sleep(1.0)
+            self._wait_ready(browser, "selenium")
             # Labels normalizados como OTHER_INFORMATION_LABELS.
             text = browser.field_text(("otra información", "otra informacion")) or ""
             lines = [line for line in text.splitlines() if line.strip()]
@@ -264,6 +327,77 @@ class LabFixtureLiveTests(unittest.TestCase):
         finally:
             try:
                 browser.release()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def test_agent_browser_disabled_button_not_clicked(self):
+        self._guarded_reason_case("agent_browser", "disabled", "deshabilitado")
+
+    def test_selenium_disabled_button_not_clicked(self):
+        self._guarded_reason_case("selenium", "disabled", "deshabilitado")
+
+    def test_agent_browser_covered_button_is_blocked(self):
+        # A10: modal/overlay del documento sobre el botón → 'cubierto'.
+        self._guarded_reason_case("agent_browser", "covered", "cubierto")
+
+    def test_selenium_covered_button_is_blocked(self):
+        self._guarded_reason_case("selenium", "covered", "cubierto")
+
+    def test_agent_browser_hidden_button_not_clicked(self):
+        # A10: botón sin caja visible es filtrado por waVis → 'sin_boton'.
+        self._guarded_reason_case("agent_browser", "hidden", "sin_boton")
+
+    def test_selenium_hidden_button_not_clicked(self):
+        self._guarded_reason_case("selenium", "hidden", "sin_boton")
+
+    def test_ephemeral_toast_is_retained(self):
+        # A02: toast de ~100 ms que desaparece entre consultas → el observer
+        # retiene el evento 'added' aunque el nodo ya no exista al drenar.
+        for engine in ("agent_browser", "selenium"):
+            with self.subTest(engine=engine):
+                browser = self._agent_lab_browser() if engine == "agent_browser" else self._selenium_lab_browser()
+                try:
+                    url = self._fixture_url("positive", delay=80) + "&fade=150"
+                    if engine == "agent_browser":
+                        browser.transport.open_url(url)
+                    else:
+                        browser.driver.get(url)
+                    self._wait_ready(browser, engine)
+                    self.assertTrue(browser.arm_whatsapp_observation().get("armed"))
+                    self.assertEqual(browser.guarded_click_whatsapp(FIXTURE_LEAD_ID), "clicked")
+                    # Esperar a que el nodo ya no exista antes de drenar.
+                    time.sleep(0.5)
+                    evidence = browser.collect_whatsapp_evidence(4.0)
+                    self.assertEqual(
+                        evidence.get("outcome"), "confirmado", f"{engine}/ephemeral: {evidence}"
+                    )
+                finally:
+                    try:
+                        browser.dispose_whatsapp_observation()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    try:
+                        browser.release()
+                    except Exception:  # noqa: BLE001
+                        pass
+
+    def test_agent_browser_closed_tab_blocks(self):
+        # A11: el usuario cierra la pestaña del laboratorio → bloquea y no
+        # hay fallback a otra pestaña (ni siquiera sobre la propia app).
+        if not self.agent_command:
+            self.skipTest("CLI agent-browser no disponible")
+        browser = self._agent_lab_browser()
+        try:
+            browser.transport.open_url(self._fixture_url("positive"))
+            self._wait_ready(browser, "agent_browser")
+            browser.transport.run("tab", "close", "labfix", timeout_seconds=10.0)
+            armed = browser.arm_whatsapp_observation()
+            self.assertFalse(armed.get("armed"), f"armó sobre pestaña cerrada: {armed}")
+            click = browser.guarded_click_whatsapp(FIXTURE_LEAD_ID)
+            self.assertNotEqual(click, "clicked", f"clicó tras cerrar la pestaña: {click}")
+        finally:
+            try:
+                browser.dispose_whatsapp_observation()
             except Exception:  # noqa: BLE001
                 pass
 

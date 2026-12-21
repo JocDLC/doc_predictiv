@@ -40,12 +40,18 @@ const toasts = toastsShadow.getElementById('toasts');
 const field = document.getElementById('field-text');
 const editor = document.getElementById('editor');
 const editorArea = document.getElementById('editor-area');
+// Contador de clics efectivos: separa "el eval corrió" de "el botón recibió
+// el clic" (un click() programático sobre disabled también llega aquí).
+window.__fixtureClicks = 0;
 function emitToast(text, kind) {
   const div = document.createElement('div');
   div.className = 'toast slds-notify visible';
   div.setAttribute('role', kind === 'negative' ? 'alert' : 'status');
   div.textContent = text;
   toasts.appendChild(div);
+  const fade = parseInt(new URLSearchParams(location.hash.slice(1)).get('fade') || '0', 10);
+  if (fade > 0) setTimeout(() => div.remove(), fade);
+  return div;
 }
 function scenario() {
   return new URLSearchParams(location.hash.slice(1)).get('toast') || 'none';
@@ -64,7 +70,23 @@ document.getElementById('save').addEventListener('click', () => {
   field.textContent = editor.value;
   editorArea.classList.remove('visible');
 });
-sendHost.shadowRoot.getElementById('send-wa').addEventListener('click', () => {
+// Estados del botón: ?btn=disabled|hidden|covered — el overlay de 'covered'
+// vive en el DOCUMENTO (como un modal real), fuera del shadow del botón.
+const sendBtn = sendHost.shadowRoot.getElementById('send-wa');
+const btnMode = params.get('btn') || '';
+if (btnMode === 'disabled') {
+  sendBtn.disabled = true;
+  sendBtn.setAttribute('aria-disabled', 'true');
+} else if (btnMode === 'hidden') {
+  sendBtn.style.display = 'none';
+} else if (btnMode === 'covered') {
+  const coverEl = document.createElement('div');
+  coverEl.id = 'modal-cover';
+  coverEl.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:9999;background:rgba(0,0,0,.01)';
+  document.body.appendChild(coverEl);
+}
+sendBtn.addEventListener('click', () => {
+  window.__fixtureClicks += 1;
   const s = scenario();
   setTimeout(() => {
     if (s === 'positive') emitToast('Message sent to Whatsapp! Please follow the sending status of this message.', 'positive');

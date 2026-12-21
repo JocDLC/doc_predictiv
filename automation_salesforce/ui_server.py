@@ -65,6 +65,7 @@ from laboratory_store import LaboratoryStore, store_path_for
 from lead_monitor import (
     _encargada_activa,
     _encargada_termino_recien,
+    _equipo_end_cerrada_hoy,
     open_report,
     read_bandeja_leads,
     report_session_lost,
@@ -93,7 +94,11 @@ from monitor_store import (
     STATE_FILE_NAME,
     check_solape_propio_equipo,
     clear_results,
+    consume_drenaje,
+    drenajes_pendientes,
+    franja_end_cerrada_hoy,
     load_state,
+    mark_drenaje_pendiente,
     save_state,
     activar_alerta,
     alertas_activas,
@@ -866,6 +871,7 @@ def apertura_confirm(config: dict, preview_id: object, lead_ids: object) -> dict
         # La pausa global y el lock se liberan siempre: un fallo de adjunte
         # o de disco no puede dejar los runners frenados para siempre.
         monitor_cycle_active = False
+        apertura_activa = False
         cycle_lock.release()
     with apertura_previews_lock:
         preview["consumido"] = True
@@ -1016,6 +1022,7 @@ def _merge_cycle_state(config: dict, state: dict, pre_results: dict) -> dict:
     fresh = monitor_read_state(config)
     fresh["last_cycle_at"] = state.get("last_cycle_at")
     fresh["paused_reason"] = state.get("paused_reason")
+    fresh["drenajes_pendientes"] = state.get("drenajes_pendientes") or {}
     if state.get("monitor_url"):
         fresh["monitor_url"] = state["monitor_url"]
     if state.get("bot_owner"):
@@ -1120,6 +1127,70 @@ def _turno_recien_terminado(state: dict, bandejas: set | None = None) -> bool:
     if state.get("schedule") and schedule_recently_ended(state["schedule"], grace_seconds=grace, bandeja=bandejas):
         return True
     return _encargada_termino_recien(state.get("equipo"), grace_seconds=grace, bandeja=bandejas)
+
+
+def _franja_end_cerrada_hoy(state: dict, code: str, moment: datetime | None = None) -> str | None:
+    """Último cierre de franja de hoy que cubre la bandeja — propio o de
+    equipo (mismas fuentes que ``_any_turno_activo``)."""
+    ends = [
+        franja_end_cerrada_hoy(state.get("schedule") or [], moment=moment, bandeja={code}),
+        _equipo_end_cerrada_hoy(state.get("equipo"), moment=moment, bandeja={code}),
+    ]
+    ends = [end for end in ends if end]
+    return max(ends) if ends else None
+
+
+def _franja_activa_para(state: dict, code: str) -> bool:
+    """Hay una franja vigente ahora que cubre esta bandeja — propia o de
+    una encargada del equipo."""
+    if within_schedule(state.get("schedule") or [], bandeja={code}):
+        return True
+    return _encargada_activa(state.get("equipo"), bandeja={code}) is not None
+
+
+def _actualizar_drenajes(state: dict, *, turno_activo: bool, enabled_codes: set) -> set:
+    """Mantiene ``drenajes_pendientes`` y devuelve las bandejas que deben
+    un scan post-cierre. Sin franja activa, cada bandeja cuya franja ya
+    cerró hoy sin drenaje cumplido queda marcada; con franja activa, la
+    marca pendiente de la bandeja cubierta se limpia (los ciclos normales
+    ya la re-verifican)."""
+    hoy = datetime.now().astimezone().date().isoformat()
+    marks = state.setdefault("drenajes_pendientes", {})
+    if turno_activo:
+        for code in list(marks):
+            entry = marks[code]
+            if not entry.get("hecho") and code in enabled_codes and _franja_activa_para(state, code):
+                marks.pop(code)
+    else:
+        for code in enabled_codes:
+            end = _franja_end_cerrada_hoy(state, code)
+            if not end:
+                continue
+            entry = marks.get(code)
+            if entry and entry.get("fecha") == hoy and entry.get("franja_end") == end:
+                continue
+            mark_drenaje_pendiente(state, code, end, fecha=hoy)
+    return {c for c in drenajes_pendientes(state) if c in enabled_codes}
+
+
+def _registrar_drenajes_escaneados(state: dict, events: list[dict], enabled_codes: set) -> None:
+    """Cada ``bandeja_scan`` completado satisface el drenaje de su bandeja
+    — sea ciclo normal, de gracia o de drenaje. También registra hecho
+    una franja que cerró hoy aunque nunca se haya marcado: un scan
+    post-cierre ya cumplió la re-verificación."""
+    hoy = datetime.now().astimezone().date().isoformat()
+    for event in events:
+        if event.get("type") != "bandeja_scan":
+            continue
+        code = event.get("bandeja")
+        if not code or code not in enabled_codes:
+            continue
+        end = _franja_end_cerrada_hoy(state, code)
+        if end:
+            marks = state.setdefault("drenajes_pendientes", {})
+            marks[code] = {"franja_end": end, "fecha": hoy, "hecho": True}
+        else:
+            consume_drenaje(state, code)
 
 
 def _any_turno_activo(state: dict) -> bool:
@@ -1236,6 +1307,7 @@ def _record_cycle_history(
     pausa: str | None = None,
     cycle_error: str | None = None,
     mensaje: str = "",
+    drenaje: bool = False,
 ) -> None:
     """Vuelca el ciclo al historial: evento ``cycle`` con conteos por
     bandeja, un ``lead`` por resultado y ``error`` por bandeja caída o
@@ -1267,6 +1339,7 @@ def _record_cycle_history(
         pausa=pausa or "",
         bandejas=bandejas,
         error=cycle_error or "",
+        drenaje=drenaje,
     )
     now = datetime.now()
     for e in events:
@@ -1315,10 +1388,17 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
     if not force and not state["enabled"]:
         return []
     turno_activo = _any_turno_activo(state)
+    enabled_codes = _bandeja_codes_disponibles(state)
+    # Drenaje post-cierre por obligación, no por tiempo: una franja que
+    # cerró sin scan posterior deja marca persistida y el próximo tick la
+    # corre aunque la ventana de gracia haya expirado (ciclo trabado) u
+    # horas después (server apagado al cierre).
+    pendientes = _actualizar_drenajes(state, turno_activo=turno_activo, enabled_codes=enabled_codes)
+    drenaje_cycle = bool(pendientes) and not turno_activo
     pause_reason = None
     if live_operations() and not TURNOS_ACTIVOS:
         pause_reason = PAUSE_RUN_ACTIVO
-    elif not force and not turno_activo:
+    elif not force and not turno_activo and not pendientes:
         pause_reason = PAUSE_FUERA_DE_HORARIO
     elif not any(b["enabled"] for b in state["bandejas"]):
         pause_reason = PAUSE_SIN_BANDEJAS
@@ -1383,6 +1463,7 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         cycle_start = time.monotonic()
         events = run_cycle(driver, config, state, timeout_seconds, diag_dir=diag_dir)
         cycle_dur = round(time.monotonic() - cycle_start, 2)
+        _registrar_drenajes_escaneados(state, events, enabled_codes)
         # La URL final (reporte o Lead tras un Pick Up) identifica la ventana
         # si el navegador se reinicia y la restauración la recupera. Si la
         # pestaña quedó cerrada el sondeo muere: no amerita error de ciclo.
@@ -1441,6 +1522,7 @@ def _monitor_cycle(config: dict, force: bool = False) -> list[dict]:
         en_franja=bool(turno_activo and not state.get("solo_listar")),
         cycle_error=(events[0]["error"] if events and events[0].get("type") == "cycle_error" else None),
         mensaje=cycle_error_msg,
+        drenaje=drenaje_cycle,
     )
     if any(e.get("type") == PAUSE_SESSION_LOST for e in events):
         touch_cycle(state, PAUSE_SESSION_LOST)
@@ -2517,11 +2599,19 @@ def make_handler(token: str, config: dict | None = None):
                                 continue
                             op = store.get_operation(run_campaign, lead_id)
                             if op:
+                                try:
+                                    evidence = json.loads(op.get("evidence") or "{}")
+                                except (TypeError, ValueError):
+                                    evidence = {}
                                 entry["journal"] = {
                                     "doc_status": op.get("doc_status"),
                                     "send_status": op.get("send_status"),
                                     "review_reason": op.get("review_reason"),
                                     "stage": op.get("stage"),
+                                    "evidence": {
+                                        "outcome": evidence.get("outcome"),
+                                        "reason": evidence.get("reason"),
+                                    },
                                 }
                 self._send(200, {"results": entries})
                 return

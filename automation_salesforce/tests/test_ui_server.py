@@ -1744,12 +1744,14 @@ class MonitorTickTests(unittest.TestCase):
             ui_server.running_operations.clear()
 
     def test_tick_pauses_outside_schedule(self):
+        """Sin franja que cubra la bandeja habilitada (la única cerrada es
+        de MX y su drenaje no corre porque MX está apagada): pausa."""
         import ui_server
 
         with TemporaryDirectory() as tmp, self._enabled_state(tmp):
             state_path = Path(tmp) / "monitor_state.json"
             state = json.loads(state_path.read_text(encoding="utf-8"))
-            state["schedule"] = [{"start": "00:00", "end": "00:01"}]
+            state["schedule"] = [{"start": "00:00", "end": "00:01", "bandejas": ["MX"]}]
             state_path.write_text(json.dumps(state), encoding="utf-8")
             with patch("ui_server.detect_browser") as detect:
                 events = ui_server.monitor_tick(self._config(tmp))
@@ -2811,6 +2813,257 @@ class MonitorTickTests(unittest.TestCase):
         ):
             pids = ui_server.dedicated_profile_pids(Path("C:/Perfil/edge-profile"))
         self.assertEqual(pids, ["111"])
+
+
+class DrenajePostCierreTests(unittest.TestCase):
+    """Drenaje post-cierre por obligación, no por tiempo: una franja que
+    cerró deja una marca persistida y el próximo tick corre el scan aunque
+    la gracia haya vencido (ciclo trabado) o el server se haya reiniciado
+    — caso real del 17-dic: un ciclo de 10 min se comió la gracia y el
+    lead ingresado 11:55 quedó huérfano hasta el día siguiente."""
+
+    def setUp(self):
+        import ui_server
+
+        ui_server.monitor_driver = None
+        ui_server.monitor_cycle_active = False
+        ui_server.monitor_window_handle = None
+        ui_server.running_operations.clear()
+        ui_server.pending_operations.clear()
+        patcher = patch("ui_server.estado_calentamiento", return_value="listo")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        import ui_server
+
+        ui_server.monitor_driver = None
+        ui_server.monitor_cycle_active = False
+        ui_server.monitor_window_handle = None
+
+    def _config(self, tmp):
+        return {
+            "browser": "edge",
+            "profile_directory": "perfil",
+            "ui_output_directory": "ui_output",
+            "timeouts": {"page_load_seconds": 5},
+        }
+
+    def _state_path(self, tmp):
+        return Path(tmp) / "monitor_state.json"
+
+    def _cerrada_state(self, tmp):
+        """AR habilitada, franja propia 09:00–10:00 (los tests simulan las
+        10:30: fuera de gracia) y equipo vacío."""
+        from monitor_store import default_state, save_state, validate_bandejas
+
+        state_path = self._state_path(tmp)
+        state = default_state()
+        state["enabled"] = True
+        state["schedule"] = [{"start": "09:00", "end": "10:00", "bandejas": ["AR"]}]
+        state["equipo"] = []
+        state["bandejas"] = validate_bandejas(
+            [{"code": "AR", "enabled": True, "url": "https://sf.example/lightning/r/Report/00O1/view"}]
+        )
+        save_state(state_path, state)
+        return patch("ui_server.monitor_state_path", return_value=state_path)
+
+    @staticmethod
+    def _fixed(hour, minute):
+        from datetime import datetime
+
+        fixed = datetime(2026, 12, 17, hour, minute)
+
+        class FixedDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed
+
+        return FixedDatetime
+
+    def _clock(self, hour, minute):
+        from contextlib import contextmanager
+
+        fixed = self._fixed(hour, minute)
+
+        @contextmanager
+        def _frozen():
+            with (
+                patch("monitor_store.datetime", fixed),
+                patch("lead_monitor.datetime", fixed),
+                patch("ui_server.datetime", fixed),
+            ):
+                yield
+
+        return _frozen()
+
+    def _saved(self, tmp):
+        return json.loads(self._state_path(tmp).read_text(encoding="utf-8"))
+
+    def test_drenaje_corre_scan_fuera_de_gracia(self):
+        """Franja cerrada 10:00, son las 10:30: sin gracia el monitor debe
+        correr el drenaje marcado en vez de pausar — y al completar el
+        scan la marca queda hecha."""
+        import ui_server
+
+        scan = {"type": "bandeja_scan", "bandeja": "AR", "rows": 5, "unassigned": 0}
+        with (
+            TemporaryDirectory() as tmp,
+            self._cerrada_state(tmp),
+            self._clock(10, 30),
+            patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+            patch("ui_server.create_driver", return_value=object()),
+            patch("ui_server.ensure_monitor_window"),
+            patch("ui_server.release_driver"),
+            patch("ui_server.run_cycle", return_value=[scan]) as cycle,
+        ):
+            ui_server.monitor_tick(self._config(tmp))
+            cycle.assert_called_once()
+            saved = self._saved(tmp)
+            self.assertIsNone(saved["paused_reason"])
+            entry = saved["drenajes_pendientes"]["AR"]
+            self.assertEqual(entry["franja_end"], "10:00")
+            self.assertTrue(entry["hecho"])
+
+    def test_ciclo_trabado_no_consume_el_drenaje(self):
+        """El caso del 17-dic: el ciclo que cubre el cierre falla — la
+        marca queda pendiente y el próximo tick corre el drenaje aunque
+        la ventana de gracia haya expirado hace rato."""
+        import ui_server
+
+        with TemporaryDirectory() as tmp, self._cerrada_state(tmp):
+            with (
+                self._clock(10, 1),
+                patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                patch("ui_server.create_driver", return_value=object()),
+                patch("ui_server.ensure_monitor_window"),
+                patch("ui_server.release_driver"),
+                patch("ui_server.run_cycle", side_effect=RuntimeError("wedged")),
+            ):
+                # Ciclo de gracia trabado: la bandeja nunca se scaneó.
+                ui_server.monitor_tick(self._config(tmp))
+            marks = self._saved(tmp)["drenajes_pendientes"]
+            # En gracia todavía no se marca; el fallo tampoco generó hecho.
+            self.assertNotIn("AR", marks)
+
+            scan = {"type": "bandeja_scan", "bandeja": "AR", "rows": 3, "unassigned": 0}
+            with (
+                self._clock(10, 35),
+                patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                patch("ui_server.create_driver", return_value=object()),
+                patch("ui_server.ensure_monitor_window"),
+                patch("ui_server.release_driver"),
+                patch("ui_server.run_cycle", return_value=[scan]) as cycle,
+            ):
+                ui_server.monitor_tick(self._config(tmp))
+            cycle.assert_called_once()
+            entry = self._saved(tmp)["drenajes_pendientes"]["AR"]
+            self.assertTrue(entry["hecho"])
+
+    def test_drenaje_corre_una_sola_vez(self):
+        """Con el drenaje hecho y sin franja activa el monitor vuelve a
+        pausar con fuera_de_horario — no reabre el día."""
+        import ui_server
+
+        with TemporaryDirectory() as tmp, self._cerrada_state(tmp):
+            scan = {"type": "bandeja_scan", "bandeja": "AR", "rows": 0, "unassigned": 0}
+            with (
+                self._clock(10, 30),
+                patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                patch("ui_server.create_driver", return_value=object()),
+                patch("ui_server.ensure_monitor_window"),
+                patch("ui_server.release_driver"),
+                patch("ui_server.run_cycle", return_value=[scan]),
+            ):
+                ui_server.monitor_tick(self._config(tmp))
+            with (
+                self._clock(10, 31),
+                patch("ui_server.detect_browser") as detect,
+                patch("ui_server.run_cycle") as cycle,
+            ):
+                ui_server.monitor_tick(self._config(tmp))
+            detect.assert_not_called()
+            cycle.assert_not_called()
+            saved = self._saved(tmp)
+            self.assertEqual(saved["paused_reason"], "fuera_de_horario")
+
+    def test_drenaje_sobrevive_reinicio(self):
+        """Marca pendiente escrita en disco (server caído al cierre): el
+        primer tick del arranque corre el drenaje."""
+        import ui_server
+
+        with TemporaryDirectory() as tmp, self._cerrada_state(tmp):
+            state_path = self._state_path(tmp)
+            state = self._saved(tmp)
+            state["drenajes_pendientes"] = {
+                "AR": {"franja_end": "10:00", "fecha": "2026-12-17", "hecho": False}
+            }
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+            scan = {"type": "bandeja_scan", "bandeja": "AR", "rows": 1, "unassigned": 0}
+            with (
+                self._clock(10, 45),
+                patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                patch("ui_server.create_driver", return_value=object()),
+                patch("ui_server.ensure_monitor_window"),
+                patch("ui_server.release_driver"),
+                patch("ui_server.run_cycle", return_value=[scan]) as cycle,
+            ):
+                ui_server.monitor_tick(self._config(tmp))
+            cycle.assert_called_once()
+            self.assertTrue(self._saved(tmp)["drenajes_pendientes"]["AR"]["hecho"])
+
+    def test_franja_nueva_limpia_drenaje_pendiente(self):
+        """Arranca la franja de la tarde de la misma bandeja: la marca del
+        cierre de la mañana se limpia — los ciclos normales ya drenan."""
+        import ui_server
+
+        with TemporaryDirectory() as tmp, self._cerrada_state(tmp):
+            state_path = self._state_path(tmp)
+            state = self._saved(tmp)
+            state["schedule"] = [
+                {"start": "09:00", "end": "10:00", "bandejas": ["AR"]},
+                {"start": "14:00", "end": "18:00", "bandejas": ["AR"]},
+            ]
+            state["drenajes_pendientes"] = {
+                "AR": {"franja_end": "10:00", "fecha": "2026-12-17", "hecho": False}
+            }
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+            with (
+                self._clock(14, 5),
+                patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                patch("ui_server.create_driver", return_value=object()),
+                patch("ui_server.ensure_monitor_window"),
+                patch("ui_server.release_driver"),
+                patch("ui_server.run_cycle", return_value=[]) as cycle,
+            ):
+                ui_server.monitor_tick(self._config(tmp))
+            cycle.assert_called_once()
+            self.assertNotIn("AR", self._saved(tmp)["drenajes_pendientes"])
+
+    def test_solo_listar_corre_drenaje_como_lectura(self):
+        """En modo prueba el drenaje corre igual — el flag solo_listar lo
+        mantiene como lectura, igual que la gracia."""
+        import ui_server
+
+        with TemporaryDirectory() as tmp, self._cerrada_state(tmp):
+            state_path = self._state_path(tmp)
+            state = self._saved(tmp)
+            state["solo_listar"] = True
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+            scan = {"type": "bandeja_scan", "bandeja": "AR", "rows": 2, "unassigned": 1}
+            with (
+                self._clock(10, 30),
+                patch("ui_server.detect_browser", return_value=("edge", Path("msedge.exe"))),
+                patch("ui_server.create_driver", return_value=object()),
+                patch("ui_server.ensure_monitor_window"),
+                patch("ui_server.release_driver"),
+                patch("ui_server.run_cycle", return_value=[scan]) as cycle,
+            ):
+                ui_server.monitor_tick(self._config(tmp))
+            cycle.assert_called_once()
+            saved = self._saved(tmp)
+            self.assertTrue(saved["solo_listar"])
+            self.assertTrue(saved["drenajes_pendientes"]["AR"]["hecho"])
 
 
 class AperturaApiTests(unittest.TestCase):

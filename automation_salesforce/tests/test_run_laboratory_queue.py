@@ -37,7 +37,7 @@ CONFIG = {
 class FakeBrowser:
     engine = "selenium"
 
-    def __init__(self, fields=None, clicks="clicked", toast=True, authenticated=True, opened=None):
+    def __init__(self, fields=None, clicks="clicked", toast=True, authenticated=True, opened=None, evidences=None):
         self.fields = fields or {}
         self.clicks = clicks
         self.toast = toast
@@ -47,7 +47,9 @@ class FakeBrowser:
         self.wa_clicks = 0
         self.armed = 0
         self.aborted = False
+        self.reloads = 0
         self.related = {"state": "sin_lista"}  # fallback pestaña Relacionado
+        self._evidences = list(evidences) if evidences else []
 
     def open_record(self, lead_id):
         self.lead_id = lead_id
@@ -75,7 +77,7 @@ class FakeBrowser:
         self.fields[labels[0]] = text
 
     def reload(self, timeout):
-        pass
+        self.reloads += 1
 
     def click_whatsapp(self):
         self.wa_clicks += 1
@@ -95,6 +97,10 @@ class FakeBrowser:
         return self.clicks
 
     def collect_whatsapp_evidence(self, timeout):
+        self.toast_timeouts = getattr(self, "toast_timeouts", [])
+        self.toast_timeouts.append(timeout)
+        if self._evidences:
+            return self._evidences.pop(0)
         if self.toast:
             return {"outcome": "confirmado", "reason": "toast_positivo", "events": [{"norm": "enviado"}]}
         return {"outcome": "no_confirmado", "reason": "sin_senal", "events": []}
@@ -103,6 +109,10 @@ class FakeBrowser:
         pass
 
     def whatsapp_related_confirmation(self, timeout):
+        # Lista congelada: una lista de dicts se consume por sondeo y la
+        # última respuesta se repite — el relato "sin_lista" por defecto.
+        if isinstance(self.related, list):
+            return self.related.pop(0) if self.related else {"state": "sin_lista"}
         return self.related
 
     def close_whatsapp_toast(self):
@@ -357,6 +367,114 @@ class SendForLeadTests(unittest.TestCase):
             op = store.get_operation("camp", LEAD["lead_id"])
             self.assertEqual(op["send_status"], "indeterminado")
             self.assertEqual(op["review_reason"], "cubierto")
+
+
+class SendRetryLadderTests(unittest.TestCase):
+    """Escalera de confirmación: toast → Relacionado → recarga + Relacionado
+    → un solo reintento. La recarga rompe la lista congelada (ventana del
+    bot sin repintar) y la doble ausencia habilita un reenvío sin riesgo de
+    duplicar el mensaje."""
+
+    def test_related_congelada_confirma_tras_recarga(self):
+        """La pestaña Relacionado puede quedar con el contenido de antes del
+        envío: tras recargar la página y releerla, la fila fresca prueba el
+        envío — no se reenvía nada."""
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tmp_store(tmp)
+            browser = FakeBrowser(ar_fields(), toast=False)
+            browser.related = [
+                {"state": "sin_lista"},
+                {
+                    "state": "confirmado",
+                    "row": ["a4n", "Jose", "17/12/2026 11:00", "Waiting Whatsapp Confirmation"],
+                },
+            ]
+            outcome = lab.send_for_lead(browser, LEAD, CONFIG, store, "camp")
+            self.assertEqual(outcome["status"], STATUS_ENVIADO)
+            self.assertEqual(browser.reloads, 1)
+            self.assertEqual(browser.wa_clicks, 1)
+            op = store.get_operation("camp", LEAD["lead_id"])
+            self.assertEqual(op["send_status"], "confirmado")
+            self.assertIn("related_post_recarga", op.get("evidence") or {})
+
+    def test_doble_ausencia_dispara_un_solo_reintento(self):
+        """Sin toast ni fila ni tras recargar: el envío se reintenta UNA vez
+        y el segundo intento confirma por toast."""
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tmp_store(tmp)
+            browser = FakeBrowser(
+                ar_fields(),
+                evidences=[
+                    {"outcome": "no_confirmado", "reason": "sin_senal", "events": []},
+                    {"outcome": "confirmado", "reason": "toast_positivo", "events": [{"norm": "enviado"}]},
+                ],
+            )
+            outcome = lab.send_for_lead(browser, LEAD, CONFIG, store, "camp")
+            self.assertEqual(outcome["status"], STATUS_ENVIADO)
+            self.assertEqual(browser.reloads, 1)
+            self.assertEqual(browser.wa_clicks, 2)
+            op = store.get_operation("camp", LEAD["lead_id"])
+            self.assertEqual(op["send_status"], "confirmado")
+            self.assertIn("reintento", op.get("evidence") or {})
+
+    def test_reintento_fallido_es_terminal_sin_tercer_clic(self):
+        """Doble silencio también en el reintento → terminal no_confirmado:
+        nunca un tercer clic a ciegas."""
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tmp_store(tmp)
+            browser = FakeBrowser(ar_fields(), toast=False)
+            outcome = lab.send_for_lead(browser, LEAD, CONFIG, store, "camp")
+            self.assertEqual(outcome["status"], "documentado_wa_no_confirmado")
+            self.assertEqual(browser.wa_clicks, 2)
+            op = store.get_operation("camp", LEAD["lead_id"])
+            self.assertEqual(op["send_status"], "no_confirmado")
+            blocked, _ = store.is_blocked("camp", LEAD["lead_id"])
+            self.assertTrue(blocked)
+
+    def test_indeterminado_no_reintenta(self):
+        """Señales contradictorias: el re-chequeo post-recarga puede
+        confirmar, pero un 'indeterminado' jamás dispara un reenvío."""
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tmp_store(tmp)
+            browser = FakeBrowser(
+                ar_fields(),
+                evidences=[
+                    {"outcome": "indeterminado", "reason": "senales_contradictorias", "events": []}
+                ],
+            )
+            outcome = lab.send_for_lead(browser, LEAD, CONFIG, store, "camp")
+            self.assertEqual(outcome["status"], "documentado_wa_no_confirmado")
+            self.assertEqual(browser.wa_clicks, 1)
+            op = store.get_operation("camp", LEAD["lead_id"])
+            self.assertEqual(op["send_status"], "indeterminado")
+
+    def test_reintento_releva_identidad_antes_del_clic(self):
+        """Si la recarga dejó otra ficha activa, el reintento no clickea:
+        queda indeterminado, jamás un envío en el registro equivocado."""
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tmp_store(tmp)
+
+            class SwapOnReload(FakeBrowser):
+                def reload(self, timeout):
+                    super().reload(timeout)
+                    self.opened = "00Q000000000099AAA"
+
+            browser = SwapOnReload(ar_fields(), toast=False)
+            outcome = lab.send_for_lead(browser, LEAD, CONFIG, store, "camp")
+            self.assertEqual(browser.wa_clicks, 1)
+            self.assertEqual(outcome["status"], "documentado_wa_no_confirmado")
+            op = store.get_operation("camp", LEAD["lead_id"])
+            self.assertEqual(op["send_status"], "indeterminado")
+
+    def test_presupuesto_toast_no_supera_15s(self):
+        """La latencia real del toast medía hasta ~11s y la escalera
+        (Relacionado → recarga → reintento) revalida lo que el toast no
+        alcance: esperar 45s solo quemaba ~30s extra por fallo real."""
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tmp_store(tmp)
+            browser = FakeBrowser(ar_fields())
+            lab.send_for_lead(browser, LEAD, CONFIG, store, "camp")
+            self.assertEqual(browser.toast_timeouts, [15])
 
 
 class AuditLeadTests(unittest.TestCase):

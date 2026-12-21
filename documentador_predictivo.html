@@ -1030,6 +1030,10 @@
         </div>
         <div class="prepare-card hidden" id="labResultsCard">
           <h3>Resultados</h3>
+          <div class="actions" style="margin:0 0 10px">
+            <label class="hint" for="labRunSelect" style="margin-right:6px">Corrida:</label>
+            <select id="labRunSelect" style="max-width:380px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font-size:13px"></select>
+          </div>
           <div id="labRunState" class="run-report"></div>
           <div class="monitor-table-wrap"><table class="dist-table" id="labResultsTable"></table></div>
           <div class="actions" style="margin-top:12px"><button class="btn" id="labRefresh">Actualizar resultados</button></div>
@@ -7230,12 +7234,40 @@ async function labStart(mode) {
   }
 }
 
+// Ejes separados del journal: documentación escrita, envío aceptado por
+// Salesforce y evidencia observada — nunca se mezclan en una sola columna.
+const LAB_DOC_LABELS = { confirmada: "escrita", error_verificacion: "falló verificación", pendiente: "—" };
+const LAB_SEND_LABELS = {
+  confirmado: "confirmado", no_confirmado: "no confirmado",
+  indeterminado: "indeterminado", bloqueado: "bloqueado", pendiente: "—",
+};
+const LAB_EVIDENCE_LABELS = { confirmado: "vista", no_confirmado: "sin señal", indeterminado: "ambigua" };
+
+function labAxisCells(entry) {
+  const j = entry && entry.journal;
+  const doc = j && j.doc_status ? (LAB_DOC_LABELS[j.doc_status] || j.doc_status) : "—";
+  const send = j && j.send_status ? (LAB_SEND_LABELS[j.send_status] || j.send_status) : "—";
+  const outcome = j && j.evidence && j.evidence.outcome;
+  const evid = outcome ? (LAB_EVIDENCE_LABELS[outcome] || outcome) : "—";
+  return { doc, send, evid };
+}
+
+// La línea de intento es un texto CALCULADO: solo se muestra como propio
+// cuando la documentación quedó escrita; si no, va marcada "Previsto:".
+function labDetalleCell(entry) {
+  const attempt = String(entry && entry.attempt_line || "");
+  if (!attempt) return "";
+  const escrita = (entry.journal && entry.journal.doc_status === "confirmada")
+    || (!entry.journal && entry.status === "documentado_enviado");
+  return escrita ? attempt : `Previsto: ${attempt}`;
+}
+
 function renderLabResults(entries) {
   const byKey = {};
   entries.forEach(e => { byKey[`${e.lead_id}|${e.engine}`] = e; });
   const rows = labRows.filter(r => r.include && r.valid);
   const engines = [...new Set(entries.map(e => e.engine))];
-  $("labResultsTable").innerHTML = `<thead><tr><th>Lead ID</th><th>Lead</th><th>Motor</th><th>Resultado</th><th>Tiempo</th><th>Detalle</th></tr></thead><tbody>` +
+  $("labResultsTable").innerHTML = `<thead><tr><th>Lead ID</th><th>Lead</th><th>Motor</th><th>Resultado</th><th>Doc.</th><th>Envío</th><th>Evidencia</th><th>Tiempo</th><th>Detalle</th></tr></thead><tbody>` +
     rows.map(row => {
       const leadEngines = engines.length ? engines : [labQueuePayload("prueba").engine];
       return leadEngines.map(engine => {
@@ -7244,17 +7276,43 @@ function renderLabResults(entries) {
         const nombreCell = nombre && row.leadId
           ? `<a class="lead-link" target="_blank" rel="noopener" href="${escapeHTML(sfBase.replace(/\/+$/, "") + "/" + row.leadId)}">${escapeHTML(nombre)}</a>`
           : escapeHTML(nombre);
+        const axes = labAxisCells(entry);
         return `<tr><td>${escapeHTML(row.leadId)}</td><td>${nombreCell}</td><td>${escapeHTML(engine)}</td>` +
           `<td class="${labStatusClass(entry)}">${escapeHTML(labStatusLabel(entry))}</td>` +
+          `<td>${escapeHTML(axes.doc)}</td><td>${escapeHTML(axes.send)}</td><td>${escapeHTML(axes.evid)}</td>` +
           `<td>${entry && entry.elapsed_seconds != null ? escapeHTML(String(entry.elapsed_seconds) + "s") : ""}</td>` +
-          `<td class="lab-cell-detail">${escapeHTML(entry?.attempt_line || "")}</td></tr>`;
+          `<td class="lab-cell-detail">${escapeHTML(labDetalleCell(entry))}</td></tr>`;
       }).join("");
     }).join("") + `</tbody>`;
 }
 
+// "" = la corrida activa (resultado.json del momento); otro valor = run_id
+// histórico, que además trae los ejes del journal en cada entrada.
+let labRunSelected = "";
+
+function labRunOptionLabel(run) {
+  const fecha = String(run.requested_at || "").slice(0, 16).replace("T", " ");
+  return `${fecha} · ${run.mode || "?"} · ${run.engine || "?"} · ${run.status || "?"}`;
+}
+
+function renderLabRunSelect(runs) {
+  const sel = $("labRunSelect");
+  const keep = labRunSelected;
+  sel.innerHTML = `<option value="">Corrida activa</option>` +
+    (runs || []).map(run =>
+      `<option value="${escapeHTML(String(run.run_id || ""))}">${escapeHTML(labRunOptionLabel(run))}</option>`).join("");
+  sel.value = keep;
+  if (sel.value !== keep) { sel.value = ""; labRunSelected = ""; }
+}
+
 async function loadLabResults() {
+  let labStatus = null;
+  try { labStatus = await monitorApi("/api/laboratorio/status"); } catch { /* status opcional */ }
+  renderLabRunSelect(labStatus && labStatus.runs);
   let payload;
-  try { payload = await monitorApi("/api/laboratorio/results"); }
+  const resultsUrl = "/api/laboratorio/results" +
+    (labRunSelected ? `?run_id=${encodeURIComponent(labRunSelected)}` : "");
+  try { payload = await monitorApi(resultsUrl); }
   catch (error) {
     $("labRunState").textContent = `No se pudieron cargar los resultados: ${error.message}`;
     return;
@@ -7265,24 +7323,18 @@ async function loadLabResults() {
   const enviados = entries.filter(e => e.status === "documentado_enviado").length;
   const bloqueados = entries.filter(e => ["bloqueado", "error", "error_documentacion"].includes(e.status)).length;
   let labMetrics = null;
-  if (!labRunning) {
+  if (!labRunning && !labRunSelected) {
     try { labMetrics = await monitorApi("/api/laboratorio-metrics"); } catch { /* métricas opcionales */ }
   }
   const labTotal = labMetrics && labMetrics.cycle_elapsed_seconds != null
     ? ` · total ${formatElapsedTotal(labMetrics.cycle_elapsed_seconds)}`
     : "";
-  let labStale = false;
-  if (labRunning) {
-    try {
-      const labStatus = await monitorApi("/api/laboratorio/status");
-      labStale = Boolean(labStatus && labStatus.sin_progreso);
-    } catch { /* status opcional */ }
-  }
+  const labStale = Boolean(labRunning && labStatus && labStatus.sin_progreso);
   const labStaleNote = labStale
     ? " · sin progreso reciente: la corrida puede estar trabada"
     : "";
-  const labInforme = labRunning ? "" : labSummaryMessage(labMetrics, entries);
-  $("labRunState").textContent = labRunning
+  const labInforme = labRunning || labRunSelected ? "" : labSummaryMessage(labMetrics, entries);
+  $("labRunState").textContent = labRunning && !labRunSelected
     ? `En curso… ${entries.length} procesados.${labStaleNote}`
     : labInforme
       || `Terminado — ${entries.length} procesados · ${enviados} enviados · ${bloqueados} con error/bloqueo${labTotal}.`;
@@ -7386,6 +7438,10 @@ $("labResume").addEventListener("click", async () => {
   }
 });
 $("labRefresh").addEventListener("click", loadLabResults);
+$("labRunSelect").addEventListener("change", event => {
+  labRunSelected = event.target.value;
+  loadLabResults();
+});
 
 // Volver a la vista donde estaba la persona al recargar (F5).
 if (lastView === "viewMonitor") openMonitorView();

@@ -638,6 +638,34 @@ check('las secciones productivas tienen su texto',
   && dashSectionInfo('distribucion').length > 10 && dashSectionInfo('resumen').length > 10);
 check('sección desconocida no tiene texto', dashSectionInfo('xyz') === '');
 
+// 16d) Laboratorio: corridas seleccionables y ejes doc/envío/evidencia
+//      separados; el intento calculado jamás se muestra como doc escrita.
+check('opción de corrida legible',
+  labRunOptionLabel({ run_id: 'r1', mode: 'real', engine: 'selenium', status: 'finalizado',
+    requested_at: '2026-12-20T10:30:00Z' }).includes('selenium')
+  && labRunOptionLabel({ run_id: 'r1', mode: 'prueba', engine: 'agent_browser', status: 'x',
+    requested_at: '2026-12-20T10:30:00Z' }).includes('prueba'));
+check('ejes separados doc/envío/evidencia',
+  labAxisCells({ journal: { doc_status: 'confirmada', send_status: 'no_confirmado',
+    evidence: { outcome: 'indeterminado' } } }).doc === 'escrita'
+  && labAxisCells({ journal: { doc_status: 'confirmada', send_status: 'no_confirmado',
+    evidence: { outcome: 'indeterminado' } } }).send === 'no confirmado'
+  && labAxisCells({ journal: { doc_status: 'confirmada', send_status: 'no_confirmado',
+    evidence: { outcome: 'indeterminado' } } }).evid === 'ambigua');
+check('sin journal los ejes quedan vacíos',
+  labAxisCells({}).doc === '—' && labAxisCells({}).send === '—' && labAxisCells({}).evid === '—');
+check('intento calculado se marca Previsto',
+  labDetalleCell({ status: 'bloqueado', attempt_line: '1 INT x',
+    journal: { doc_status: 'pendiente' } }) === 'Previsto: 1 INT x');
+check('doc escrita muestra el intento sin prefijo',
+  labDetalleCell({ status: 'documentado_enviado', attempt_line: '3 INT x',
+    journal: { doc_status: 'confirmada' } }) === '3 INT x');
+check('legado documentado_enviado muestra sin prefijo',
+  labDetalleCell({ status: 'documentado_enviado', attempt_line: '3 INT x' }) === '3 INT x');
+check('resultado de prueba no cuenta como escrito',
+  labDetalleCell({ status: 'apto', attempt_line: '1 INT x' }) === 'Previsto: 1 INT x');
+check('selector de corrida tiene listener', !!__elements['labRunSelect'].listeners.change);
+
 // 17) Laboratorio: la columna de contacto es obligatoria y la opción de
 //     incluir leads sin preferencia declarada viaja en la cola.
 labSheets = [{ name: 's', headers: ['Lead ID', 'Contacto'], rows: [{ 'Lead ID': '00Q000000000001AAA', 'Contacto': '' }] }];

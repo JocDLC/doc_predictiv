@@ -81,8 +81,10 @@ from whatsapp_related import WA_RELATED_WAIT_SECONDS
 ROOT = Path(__file__).parent
 FIELD_RENDER_WAIT_SECONDS = 10
 # El toast depende de la integración servidor-side: latencia real medida
-# 1.8s–11.3s; 15s cortaba envíos válidos. 45s solo se agota en fallos reales.
-WA_TOAST_WAIT_SECONDS = 45
+# 1.8s–11.3s. Antes, 15s cortaba envíos válidos — hoy la escalera
+# (Relacionado → recarga → reintento) revalida lo que el toast no alcance,
+# así que esperar 45s solo quemaba ~30s extra por fallo real.
+WA_TOAST_WAIT_SECONDS = 15
 
 # Etiquetas del país y la preferencia en la ficha (desde lead_list_fields).
 
@@ -231,6 +233,53 @@ def verify_lead(
     }
 
 
+def _send_click_attempt(
+    browser,
+    store: LaboratoryStore,
+    campaign_id: str,
+    lead_id: str,
+    mark,
+) -> tuple[str, str, dict]:
+    """Un intento de envío: reserva atómica, clic y confirmación
+    toast→Relacionado.
+
+    Devuelve ``(outcome, reason, evidencia)`` — outcome ``confirmado`` /
+    ``no_confirmado`` / ``indeterminado`` / ``bloqueado`` (el clic nunca
+    ocurrió: identidad perdida o botón no accionable).
+    """
+    # Observador con baseline ANTES de reservar y clicar: captura los textos
+    # toast-like ya visibles para descartar señales ajenas o antiguas.
+    armed = browser.arm_whatsapp_observation()
+    # Reserva atómica (etapa + send_reservations) ANTES del clic: si el
+    # proceso muere acá el lead queda indeterminado y jamás se reenvía.
+    store.reserve_send_click(campaign_id, lead_id)
+    # Revalidación de identidad tras la recarga de verificación.
+    if browser.current_record_id() != lead_id:
+        browser.dispose_whatsapp_observation()
+        return "bloqueado", f"{BLOCK_ID_INVALIDO}:post_recarga", {"observation": armed}
+    click = browser.guarded_click_whatsapp(lead_id)
+    mark("send_click")
+    if click != "clicked":
+        browser.dispose_whatsapp_observation()
+        return "bloqueado", click, {"observation": armed, "click": click}
+    evidence = browser.collect_whatsapp_evidence(WA_TOAST_WAIT_SECONDS)
+    mark("send_confirm")
+    browser.dispose_whatsapp_observation()
+    outcome = str(evidence.get("outcome") or "no_confirmado")
+    reason = str(evidence.get("reason") or "sin_senal")
+    extra = {"confirmation": evidence, "observation": armed, "click": click}
+    if outcome != "confirmado":
+        # Fallback: el toast puede no observarse aunque el envío haya
+        # salido; la fila fresca en "Lead Whatsapp Details" (pestaña
+        # Relacionado) es la evidencia objetiva.
+        related = browser.whatsapp_related_confirmation(WA_RELATED_WAIT_SECONDS)
+        extra["related"] = related
+        if related.get("state") == "confirmado":
+            outcome = "confirmado"
+            reason = "relacionado"
+    return outcome, reason, extra
+
+
 def send_for_lead(
     browser,
     lead: dict,
@@ -333,53 +382,44 @@ def send_for_lead(
         )
         return {"status": STATUS_DOC_ERROR, "detail": BLOCK_SIN_BOTON, "stages": stages}
 
-    # Observador con baseline ANTES de reservar y clicar: captura los textos
-    # toast-like ya visibles para descartar señales ajenas o antiguas.
-    armed = browser.arm_whatsapp_observation()
-    # Reserva atómica (etapa + send_reservations) ANTES del clic: si el
-    # proceso muere acá el lead queda indeterminado y jamás se reenvía.
-    store.reserve_send_click(campaign_id, lead_id)
-    # Revalidación de identidad tras la recarga de verificación.
-    if browser.current_record_id() != lead_id:
+    outcome, reason, journal_evidence = _send_click_attempt(
+        browser, store, campaign_id, lead_id, mark
+    )
+    journal_evidence["expected_lead_id"] = lead_id
+    if outcome == "bloqueado":
         store.advance(
             campaign_id,
             lead_id,
             STAGE_TERMINAL,
             send_status=SEND_INDETERMINADO,
-            review_reason=f"{BLOCK_ID_INVALIDO}:post_recarga",
+            review_reason=reason,
         )
-        return {"status": STATUS_WA_ERROR, "detail": BLOCK_ID_INVALIDO, "stages": stages}
-    click = browser.guarded_click_whatsapp(lead_id)
-    mark("send_click")
-    if click != "clicked":
-        store.advance(
-            campaign_id,
-            lead_id,
-            STAGE_TERMINAL,
-            send_status=SEND_INDETERMINADO,
-            review_reason=click,
-        )
-        return {"status": STATUS_WA_ERROR, "detail": click, "stages": stages}
-    evidence = browser.collect_whatsapp_evidence(WA_TOAST_WAIT_SECONDS)
-    mark("send_confirm")
-    browser.dispose_whatsapp_observation()
-    outcome = str(evidence.get("outcome") or "no_confirmado")
-    reason = str(evidence.get("reason") or "sin_senal")
-    journal_evidence = {
-        "confirmation": evidence,
-        "observation": armed,
-        "click": click,
-        "expected_lead_id": lead_id,
-    }
+        detail = BLOCK_ID_INVALIDO if reason.startswith(BLOCK_ID_INVALIDO) else reason
+        return {"status": STATUS_WA_ERROR, "detail": detail, "stages": stages}
     if outcome != "confirmado":
-        # Fallback: el toast puede no observarse aunque el envío haya
-        # salido; la fila fresca en "Lead Whatsapp Details" (pestaña
-        # Relacionado) es la evidencia objetiva.
-        related = browser.whatsapp_related_confirmation(WA_RELATED_WAIT_SECONDS)
-        journal_evidence["related"] = related
-        if related.get("state") == "confirmado":
+        # La lista Relacionado puede quedar congelada desde antes del envío
+        # (la ventana del bot sin repintar no procesa el clic): recargar la
+        # página y releer la pestaña una vez más — solo esa doble ausencia
+        # prueba que el mensaje no salió y habilita UN reintento sin riesgo
+        # de duplicarlo. Un estado que no sea la lista leída (sin_tab,
+        # error) no prueba nada: jamás habilita el reenvío.
+        try:
+            browser.reload(int(config.get("timeouts", {}).get("page_load_seconds", 30)))
+        except Exception as error:  # noqa: BLE001 — sin recarga no hay revalidación
+            reloaded = {"state": f"error:{type(error).__name__}"}
+        else:
+            reloaded = browser.whatsapp_related_confirmation(WA_RELATED_WAIT_SECONDS)
+        journal_evidence["related_post_recarga"] = reloaded
+        if reloaded.get("state") == "confirmado":
             outcome = "confirmado"
-            reason = "relacionado"
+            reason = "relacionado_post_recarga"
+        elif outcome == "no_confirmado" and reloaded.get("state") in (
+            "sin_lista",
+            "sin_fila_fresca",
+        ):
+            outcome, reason, journal_evidence["reintento"] = _send_click_attempt(
+                browser, store, campaign_id, lead_id, mark
+            )
     if outcome == "confirmado":
         browser.close_whatsapp_toast()
         store.advance(
@@ -390,7 +430,9 @@ def send_for_lead(
             evidence=journal_evidence,
         )
         return {"status": STATUS_ENVIADO, "stages": stages, "attempt_line": attempt_line}
-    send_status = SEND_INDETERMINADO if outcome == "indeterminado" else SEND_NO_CONFIRMADO
+    send_status = (
+        SEND_INDETERMINADO if outcome in ("indeterminado", "bloqueado") else SEND_NO_CONFIRMADO
+    )
     store.advance(
         campaign_id,
         lead_id,

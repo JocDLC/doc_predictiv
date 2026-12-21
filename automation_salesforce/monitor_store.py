@@ -410,6 +410,63 @@ def schedule_recently_ended(
     return False
 
 
+def franja_end_cerrada_hoy(
+    slots: list[dict[str, str]],
+    moment: datetime | None = None,
+    bandeja: str | object | None = None,
+) -> str | None:
+    """Último ``end`` ("HH:MM") que ya cerró hoy entre las franjas que
+    cubren la bandeja. ``None`` si ninguna terminó todavía — distingue
+    "aún no cerró" de "cerró hace rato", que la gracia por tiempo no
+    puede decir. Mismo filtro de ``bandeja`` que ``within_schedule``."""
+    if not slots:
+        return None
+    wanted = None
+    if bandeja is not None:
+        wanted = {bandeja} if isinstance(bandeja, str) else set(bandeja)
+    current = moment or datetime.now().astimezone()
+    now_minutes = current.hour * 60 + current.minute
+    latest = -1
+    for slot in slots:
+        if wanted is not None and slot.get("bandejas") and not wanted & set(slot["bandejas"]):
+            continue
+        try:
+            end = _parse_hhmm(slot["end"], "end")
+        except (KeyError, ValueError):
+            continue
+        if end <= now_minutes:
+            latest = max(latest, end)
+    if latest < 0:
+        return None
+    return f"{latest // 60:02d}:{latest % 60:02d}"
+
+
+def drenajes_pendientes(state: dict) -> set:
+    """Códigos de bandeja con un drenaje post-cierre sin cumplir."""
+    marks = state.get("drenajes_pendientes") or {}
+    return {code for code, entry in marks.items() if isinstance(entry, dict) and not entry.get("hecho")}
+
+
+def mark_drenaje_pendiente(state: dict, bandeja_code: str, franja_end: str, fecha: str | None = None) -> None:
+    """Registra que la bandeja debe un scan post-cierre de la franja que
+    terminó en ``franja_end``. La ``fecha`` ancla la marca al día — una
+    marca de ayer no tapa un cierre de hoy a la misma hora."""
+    marks = state.setdefault("drenajes_pendientes", {})
+    marks[bandeja_code] = {
+        "franja_end": franja_end,
+        "fecha": fecha or datetime.now().astimezone().date().isoformat(),
+        "hecho": False,
+    }
+
+
+def consume_drenaje(state: dict, bandeja_code: str) -> None:
+    """El scan post-cierre de la bandeja ya corrió: la marca queda hecha
+    (conservada en el estado para que un reinicio no la re-mande)."""
+    entry = (state.get("drenajes_pendientes") or {}).get(bandeja_code)
+    if isinstance(entry, dict):
+        entry["hecho"] = True
+
+
 def default_state() -> dict:
     return {
         "enabled": False,
@@ -425,6 +482,7 @@ def default_state() -> dict:
         "monitor_url": None,
         "alertas": [],
         "results": [],
+        "drenajes_pendientes": {},
     }
 
 
@@ -470,6 +528,16 @@ def load_state(state_path: Path) -> dict:
             for item in payload["results"]
             if isinstance(item, dict) and SALESFORCE_ID_PATTERN.fullmatch(str(item.get("lead_id") or ""))
         ][-MAX_RESULTS:]
+    if isinstance(payload.get("drenajes_pendientes"), dict):
+        state["drenajes_pendientes"] = {
+            str(code): {
+                "franja_end": entry["franja_end"],
+                "fecha": str(entry.get("fecha") or ""),
+                "hecho": bool(entry.get("hecho")),
+            }
+            for code, entry in payload["drenajes_pendientes"].items()
+            if isinstance(entry, dict) and isinstance(entry.get("franja_end"), str)
+        }
     return state
 
 

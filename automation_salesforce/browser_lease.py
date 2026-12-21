@@ -64,7 +64,14 @@ class BrowserLease:
             self._conn.execute("PRAGMA busy_timeout=30000")
             self._conn.executescript(_SCHEMA)
         except (OSError, sqlite3.Error):
-            self._conn = None
+            # Si el fallo fue tras connect (PRAGMA/schema), la conexión quedó
+            # abierta: sin este close el archivo sigue tomado en Windows.
+            if self._conn is not None:
+                try:
+                    self._conn.close()
+                except sqlite3.Error:
+                    pass
+                self._conn = None
             self._solitario = True
             print(f"[lease] testigo inaccesible ({self._path}): modo solitario", flush=True)
 

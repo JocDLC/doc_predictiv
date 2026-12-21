@@ -24,7 +24,7 @@
 ## 4. Fixture adversarial y regresiones
 
 - [x] Crear/reutilizar fixture local controlada con contadores independientes de escritura, clic y efecto; perfil/puerto exclusivos.
-- [ ] 4.2 Ejecutar matriz A01–A24 de PLAN.md con ambos motores; tres repeticiones para casos temporales, sin skips críticos.
+- [x] 4.2 Ejecutar matriz A01–A24 de PLAN.md con ambos motores; tres repeticiones para casos temporales, sin skips críticos. **(18 tests fixture en verde ×3 corridas; A10/A02/A11 agregados al fixture; flaky del harness corregido — ver MATRIZ_RESULTADOS.md)**
 - [x] Verificar tabs de usuario intactas, sesiones propias liberadas y ausencia de tráfico/mutaciones Salesforce durante tests locales.
 - [x] Integrar tests determinísticos en CI con Node fijado; separar smoke Windows/Edge/CLI y reportar versiones/capas.
 

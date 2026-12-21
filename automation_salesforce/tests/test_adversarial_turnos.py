@@ -19,6 +19,7 @@ import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 
 try:
     import sinteticos as sim
@@ -188,6 +189,21 @@ class TestigoProduccionContratoTests(ContratoTestigo, unittest.TestCase):
 
         testigo = browser_lease.BrowserLease(Path("Z:/no/existe/browser_lease.sqlite3"), clock=time.time)
         self.assertTrue(testigo.try_acquire("bot-a", "bot"), "modo solitario: el trabajo sigue")
+
+    def test_t15_un_init_que_falla_tras_conectar_cierra_la_conexion(self):
+        """Si un PRAGMA o el schema falla después de ``sqlite3.connect``, la
+        conexión abierta se cierra igual: pisarla a ``None`` sin cerrar dejaba
+        el handle vivo — en Windows el archivo del testigo quedaba tomado y el
+        teardown temporal reventaba con PermissionError (flake de test_i10)."""
+        import browser_lease
+        import sqlite3
+
+        conn = Mock()
+        conn.executescript.side_effect = sqlite3.OperationalError("database is locked")
+        with TemporaryDirectory() as carpeta, patch("browser_lease.sqlite3.connect", return_value=conn):
+            testigo = browser_lease.BrowserLease(Path(carpeta) / "browser_lease.sqlite3")
+        conn.close.assert_called_once()
+        self.assertTrue(testigo.try_acquire("bot-a", "bot"), "modo solitario tras init fallido")
 
     def test_t14_dos_procesos_reales_nunca_tienen_el_testigo_a_la_vez(self):
         """No ejecutada al escribirla: valida el testigo real entre procesos."""

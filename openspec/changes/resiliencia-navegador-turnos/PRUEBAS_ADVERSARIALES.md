@@ -5,11 +5,12 @@ Cambio: `resiliencia-navegador-turnos`. Leer antes `PLAN.md` y `design.md` (D8 y
 ## Contrato permanente
 
 Esta metodología **no es solo de este cambio**: por AGENTS.md (Fase 5 —
-verificación adversaria), `python harness.py adversarial` es puerta
-obligatoria tras todo desarrollo y las pruebas in-situ en navegador se exigen
-cuando el cambio toca UI o flujo del bot. Todo riesgo nuevo que introduzca un
-desarrollo debe sumar casos a estas suites; ningún test se borra ni se
-debilita sin autorización explícita del usuario.
+verificación adversaria), tras cada desarrollo el agente DEBE preguntar al
+usuario si se corre `python harness.py adversarial` (el usuario decide quién
+lo ejecuta) y, si pasa, avisar el resultado e invitar a las pruebas in-situ en
+navegador. Todo riesgo nuevo que introduzca un desarrollo debe sumar casos a
+estas suites; ningún test se borra ni se debilita sin autorización explícita
+del usuario.
 
 ## Qué son y qué garantizan
 
